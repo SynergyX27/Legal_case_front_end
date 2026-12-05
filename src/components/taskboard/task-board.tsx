@@ -99,6 +99,17 @@ const hours = (t: any, now: number) =>
         : 0)) /
       3600000,
   );
+function assignmentTime(time: string, use24HourTime: boolean) {
+  const parts = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(time);
+  if (!parts || use24HourTime) return time;
+  const hour = Number(parts[1]);
+  return `${hour % 12 || 12}:${parts[2]} ${hour < 12 ? "AM" : "PM"}`;
+}
+
+function assignmentLocation(record?: { state?: string; county?: string }) {
+  return [record?.state?.trim().toUpperCase(), record?.county?.trim()].filter(Boolean).join(" · ");
+}
+
 function formatClockHours(workedHours: number) {
   const seconds = Math.floor(workedHours * 3600);
   return [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60), seconds % 60]
@@ -114,6 +125,8 @@ export function TaskBoard() {
     [page, setPage] = useState("board"),
     [timeView, setTimeView] = useState<{ mode: "day" | "case"; pending: boolean; assignmentId?: string }>({ mode: "day", pending: false }),
     [view, setView] = useState("week"),
+    [selectedDay, setSelectedDay] = useState(() => localDate(new Date())),
+    [use24HourTime, setUse24HourTime] = useState(false),
     [query, setQuery] = useState(""),
     [filter, setFilter] = useState("All"),
     [crewFilter, setCrewFilter] = useState(""),
@@ -293,14 +306,44 @@ export function TaskBoard() {
       d.setDate(d.getDate() + i);
       return weekJobs.filter((j) => j.date === localDate(d) && test(j)).length;
     });
-  const rows = weekJobs.filter(
+  const dayJobs = view === "day" ? data.jobs.filter(j => j.date === selectedDay) : [];
+  const rows = (view === "day" ? dayJobs : weekJobs).filter(
     (j) =>
       (filter === "All" || j.status === filter) &&
       (!crewFilter || j.crew.includes(crewFilter)) &&
-      `${j.title} ${c(j)?.number} ${c(j)?.tenant} ${c(j)?.address} ${j.crew.map((id) => p(id)?.name || "").join(" ")}`
+      `${j.title} ${c(j)?.number} ${c(j)?.tenant} ${c(j)?.address} ${assignmentLocation(c(j))} ${j.crew.map((id) => p(id)?.name || "").join(" ")}`
         .toLowerCase()
         .includes(query.toLowerCase()),
   );
+  const dayGroups = new Map<string, Job[]>();
+  if (view === "day") {
+    for (const job of rows) {
+      const location = assignmentLocation(c(job)) || "Location unspecified";
+      const group = dayGroups.get(location) ?? [];
+      group.push(job);
+      dayGroups.set(location, group);
+    }
+    for (const group of dayGroups.values()) group.sort((a, b) => a.time.localeCompare(b.time));
+  }
+
+  function selectDay(date: string) {
+    const start = new Date(date + "T12:00");
+    start.setDate(start.getDate() - start.getDay());
+    setWeek(localDate(start));
+    setSelectedDay(date);
+    setView("day");
+  }
+
+  function moveSchedule(direction: number) {
+    if (view !== "day") {
+      changeWeek(direction * 7);
+      return;
+    }
+    const next = new Date(selectedDay + "T12:00");
+    next.setDate(next.getDate() + direction);
+    selectDay(localDate(next));
+  }
+
   const saveJob = (j: Job, patch: Partial<Job>) =>
     mutate("/assignments/" + j.id, { ...j, ...patch }, "PUT");
   const card = (j: Job) => (
@@ -314,7 +357,7 @@ export function TaskBoard() {
         <div className="tb-job-top">
           <span>
             <Clock size={13} />
-            {view === "week" ? j.time : compactDate(j.date) + " · " + j.time}
+            {new Date(j.date + "T12:00").toLocaleDateString("en-US", { month: "numeric", day: "numeric" })} · {assignmentTime(j.time, use24HourTime)}
           </span>
           {canManage(j) && <GripVertical size={14} />}
         </div>
@@ -330,6 +373,11 @@ export function TaskBoard() {
           <MapPin size={13} />
           {c(j)?.address}
         </p>
+        {assignmentLocation(c(j)) && (
+          <span className="mb-2 inline-flex rounded-md bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
+            {assignmentLocation(c(j))}
+          </span>
+        )}
         <div className="tb-card-status">
           <span className={"tb-badge " + badgeClass(j.status)}>{j.status}</span>
           {j.reviewState === "Pending review" && <span className="tb-badge bg-amber-100 text-amber-900">Awaiting review</span>}
@@ -424,7 +472,7 @@ export function TaskBoard() {
         <div className="tb-kicker">{c(selected)?.number}{c(selected)?.ref && ` · ${c(selected)?.ref}`}</div>
         <h2>{selected.title}</h2>
         <p>{[c(selected)?.tenant, c(selected)?.community].filter(Boolean).join(" · ")}</p>
-        <div className="tb-detail-meta"><span className={"tb-badge " + badgeClass(selected.status)}>{selected.status}</span><span><CalendarDays size={14}/>{compactDate(selected.date)} · {selected.time}</span>{office && <a href={"/cases/" + selected.caseId}><Folder size={14}/>Linked case file</a>}</div>
+        <div className="tb-detail-meta"><span className={"tb-badge " + badgeClass(selected.status)}>{selected.status}</span><span><CalendarDays size={14}/>{compactDate(selected.date)} · {assignmentTime(selected.time, use24HourTime)}</span>{office && <a href={"/cases/" + selected.caseId}><Folder size={14}/>Linked case file</a>}</div>
       </header>
       <nav className="tb-detail-tabs" aria-label="Assignment sections">
         {["Overview", "Crew", "Activity", "Evidence", "Work hours"].map(t => <button key={t} className={detailTab === t ? "active" : ""} aria-pressed={detailTab === t} onClick={() => setDetailTab(t)}>{t}{t === "Evidence" && <small>{galleryTotal}</small>}</button>)}
@@ -434,7 +482,7 @@ export function TaskBoard() {
         <section className="tb-detail-summary">
           <div className="tb-detail-location"><MapPin size={22}/><div><small>SERVICE LOCATION</small><h3>{c(selected)?.address || "No address recorded"}</h3><p>{[c(selected)?.community,c(selected)?.city,c(selected)?.state].filter(Boolean).join(" · ")}</p></div></div>
           <div className="tb-detail-grid">
-            <span><small>Scheduled service</small><b>{compactDate(selected.date)} · {selected.time}</b></span>
+            <span><small>Scheduled service</small><b>{compactDate(selected.date)} · {assignmentTime(selected.time, use24HourTime)}</b></span>
             <span><small>Expected duration</small><b>{selected.minutes} minutes</b></span>
             <span><small>Responsible manager</small><b>{data.managers.find(m => m.id === c(selected)?.managerId)?.name || "Not available"}</b></span>
             <span><small>Priority</small><b>{c(selected)?.priority || "Not recorded"}</b></span>
@@ -863,18 +911,20 @@ export function TaskBoard() {
             <div className="tb-flex">
               <button
                 className="tb-icon-button"
-                aria-label="Previous week"
-                onClick={() => changeWeek(-7)}
+                aria-label={view === "day" ? "Previous day" : "Previous week"}
+                onClick={() => moveSchedule(-1)}
               >
                 <ChevronLeft size={18} />
               </button>
               <h2>
-                {compactDate(week)} – {compactDate(lastDate)} <small>{weekEnd.getFullYear()}</small>
+                {view === "day"
+                  ? new Date(selectedDay + "T12:00").toLocaleDateString("en-US", { weekday: "short", month: "numeric", day: "numeric", year: "numeric" })
+                  : <>{compactDate(week)} – {compactDate(lastDate)} <small>{weekEnd.getFullYear()}</small></>}
               </h2>
               <button
                 className="tb-icon-button"
-                aria-label="Next week"
-                onClick={() => changeWeek(7)}
+                aria-label={view === "day" ? "Next day" : "Next week"}
+                onClick={() => moveSchedule(1)}
               >
                 <ChevronRight size={18} />
               </button>
@@ -882,22 +932,31 @@ export function TaskBoard() {
                 className="tb-text-button"
                 onClick={() => {
                   const d = new Date();
-                  d.setDate(d.getDate() - d.getDay());
-                  setWeek(localDate(d));
+                  if (view === "day") {
+                    selectDay(localDate(d));
+                  } else {
+                    d.setDate(d.getDate() - d.getDay());
+                    setWeek(localDate(d));
+                  }
                 }}
               >
-                This week
+                {view === "day" ? "Today" : "This week"}
               </button>
               <input
                 className="tb-reference-date"
                 type="date"
-                aria-label="Week starting"
-                value={week}
-                onChange={(e) => e.target.value && setWeek(e.target.value)}
+                aria-label={view === "day" ? "Assignment date" : "Week starting"}
+                value={view === "day" ? selectedDay : week}
+                onChange={(e) => {
+                  if (!e.target.value) return;
+                  if (view === "day") selectDay(e.target.value);
+                  else setWeek(e.target.value);
+                }}
               />
             </div>
             <div className="tb-segment">
               {[
+                { id: "day", label: "Day", Icon: CalendarDays },
                 { id: "week", label: "Week", Icon: CalendarDays },
                 { id: "kanban", label: "Status board", Icon: LayoutGrid },
                 { id: "list", label: "List", Icon: List },
@@ -905,7 +964,16 @@ export function TaskBoard() {
                 <button
                   key={id}
                   className={view === id ? "active" : ""}
-                  onClick={() => setView(id)}
+                  aria-pressed={view === id}
+                  onClick={() => {
+                    if (id !== "day") {
+                      setView(id);
+                      return;
+                    }
+                    const today = localDate(new Date());
+                    selectDay(selectedDay >= week && selectedDay <= lastDate
+                      ? selectedDay : today >= week && today <= lastDate ? today : week);
+                  }}
                 >
                   <Icon size={15} />
                   {label}
@@ -941,7 +1009,12 @@ export function TaskBoard() {
                 </option>
               ))}
             </select>
-            <span className="tb-result">{rows.length} assignments</span>
+            <select aria-label="Assignment time format" value={use24HourTime ? "24" : "12"}
+              onChange={(event) => setUse24HourTime(event.target.value === "24")}>
+              <option value="12">12-hour time</option>
+              <option value="24">24-hour time</option>
+            </select>
+            <span className="tb-result">{rows.length} {rows.length === 1 ? "assignment" : "assignments"}</span>
           </div>
           {view === "week" && (
             <>
@@ -964,7 +1037,9 @@ export function TaskBoard() {
                           if (j && canManage(j)) void saveJob(j, { date, followCase: false });
                         }}
                       >
-                        <header>
+                        <header className="relative">
+                          <button type="button" className="absolute inset-0 w-full rounded-md hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-primary"
+                            aria-label={`Open Day view for ${d.toLocaleDateString()}`} onClick={() => selectDay(date)} />
                           <span>{d.toLocaleDateString(undefined, { weekday: "short" })}</span>
                           <b>{d.getDate()}</b>
                           <small>{rows.filter((j) => j.date === date).length} services</small>
@@ -981,6 +1056,25 @@ export function TaskBoard() {
                 </div>
               </div>
             </>
+          )}
+          {view === "day" && (
+            <div className="grid gap-4" aria-label="Daily assignments">
+              {!rows.length && <p className="rounded-xl border bg-card p-6 text-center text-sm text-muted-foreground">
+                {dayJobs.length ? "No assignments match these filters." : "No assignments planned for this day."}
+              </p>}
+              {[...dayGroups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([location, jobs]) => (
+                <section key={location} className="rounded-xl border bg-card p-4">
+                  <header className="mb-3 flex flex-wrap items-center gap-2">
+                    <MapPin size={16} className="text-primary" aria-hidden="true" />
+                    <h3 className="font-semibold">{location}</h3>
+                    <span className="text-xs text-muted-foreground">{jobs.length} {jobs.length === 1 ? "assignment" : "assignments"}</span>
+                  </header>
+                  <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] items-start gap-3">
+                    {jobs.map(card)}
+                  </div>
+                </section>
+              ))}
+            </div>
           )}
           {view === "kanban" && (
             <div className="tb-status-board">

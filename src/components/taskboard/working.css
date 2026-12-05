@@ -184,3 +184,14 @@
 }
 @media(max-width:600px){.tb-working .tb-pinned-detail{max-height:none}}
 .tb-panel-view-switch{display:inline-flex;align-items:center;gap:7px;padding:7px 10px;margin:0 24px 18px 0;border:1px solid var(--border);border-radius:8px;font-size:12px;color:var(--primary);background:var(--background)}
+/* Workspace-level third column: sidebar belongs to the app shell, all Task Board content is the middle column. */
+.tb-working.tb-workspace-columns{display:grid;grid-template-columns:minmax(0,1fr);gap:0;align-items:start;max-width:none}
+.tb-working.tb-workspace-detail-open{grid-template-columns:minmax(0,1fr) clamp(380px,35%,560px);gap:22px}
+.tb-workspace-main{min-width:0;container:taskboard / inline-size}
+.tb-working .tb-workspace-detail{position:sticky;top:90px;align-self:start;height:calc(100dvh - 110px);max-height:calc(100dvh - 110px);margin:0;border-radius:14px;grid-row:auto;min-width:0}
+.tb-working .tb-board-detail-layout{grid-template-columns:minmax(0,1fr)}
+@media(max-width:1050px){
+ .tb-working.tb-workspace-detail-open{grid-template-columns:minmax(0,1fr)}
+ .tb-working .tb-workspace-detail{position:relative;top:auto;grid-row:1;height:auto;max-height:65dvh;margin-bottom:20px}
+}
+@media(prefers-reduced-motion:no-preference){.tb-workspace-main{transition:width 180ms ease}.tb-workspace-detail{animation:tb-detail-enter 180ms ease-out}@keyframes tb-detail-enter{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:translateX(0)}}}

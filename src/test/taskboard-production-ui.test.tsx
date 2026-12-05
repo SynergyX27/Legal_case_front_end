@@ -14,9 +14,10 @@ describe('backend-connected Task Board presentation',()=>{
  mocks.api.mockImplementation((path:string)=>Promise.resolve(path.includes('/files?')?{files:[],total:0,nextOffset:null}:payload()));
  render(<TaskBoard/>);
  expect(await screen.findByLabelText('Task details layout')).toHaveValue('pinned');
- expect(screen.getByRole('complementary',{name:'Task details panel'})).toHaveTextContent('Select an assignment');
+ expect(screen.queryByRole('complementary',{name:'Task details panel'})).not.toBeInTheDocument();
  fireEvent.click(screen.getByRole('button',{name:'Open CASE-one'}));
  const panel=screen.getByRole('complementary',{name:'Task details panel'});
+ expect(screen.getByRole('heading',{name:'Task Board',level:1}).closest('.tb-workspace-columns')).toHaveClass('tb-workspace-detail-open');
  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
  expect(within(panel).getByText('Service location',{exact:false})).toBeInTheDocument();
  fireEvent.click(within(panel).getByRole('button',{name:'Crew'}));
@@ -32,6 +33,9 @@ describe('backend-connected Task Board presentation',()=>{
  fireEvent.click(screen.getByRole('button',{name:'Keep beside board'}));
  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
  expect(screen.getByRole('complementary',{name:'Task details panel'})).toHaveTextContent('Service one');
+ fireEvent.click(screen.getByRole('button',{name:'Clear selected task'}));
+ expect(screen.queryByRole('complementary',{name:'Task details panel'})).not.toBeInTheDocument();
+ expect(screen.getByRole('heading',{name:'Task Board',level:1}).closest('.tb-workspace-columns')).not.toHaveClass('tb-workspace-detail-open');
  });
 
 });

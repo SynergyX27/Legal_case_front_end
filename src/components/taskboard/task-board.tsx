@@ -544,7 +544,8 @@ export function TaskBoard() {
     </div>
   );
   return (
-    <div className="tb-module tb-working">
+    <div className={"tb-module tb-working tb-workspace-columns " + (selected && detailMode === "pinned" && page === "board" ? "tb-workspace-detail-open" : "")}>
+      <div className="tb-workspace-main">
       <header className="tb-heading">
         <div>
           <div className="tb-kicker">LEGALFLOW / FIELD OPERATIONS</div>
@@ -680,7 +681,7 @@ export function TaskBoard() {
               </section>
             ))}
           </div>
-          <div className={"tb-board-detail-layout " + (detailMode === "pinned" ? "has-pinned-detail" : "")}>
+          <div className="tb-board-detail-layout">
           <div className="tb-board-primary">
           <div className="tb-board-tools tb-reference-toolbar">
             <div className="tb-flex">
@@ -836,7 +837,7 @@ export function TaskBoard() {
             users.
           </small>
         </div>
-        {detailMode === "pinned" && <aside className="tb-pinned-detail" aria-label="Task details panel">{selected ? <><button className="tb-detail-clear" aria-label="Clear selected task" onClick={() => setJob("")}><X size={18}/></button>{assignmentDetails}</> : <div className="tb-detail-placeholder"><PanelRight size={30}/><h2>Task details</h2><p>Select an assignment to view its overview, crew, activity, evidence and work hours here.</p></div>}</aside>}
+
         </div>
         </>
       )}
@@ -934,6 +935,8 @@ export function TaskBoard() {
           }}
         />
       )}
+      </div>
+      {selected && detailMode === "pinned" && page === "board" && <aside className="tb-workspace-detail tb-pinned-detail" aria-label="Task details panel"><button className="tb-detail-clear" aria-label="Clear selected task" onClick={() => setJob("")}><X size={18}/></button>{assignmentDetails}</aside>}
       <Sheet open={!!selected && (detailMode === "slide" || page !== "board")} onOpenChange={v => !v && setJob("")}>
         <SheetContent className="tb-assignment-sheet" aria-describedby="assignment-description">
           <SheetTitle className="sr-only">{selected?.title}</SheetTitle>

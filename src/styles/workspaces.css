@@ -1,0 +1,351 @@
+.workspace-page .workspace-stat,
+.workspace-page .workspace-card {
+  box-shadow: 0 2px 6px color-mix(in oklch, var(--foreground) 3%, transparent);
+}
+.workspace-page .workspace-card-cover {
+  background-image: radial-gradient(
+    ellipse at top right,
+    color-mix(in oklch, var(--primary) 9%, transparent),
+    transparent 75%
+  );
+}
+.workspace-dialog form {
+  display: grid;
+  gap: 18px;
+  padding-top: 8px;
+}
+.workspace-dialog label:not(:has(input[type="checkbox"])) {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.workspace-dialog select,
+.workspace-select {
+  height: 42px;
+  min-width: 0;
+  border: 1px solid var(--input);
+  border-radius: 12px;
+  background-color: var(--background);
+  color: var(--foreground);
+  padding: 0 36px 0 12px;
+  font-size: 13px;
+  outline: none;
+}
+.workspace-dialog select {
+  width: 100%;
+  margin-top: 0;
+}
+.workspace-dialog select:focus,
+.workspace-select:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--primary) 12%, transparent);
+}
+.workspace-dialog input:not([type="checkbox"]) {
+  height: 44px;
+  margin-top: 0;
+}
+.workspace-dialog input[type="checkbox"],
+.workspace-page input[type="checkbox"] {
+  accent-color: var(--primary);
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+.workspace-dialog form > button {
+  justify-self: end;
+  margin-top: 4px;
+}
+.workspace-dialog form > p {
+  line-height: 1.65;
+}
+.workspace-dialog > div.space-y-3 {
+  display: grid;
+  gap: 16px;
+  padding-top: 8px;
+}
+.workspace-dialog > div.space-y-3 > div {
+  border-radius: 12px;
+  background: var(--muted);
+  padding: 12px;
+}
+.workspace-dialog label:has(input[type="checkbox"]) {
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--border);
+}
+.workspace-dialog label:has(input[type="checkbox"]):last-child {
+  border-bottom: 0;
+}
+.workspace-empty {
+  background-image: radial-gradient(
+    ellipse at top,
+    color-mix(in oklch, var(--primary) 4%, transparent),
+    transparent 70%
+  );
+}
+@media (prefers-reduced-motion: reduce) {
+  .workspace-page .workspace-card {
+    transition: none;
+    transform: none;
+  }
+}
+
+/* Territory directory and communities share the case-library visual language. */
+.workspace-page {
+  --fm-accent: #7c3aed;
+  --fm-tint: #ede9fe;
+  --fm-deep: #5b21b6;
+}
+.workspace-page [data-tone="1"] {
+  --fm-accent: #0891b2;
+  --fm-tint: #cffafe;
+  --fm-deep: #155e75;
+}
+.workspace-page [data-tone="2"] {
+  --fm-accent: #d97706;
+  --fm-tint: #fef3c7;
+  --fm-deep: #92400e;
+}
+.workspace-page [data-tone="3"] {
+  --fm-accent: #059669;
+  --fm-tint: #d1fae5;
+  --fm-deep: #065f46;
+}
+.ws-page-heading {
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  padding: 28px 30px;
+  background:
+    radial-gradient(
+      ellipse at right top,
+      color-mix(in srgb, var(--primary) 11%, transparent),
+      transparent 58%
+    ),
+    var(--card);
+  position: relative;
+  overflow: hidden;
+}
+.ws-page-heading::after {
+  content: "";
+  position: absolute;
+  right: 190px;
+  bottom: -70px;
+  width: 160px;
+  height: 160px;
+  border: 20px solid color-mix(in srgb, var(--primary) 5%, transparent);
+  border-radius: 35px;
+  transform: rotate(25deg);
+  pointer-events: none;
+}
+.ws-page-heading > div {
+  z-index: 1;
+}
+.workspace-page .workspace-stat {
+  position: relative;
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  column-gap: 14px;
+  padding: 18px 20px !important;
+  overflow: hidden;
+  border-radius: 16px;
+}
+.workspace-stat > div:first-child {
+  grid-row: 1/3;
+  align-items: flex-start;
+}
+.workspace-stat > div:first-child > svg {
+  display: none;
+}
+.workspace-page .workspace-stat > div:nth-child(2) {
+  margin-top: 0;
+  gap: 9px;
+}
+.workspace-stat > p {
+  grid-column: 2;
+}
+.workspace-page .workspace-stat:nth-child(1) > div:first-child > span {
+  background: #ede9fe;
+  color: #6d28d9;
+}
+.workspace-page .workspace-stat:nth-child(2) > div:first-child > span {
+  background: #ccfbf1;
+  color: #0f766e;
+}
+.workspace-page .workspace-stat:nth-child(3) > div:first-child > span {
+  background: #fef3c7;
+  color: #92400e;
+}
+.workspace-toolbar {
+  gap: 16px !important;
+  padding: 12px !important;
+}
+.workspace-toolbar .ws-filter-controls {
+  display: grid;
+  grid-template-columns: minmax(210px, 1fr) minmax(175px, 220px);
+  max-width: 680px;
+}
+.ws-filter-controls > label {
+  max-width: none;
+  min-width: 0;
+}
+.ws-filter-controls > .workspace-select {
+  width: 100%;
+  min-width: 0 !important;
+}
+.workspace-page .workspace-card {
+  border-radius: 19px;
+  background: var(--card);
+  box-shadow: 0 6px 20px -18px #0f172a66;
+}
+.workspace-page .workspace-card-cover {
+  height: 88px;
+  padding: 18px 20px !important;
+  position: relative;
+  isolation: isolate;
+  background: linear-gradient(
+    110deg,
+    var(--fm-deep),
+    color-mix(in srgb, var(--fm-accent) 85%, #111827)
+  );
+  color: white;
+  overflow: hidden;
+}
+.workspace-card-cover::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image:
+    linear-gradient(#ffffff08 1px, transparent 1px),
+    linear-gradient(90deg, #ffffff08 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: linear-gradient(90deg, transparent, #000);
+  pointer-events: none;
+}
+.workspace-card-cover::after {
+  content: "";
+  position: absolute;
+  right: 14%;
+  top: -36px;
+  width: 130px;
+  height: 130px;
+  border: 20px solid #ffffff08;
+  border-radius: 50%;
+  z-index: -1;
+  pointer-events: none;
+}
+.workspace-card-cover .ws-cover-icon {
+  color: white;
+  background: #ffffff1c;
+  border: 1px solid #ffffff29;
+  box-shadow: 0 3px 8px #00000010;
+}
+.ws-type-badge {
+  background: #00000020;
+  border: 1px solid #ffffff20;
+  color: #fff;
+  font-size: 9px !important;
+  letter-spacing: 0.07em;
+}
+.workspace-page .ws-card-body {
+  padding: 19px 20px 15px;
+}
+.ws-card-body h3 {
+  margin-top: 6px;
+  font-size: 17px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.ws-card-body .ws-customer {
+  font-size: 10px;
+  font-weight: 550;
+  letter-spacing: 0.02em;
+}
+.ws-open-meter {
+  height: 4px;
+  margin: 18px 0 13px;
+  background: var(--muted);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.ws-open-meter > span {
+  display: block;
+  height: 100%;
+  background: var(--fm-accent);
+  border-radius: 4px;
+}
+.ws-open-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 27px;
+  height: 27px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--fm-accent) 10%, var(--card));
+  color: var(--primary);
+}
+.ws-card-footer {
+  gap: 12px;
+}
+.workspace-page .ws-community-card {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(
+    125deg,
+    color-mix(in srgb, var(--fm-accent) 5%, var(--card)),
+    var(--card)
+  );
+  border-radius: 15px;
+  padding: 18px;
+}
+.ws-community-card > svg {
+  color: var(--fm-deep);
+  background: var(--fm-tint);
+  width: 42px;
+  height: 42px;
+  padding: 10px;
+  border-radius: 12px;
+}
+.dark .workspace-page .workspace-stat:nth-child(1) > div:first-child > span {
+  background: #7c3aed20;
+  color: #c4b5fd;
+}
+.dark .workspace-page .workspace-stat:nth-child(2) > div:first-child > span {
+  background: #14b8a620;
+  color: #5eead4;
+}
+.dark .workspace-page .workspace-stat:nth-child(3) > div:first-child > span {
+  background: #f59e0b20;
+  color: #fcd34d;
+}
+.workspace-card:focus-visible,
+.ws-community-card:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+@media (max-width: 850px) {
+  .workspace-toolbar .ws-filter-controls {
+    max-width: none;
+    width: 100%;
+    flex-basis: 100%;
+  }
+  .ws-page-heading {
+    padding: 24px;
+  }
+}
+@media (max-width: 500px) {
+  .workspace-toolbar .ws-filter-controls {
+    grid-template-columns: 1fr;
+  }
+  .ws-page-heading {
+    padding: 20px;
+  }
+  .ws-page-heading::after {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .workspace-page .workspace-card:hover { translate: none; transform: none; transition: none; }
+}

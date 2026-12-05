@@ -1,0 +1,289 @@
+.lf-calendar {
+  --cal-service: var(--info);
+  --cal-event: var(--warning);
+}
+.cal-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+.cal-summary-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+  padding: 12px 18px;
+}
+.cal-summary-item strong {
+  font-size: 19px;
+  line-height: 1;
+}
+.cal-summary-item span {
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+.cal-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 20px;
+  align-items: start;
+}
+.cal-board,
+.cal-schedule {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--card);
+  box-shadow: 0 3px 16px #00000003;
+}
+.cal-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 22px;
+}
+.cal-toolbar h2 {
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.035em;
+}
+.cal-toolbar p {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  margin-top: 3px;
+}
+.cal-view-toggle {
+  display: flex;
+  padding: 4px;
+  gap: 3px;
+  border-radius: 12px;
+  background: var(--muted);
+}
+.cal-view-toggle button {
+  border-radius: 9px;
+  padding: 7px 13px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.cal-view-toggle button[aria-pressed="true"] {
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: 0 1px 5px #0000000d;
+}
+.cal-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 0 22px 18px;
+}
+.cal-filters button {
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 11px;
+  border-radius: 9px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.cal-filters button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-foreground);
+  border-color: var(--primary);
+}
+.cal-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  background: var(--muted);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+.cal-weekdays span {
+  padding: 11px;
+  color: var(--muted-foreground);
+  font-size: 10px;
+  text-align: center;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.cal-day {
+  min-width: 0;
+  min-height: 108px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 9px;
+  text-align: left;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  position: relative;
+  transition: background 0.15s;
+}
+.cal-day:nth-child(7n) {
+  border-right: 0;
+}
+.cal-day:hover {
+  background: var(--muted);
+}
+.cal-day.is-outside {
+  background: color-mix(in srgb, var(--muted) 45%, var(--card));
+  color: var(--muted-foreground);
+}
+.cal-day[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--primary) 7%, var(--card));
+  box-shadow: inset 0 0 0 2px var(--primary);
+  z-index: 1;
+}
+.cal-date-number {
+  width: 27px;
+  height: 27px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 550;
+}
+.cal-date-number.is-today {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.cal-day-count {
+  font-size: 10px;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.cal-chip {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  border-left: 2px solid var(--info);
+  border-radius: 4px;
+  padding: 3px 5px;
+  background: color-mix(in srgb, var(--info) 10%, var(--card));
+  font-size: 10px;
+  color: var(--foreground);
+}
+.cal-chip.is-event {
+  border-color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 13%, var(--card));
+}
+.cal-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--info);
+  flex-shrink: 0;
+}
+.cal-dot.is-event {
+  background: var(--warning);
+}
+.cal-schedule-head {
+  padding: 20px;
+  background: color-mix(in srgb, var(--primary) 4%, var(--card));
+  border-bottom: 1px solid var(--border);
+}
+.cal-schedule-list {
+  max-height: 590px;
+  overflow: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cal-appointment {
+  display: flex;
+  gap: 10px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--info);
+  border-radius: 12px;
+  padding: 12px;
+}
+.cal-appointment.is-event {
+  border-left-color: var(--warning);
+}
+.cal-empty {
+  padding: 42px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+.cal-agenda {
+  padding: 0 20px 20px;
+  display: grid;
+  gap: 9px;
+  max-height: 670px;
+  overflow: auto;
+}
+.cal-agenda-day {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 13px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  text-align: left;
+}
+.cal-agenda-day[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--primary);
+}
+.cal-agenda-day:hover {
+  border-color: var(--primary);
+}
+.cal-day:focus-visible,
+.cal-agenda-day:focus-visible,
+.cal-filters button:focus-visible,
+.cal-view-toggle button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+@media (max-width: 1199px) {
+  .cal-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cal-schedule-list {
+    max-height: 480px;
+  }
+}
+@media (max-width: 639px) {
+  .cal-day {
+    min-height: 68px;
+    padding: 5px;
+  }
+  .cal-toolbar {
+    padding: 16px;
+  }
+  .cal-filters {
+    padding: 0 16px 16px;
+  }
+  .cal-toolbar h2 {
+    font-size: 20px;
+  }
+  .cal-summary-item {
+    padding: 10px 12px;
+    flex: 1;
+  }
+  .cal-summary-item span {
+    font-size: 11px;
+  }
+  .cal-day-count {
+    display: none;
+  }
+  .cal-weekdays span {
+    padding: 10px 0;
+  }
+}

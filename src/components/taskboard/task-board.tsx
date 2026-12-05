@@ -1,0 +1,1654 @@
+import { useEffect, useState } from "react";
+import { api } from "@/lib/api";
+import { useMe } from "@/lib/store";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { toast } from "sonner";
+import {
+  CalendarDays,
+  Clock,
+  Users,
+  Plus,
+  RefreshCw,
+  MapPin,
+  Play,
+  Folder,
+  ShieldCheck,
+} from "lucide-react";
+import "@/styles/taskboard-prototype.css";
+import "./working.css";
+type Job = {
+  id: string;
+  caseId: string;
+  title: string;
+  date: string;
+  time: string;
+  minutes: number;
+  status: string;
+  followCase: boolean;
+  crew: string[];
+  leadId: string;
+  instructions: string;
+  checklist: { text: string; done: boolean }[];
+  version: number;
+  eta?: string;
+  etaBy?: string;
+  reviewState?: string;
+  reviewFeedback?: string;
+};
+type Data = {
+  jobs: Job[];
+  cases: any[];
+  people: any[];
+  times: any[];
+  updates: any[];
+  files: any[];
+  groups: any[];
+  incidents: any[];
+  managers: any[];
+  onboardingQuestions: string[];
+  limits: any;
+};
+const statuses = ["Scheduled", "In Progress", "Completed", "Rescheduled", "Cancelled"];
+const label = (d: FormData, k: string) => String(d.get(k) || "");
+const localDate = (d: Date) =>
+  new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const hours = (t: any, now: number) =>
+  Math.max(
+    0,
+    ((t.ended_at ? Date.parse(t.ended_at) : now) -
+      Date.parse(t.started_at) -
+      (t.breaks || []).reduce(
+        (s: number, b: any) => s + Date.parse(b.end) - Date.parse(b.start),
+        0,
+      ) -
+      (t.break_started_at
+        ? (t.ended_at ? Date.parse(t.ended_at) : now) - Date.parse(t.break_started_at)
+        : 0)) /
+      3600000,
+  );
+export function TaskBoard() {
+  const me = useMe();
+  const office = me?.role === "owner" || me?.role === "manager";
+  const [data, setData] = useState<Data | null>(null),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false),
+    [page, setPage] = useState("board"),
+    [view, setView] = useState("week"),
+    [query, setQuery] = useState(""),
+    [filter, setFilter] = useState("All"),
+    [crewFilter, setCrewFilter] = useState(""),
+    [week, setWeek] = useState(() => {
+      const d = new Date();
+      d.setDate(d.getDate() - d.getDay());
+      return localDate(d);
+    }),
+    [jobId, setJob] = useState(""),
+    [personId, setPerson] = useState(""),
+    [dialog, setDialog] = useState(""),
+    [now, setNow] = useState(Date.now()),
+    [audit, setAudit] = useState<any[]>([]),
+    [preview, setPreview] = useState<{
+      url: string;
+      mime: string;
+      name: string;
+      id: string;
+    } | null>(null);
+  const [uploadStatus, setUploadStatus] = useState("");
+  const [gallery, setGallery] = useState<any[]>([]),
+    [galleryNext, setGalleryNext] = useState<number | null>(null),
+    [galleryTotal, setGalleryTotal] = useState(0);
+  const galleryTarget = personId
+    ? "profileId=" + encodeURIComponent(personId)
+    : data?.jobs.some((j) => j.id === jobId)
+      ? "assignmentId=" + encodeURIComponent(jobId)
+      : "";
+  async function galleryPage(offset = 0) {
+    try {
+      const v = await api<{ files: any[]; total: number; nextOffset: number | null }>(
+        "/taskboard/files?" + galleryTarget + "&offset=" + offset,
+      );
+      setGallery((rows) => (offset ? [...rows, ...v.files] : v.files));
+      setGalleryTotal(v.total);
+      setGalleryNext(v.nextOffset);
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  }
+  useEffect(() => {
+    setGallery([]);
+    setGalleryNext(null);
+    setGalleryTotal(0);
+    if (galleryTarget) void galleryPage();
+  }, [galleryTarget, data?.files[0]?.id]);
+  const load = async () => {
+    try {
+      const next = await api<Data>("/taskboard/state");
+      setData(next);
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+  useEffect(() => {
+    void load();
+    const i = setInterval(() => {
+      if (document.visibilityState === "visible") void load();
+    }, 30000);
+    return () => clearInterval(i);
+  }, []);
+  useEffect(() => {
+    const i = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(i);
+  }, []);
+  useEffect(
+    () => () => {
+      if (preview) URL.revokeObjectURL(preview.url);
+    },
+    [preview],
+  );
+  async function mutate(path: string, body: any, method = "POST") {
+    setBusy(true);
+    try {
+      await api("/taskboard" + path, { method, body });
+      await load();
+      toast.success("Saved");
+      return true;
+    } catch (e) {
+      toast.error((e as Error).message);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function form(e: React.FormEvent<HTMLFormElement>, fn: (d: FormData) => Promise<boolean>) {
+    e.preventDefault();
+    if (await fn(new FormData(e.currentTarget))) setDialog("");
+  }
+  const c = (j: Job) => data?.cases.find((c) => c.id === j.caseId),
+    p = (id: string) => data?.people.find((p) => p.id === id),
+    day = data?.times.find((t) => t.user_id === me?.id && !t.assignment_id && !t.ended_at),
+    active = data?.times.find((t) => t.user_id === me?.id && t.assignment_id && !t.ended_at),
+    selected = data?.jobs.find((j) => j.id === jobId),
+    person = data?.people.find((p) => p.id === personId);
+  const canManage = (j: Job) =>
+    me?.role === "owner" || (me?.role === "manager" && c(j)?.managerId === me.id);
+  const canProfile = (p: any) => me?.role === "owner" || p.manager_id === me?.id;
+  const clock = (action: string, assignmentId?: string, confirm = false) =>
+    mutate("/clock", { action, assignmentId, confirm });
+  async function openFile(f: any) {
+    setBusy(true);
+    try {
+      const r = await fetch("/api/taskboard/files/" + encodeURIComponent(f.id), {
+        credentials: "same-origin",
+      });
+      if (!r.ok)
+        throw new Error("This file could not be opened. Refresh and check your assignment access.");
+      const blob = await r.blob();
+      setPreview({ id: f.id, url: URL.createObjectURL(blob), mime: f.mime, name: f.name });
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function upload(
+    files: FileList | null,
+    target: { assignmentId?: string; profileId?: string },
+  ) {
+    if (!files) return;
+    setBusy(true);
+    let count = 0;
+    try {
+      for (const f of Array.from(files)) {
+        setUploadStatus(`Uploading ${count + 1} of ${files.length}: ${f.name}`);
+        const body = new FormData();
+        body.append("file", f);
+        Object.entries(target).forEach(([k, v]) => body.append(k, v!));
+        await api("/taskboard/files", { method: "POST", body });
+        count++;
+      }
+      setUploadStatus(`${count} of ${files.length} files uploaded.`);
+      toast.success(`${count} files uploaded`);
+    } catch (e) {
+      setUploadStatus(`${count} uploaded. ${(e as Error).message}`);
+      toast.error(`${count} uploaded. ${(e as Error).message}`);
+    } finally {
+      await load();
+      setBusy(false);
+    }
+  }
+  if (!data)
+    return (
+      <div className="p-8">
+        {error || "Loading Task Board…"}
+        <Button onClick={load}>Retry</Button>
+      </div>
+    );
+  const rows = data.jobs.filter(
+    (j) =>
+      (filter === "All" || j.status === filter) &&
+      (!crewFilter || j.crew.includes(crewFilter)) &&
+      `${j.title} ${c(j)?.number} ${c(j)?.tenant} ${c(j)?.address}`
+        .toLowerCase()
+        .includes(query.toLowerCase()),
+  );
+  const saveJob = (j: Job, patch: Partial<Job>) =>
+    mutate("/assignments/" + j.id, { ...j, ...patch }, "PUT");
+  const card = (j: Job) => (
+    <article
+      key={j.id}
+      className={`tb-job ${active?.assignment_id === j.id ? "tb-current-work" : ""}`}
+      draggable={canManage(j)}
+      onDragStart={(e) => e.dataTransfer.setData("text/plain", j.id)}
+    >
+      <button className="tb-job-main" onClick={() => setJob(j.id)}>
+        <span className="tb-job-top">
+          {j.date} · {j.time}
+        </span>
+        {active?.assignment_id === j.id && (
+          <span className="tb-working-label">
+            {active.break_started_at ? "On break · current case" : "Working now"}
+          </span>
+        )}
+        <div className="tb-job-ref">{c(j)?.number}</div>
+        <h3>{j.title}</h3>
+        <b>{c(j)?.tenant}</b>
+        <p>
+          <MapPin size={13} />
+          {c(j)?.address}
+        </p>
+        <span className="tb-working-status">{j.status}</span>
+        {data.jobs.some(
+          (a) =>
+            a.id !== j.id &&
+            a.date === j.date &&
+            !["Completed", "Cancelled"].includes(a.status) &&
+            !["Completed", "Cancelled"].includes(j.status) &&
+            a.crew.some((id) => j.crew.includes(id)) &&
+            Math.abs(
+              Number(a.time.slice(0, 2)) * 60 +
+                Number(a.time.slice(3)) -
+                (Number(j.time.slice(0, 2)) * 60 + Number(j.time.slice(3))),
+            ) < Math.max(a.minutes, j.minutes),
+        ) && (
+          <small className="tb-flag">Crew schedules may overlap - review the planned time.</small>
+        )}
+        {j.reviewState && <small>{j.reviewState}</small>}
+        <small>
+          {j.crew.map((id) => p(id)?.name || "Crew member").join(", ") || "No crew assigned"}
+        </small>
+      </button>
+    </article>
+  );
+  const files = (items: any[]) => (
+    <>
+      {uploadStatus && <p role="status">{uploadStatus}</p>}
+      <p>
+        {items.length} of {galleryTotal} files
+      </p>
+      <div className="tb-evidence-grid">
+        {items.map((f) => (
+          <button key={f.id} className="tb-panel" onClick={() => openFile(f)}>
+            <Folder size={20} />
+            <b>{f.name}</b>
+            <small>{Math.ceil(f.bytes / 1024)} KB · Open preview</small>
+          </button>
+        ))}
+      </div>
+      {galleryNext !== null && (
+        <Button variant="outline" disabled={busy} onClick={() => galleryPage(galleryNext)}>
+          Load more files
+        </Button>
+      )}
+    </>
+  );
+  return (
+    <div className="tb-module tb-working">
+      <header className="tb-heading">
+        <div>
+          <div className="tb-kicker">LEGALFLOW / FIELD OPERATIONS</div>
+          <h1>Task Board</h1>
+          <p>Case services, crew updates and reviewed working hours.</p>
+        </div>
+        <Button variant="outline" disabled={busy} onClick={load}>
+          <RefreshCw size={16} />
+          Refresh
+        </Button>
+      </header>
+      {error && (
+        <div role="alert" className="tb-info">
+          {error}
+        </div>
+      )}
+      <nav className="tb-subnav">
+        {[
+          ["board", "Task Board"],
+          ["crew", office ? "Crew directory" : "My profile"],
+          ["time", "Time & Attendance"],
+          ...(office
+            ? [
+                ["groups", "Crew groups"],
+                ["review", "Work reviews"],
+                ["insights", "Crew insights"],
+              ]
+            : []),
+        ].map(([id, t]) => (
+          <button key={id} className={page === id ? "active" : ""} onClick={() => setPage(id)}>
+            {t}
+          </button>
+        ))}
+      </nav>
+      {me?.role === "crew" && (
+        <section className="tb-panel tb-clock-bar">
+          <div>
+            <b>{day ? "Clocked in for the day" : "Start your working day"}</b>
+            <p>
+              Day time: {day ? hours(day, now).toFixed(2) : "0.00"} h{" "}
+              {active &&
+                ` · ${data.jobs.find((j) => j.id === active.assignment_id)?.title}: ${hours(active, now).toFixed(2)} h`}
+            </p>
+          </div>
+          <div className="tb-flex">
+            {!day ? (
+              <Button disabled={busy} onClick={() => clock("day-start")}>
+                Clock in
+              </Button>
+            ) : (
+              <>
+                <Button
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => clock(day.break_started_at ? "resume" : "break")}
+                >
+                  {day.break_started_at ? "Resume work" : "Start break"}
+                </Button>
+                {active && (
+                  <Button disabled={busy} onClick={() => clock("case-finish")}>
+                    Finish case work
+                  </Button>
+                )}
+                <Button
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => (active ? setDialog("clockout") : clock("day-finish"))}
+                >
+                  Clock out
+                </Button>
+              </>
+            )}
+          </div>
+          <small>
+            Case hours are part of your day, never extra hours. Finishing a case leaves your day
+            clock running.
+          </small>
+        </section>
+      )}
+      {page === "board" && (
+        <>
+          <div className="tb-board-tools">
+            <div className="tb-segment">
+              {["week", "kanban", "list"].map((v) => (
+                <button key={v} className={view === v ? "active" : ""} onClick={() => setView(v)}>
+                  {v === "week" ? "Calendar" : v === "kanban" ? "Kanban" : "List"}
+                </button>
+              ))}
+            </div>
+            {office && (
+              <Button onClick={() => setDialog("assignment")}>
+                <Plus size={16} />
+                Add service
+              </Button>
+            )}
+          </div>
+          <div className="tb-filterbar">
+            <input
+              aria-label="Search assignments"
+              placeholder="Search case, tenant, service or address"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <select aria-label="Status" value={filter} onChange={(e) => setFilter(e.target.value)}>
+              <option>All</option>
+              {statuses.map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+            <select
+              aria-label="Crew filter"
+              value={crewFilter}
+              onChange={(e) => setCrewFilter(e.target.value)}
+            >
+              <option value="">All crew</option>
+              {data.people.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          {view === "week" && (
+            <>
+              <div className="tb-board-tools">
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    const d = new Date(week + "T12:00");
+                    d.setDate(d.getDate() - 7);
+                    setWeek(localDate(d));
+                  }}
+                >
+                  Previous week
+                </Button>
+                <input
+                  type="date"
+                  aria-label="Week starting"
+                  value={week}
+                  onChange={(e) => e.target.value && setWeek(e.target.value)}
+                />
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    const d = new Date(week + "T12:00");
+                    d.setDate(d.getDate() + 7);
+                    setWeek(localDate(d));
+                  }}
+                >
+                  Next week
+                </Button>
+              </div>
+              <div className="tb-board-scroll">
+                <div className="tb-week">
+                  {Array.from({ length: 7 }, (_, i) => {
+                    const d = new Date(week + "T12:00");
+                    d.setDate(d.getDate() + i);
+                    const date = localDate(d);
+                    return (
+                      <section
+                        className="tb-day"
+                        key={date}
+                        onDragOver={(e) => office && e.preventDefault()}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          const j = data.jobs.find(
+                            (j) => j.id === e.dataTransfer.getData("text/plain"),
+                          );
+                          if (j && canManage(j)) void saveJob(j, { date, followCase: false });
+                        }}
+                      >
+                        <header>
+                          <span>{d.toLocaleDateString(undefined, { weekday: "short" })}</span>
+                          <b>{d.getDate()}</b>
+                          <small>{rows.filter((j) => j.date === date).length} services</small>
+                        </header>
+                        <div className="tb-day-cards">
+                          {rows.filter((j) => j.date === date).map(card)}
+                          {!rows.some((j) => j.date === date) && (
+                            <p className="tb-day-empty">No services planned</p>
+                          )}
+                        </div>
+                      </section>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          )}
+          {view === "kanban" && (
+            <div className="tb-status-board">
+              {statuses.map((status) => (
+                <section
+                  className="tb-status-column"
+                  key={status}
+                  onDragOver={(e) => office && e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    const j = data.jobs.find((j) => j.id === e.dataTransfer.getData("text/plain"));
+                    if (j && canManage(j)) void saveJob(j, { status });
+                  }}
+                >
+                  <h3>
+                    {status} · {rows.filter((j) => j.status === status).length}
+                  </h3>
+                  {rows.filter((j) => j.status === status).map(card)}
+                </section>
+              ))}
+            </div>
+          )}
+          {view === "list" && <div className="tb-working-cards">{rows.map(card)}</div>}
+          <small>
+            Showing up to {data.limits.jobs} assignments. Refresh to see changes made by other
+            users.
+          </small>
+        </>
+      )}
+      {page === "review" && (
+        <section>
+          <h2>Manager review queue</h2>
+          <p>Open a submission to inspect its notes, checklist and evidence before accepting.</p>
+          <div className="tb-working-cards">
+            {data.jobs.filter((j) => j.reviewState === "Pending review").map(card)}
+          </div>
+          {!data.jobs.some((j) => j.reviewState === "Pending review") && (
+            <p>No submissions awaiting review.</p>
+          )}
+        </section>
+      )}
+      {page === "crew" && (
+        <>
+          <div className="tb-board-tools">
+            <h2>{office ? "Crew directory" : "My profile"}</h2>
+            {office && <Button onClick={() => setDialog("crew")}>Add crew member</Button>}
+          </div>
+          <div className="tb-working-cards">
+            {data.people.map((p) => (
+              <button className="tb-panel" key={p.id} onClick={() => setPerson(p.id)}>
+                <Users />
+                <h3>{p.name}</h3>
+                <p>
+                  {p.data.arrangement} · {p.status}
+                </p>
+                <small>{p.data.area}</small>
+                <small>
+                  {Object.keys(p.data.onboarding || {}).length}/{data.onboardingQuestions.length}{" "}
+                  onboarding answers
+                </small>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {page === "groups" && (
+        <>
+          <Button onClick={() => setDialog("group")}>Create crew group</Button>
+          <div className="tb-working-cards">
+            {data.groups.map((g) => (
+              <article className="tb-panel" key={g.id}>
+                <h3>{g.name}</h3>
+                <p>{g.members.map((id: string) => p(id)?.name).join(", ")}</p>
+                <small>Lead: {p(g.lead_id)?.name}</small>
+              </article>
+            ))}
+          </div>
+        </>
+      )}
+      {page === "insights" && (
+        <>
+          <h2>Crew communication indicators</h2>
+          <p>
+            Recorded activity and supervisor adjustments for assignments visible to your account.
+            These indicators do not calculate pay.
+          </p>
+          <div className="tb-working-cards">
+            {data.people
+              .filter((p) => canProfile(p))
+              .map((p) => (
+                <button key={p.id} className="tb-panel" onClick={() => setPerson(p.id)}>
+                  <h3>{p.name}</h3>
+                  <p>
+                    {data.updates.filter((u) => u.user_id === p.id).length} updates ·{" "}
+                    {data.times.filter((t) => t.user_id === p.id && t.ended_at).length} submitted
+                    time records
+                  </p>
+                  <small>Supervisor adjustment: {p.data.performance || 0}</small>
+                </button>
+              ))}
+          </div>
+        </>
+      )}
+      {page === "time" && (
+        <TimeReport
+          data={data}
+          now={now}
+          me={me}
+          onApprove={(id) => mutate("/time/" + id + "/review", {})}
+          onCorrect={(id) => {
+            setJob(id);
+            setDialog("correction");
+          }}
+          onAudit={async (id) => {
+            try {
+              setAudit(await api("/taskboard/audit/" + id));
+              setDialog("audit");
+            } catch (e) {
+              toast.error((e as Error).message);
+            }
+          }}
+        />
+      )}
+      <Dialog open={!!selected} onOpenChange={(v) => !v && setJob("")}>
+        <DialogContent className="tb-dialog sm:max-w-[850px] tb-working-modal">
+          <DialogTitle>{selected?.title}</DialogTitle>
+          <DialogDescription>
+            {selected && `${c(selected)?.number} · ${c(selected)?.tenant}`}
+          </DialogDescription>
+          {selected && (
+            <>
+              <section className="tb-panel">
+                <p>{c(selected)?.address}</p>
+                <p>
+                  {selected.date} {selected.time} · {selected.status}
+                </p>
+                <p>{selected.instructions}</p>
+                <small>
+                  {selected.followCase
+                    ? "Follows case service date"
+                    : "Assignment-only date override"}
+                </small>
+                {office && <a href={"/cases/" + selected.caseId}>Open case file</a>}
+              </section>
+              {me?.role === "crew" && selected.crew.includes(me.id) && (
+                <Button
+                  disabled={busy || !!active || !!day?.break_started_at}
+                  onClick={() => clock("case-start", selected.id)}
+                >
+                  <Play size={15} />
+                  {day ? "Start case work" : "Clock in & start case"}
+                </Button>
+              )}
+              <form
+                key={selected.id + ":" + selected.version}
+                onSubmit={(e) =>
+                  form(e, (d) =>
+                    mutate("/assignments/" + selected.id + "/update", {
+                      text: label(d, "note") || "Checklist and ETA updated.",
+                      ...(label(d, "eta") ? { eta: label(d, "eta") } : {}),
+                      checklist: selected.checklist.map((x, i) => ({
+                        ...x,
+                        done: d.has("check" + i),
+                      })),
+                    }),
+                  )
+                }
+              >
+                <h3>Service checklist & ETA</h3>
+                {selected.checklist.map((x, i) => (
+                  <label className="tb-check" key={i}>
+                    <input type="checkbox" name={"check" + i} defaultChecked={x.done} />
+                    {x.text}
+                  </label>
+                ))}
+                <label>
+                  Estimated arrival
+                  <input name="eta" type="time" defaultValue={selected.eta} />
+                </label>
+                <label>
+                  Case update
+                  <textarea
+                    name="note"
+                    maxLength={5000}
+                    placeholder="Share progress with the office"
+                  />
+                </label>
+                <Button disabled={busy}>Save case update</Button>
+              </form>
+              <h3>Evidence</h3>
+              <label>
+                Upload photos, documents, audio or video (up to 25 MB each)
+                <input
+                  disabled={busy}
+                  type="file"
+                  multiple
+                  onChange={(e) => upload(e.target.files, { assignmentId: selected.id })}
+                />
+                <input
+                  aria-label="Take a case photo"
+                  disabled={busy}
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={(e) => upload(e.target.files, { assignmentId: selected.id })}
+                />
+              </label>
+              {files(gallery)}
+              <h3>Updates</h3>
+              {data.updates
+                .filter((u) => u.assignment_id === selected.id)
+                .map((u) => (
+                  <p className="tb-panel" key={u.id}>
+                    {u.text}
+                    <small>
+                      {u.name} · {new Date(u.at).toLocaleString()}
+                    </small>
+                  </p>
+                ))}
+              {selected.reviewState && (
+                <p className="tb-info">
+                  Review: {selected.reviewState} {selected.reviewFeedback}
+                </p>
+              )}
+              {me?.role === "crew" && (
+                <Button
+                  disabled={
+                    busy ||
+                    selected.reviewState === "Pending review" ||
+                    ["Completed", "Cancelled"].includes(selected.status)
+                  }
+                  onClick={() =>
+                    mutate("/assignments/" + selected.id + "/update", {
+                      text: "Work completed. Please review the checklist and evidence.",
+                      submit: true,
+                    })
+                  }
+                >
+                  Submit work for manager review
+                </Button>
+              )}
+              {canManage(selected) && (
+                <>
+                  <Button variant="outline" onClick={() => setDialog("edit")}>
+                    Edit date, status & crew
+                  </Button>
+                  {selected.reviewState === "Pending review" && (
+                    <form
+                      onSubmit={(e) =>
+                        form(e, (d) =>
+                          mutate("/assignments/" + selected.id + "/review", {
+                            accept: label(d, "decision") === "accept",
+                            feedback: label(d, "feedback"),
+                          }),
+                        )
+                      }
+                    >
+                      <h3>Review submitted work</h3>
+                      <select name="decision">
+                        <option value="accept">Accept completed work</option>
+                        <option value="changes">Request changes</option>
+                      </select>
+                      <textarea
+                        name="feedback"
+                        placeholder="Feedback (required when requesting changes)"
+                      />
+                      <Button disabled={busy}>Save manager decision</Button>
+                    </form>
+                  )}
+                </>
+              )}
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+      <Dialog open={!!person} onOpenChange={(v) => !v && setPerson("")}>
+        <DialogContent className="tb-dialog sm:max-w-[850px] tb-working-modal">
+          <DialogTitle>{person?.name}</DialogTitle>
+          <DialogDescription>Crew profile, onboarding and supporting records.</DialogDescription>
+          {person && (
+            <>
+              <p>
+                {person.email} · {person.username} · {person.status}
+              </p>
+              <form
+                key={person.id + JSON.stringify(person.data)}
+                onSubmit={(e) =>
+                  form(e, (d) =>
+                    mutate(
+                      "/crew/" + person.id,
+                      {
+                        phone: label(d, "phone"),
+                        area: label(d, "area"),
+                        onboarding: Object.fromEntries(
+                          data.onboardingQuestions.map((q, i) => [q, label(d, "q" + i)]),
+                        ),
+                        ...(canProfile(person)
+                          ? {
+                              name: label(d, "name"),
+                              status: label(d, "status"),
+                              performance: Number(d.get("performance")),
+                              reviewNote: label(d, "reviewNote"),
+                              ...(me?.role === "owner" ? { managerId: label(d, "managerId") } : {}),
+                            }
+                          : {}),
+                      },
+                      "PATCH",
+                    ),
+                  )
+                }
+              >
+                {canProfile(person) && (
+                  <>
+                    <label>
+                      Full name
+                      <input name="name" required defaultValue={person.name} />
+                    </label>
+                    <label>
+                      Account status
+                      <select name="status" defaultValue={person.status}>
+                        <option>Active</option>
+                        <option>Inactive</option>
+                      </select>
+                    </label>
+                    {me?.role === "owner" && (
+                      <label>
+                        Attendance manager
+                        <select name="managerId" defaultValue={person.manager_id}>
+                          {data.managers.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                  </>
+                )}
+                <label>
+                  Phone
+                  <input name="phone" defaultValue={person.phone} />
+                </label>
+                <label>
+                  Service areas
+                  <input name="area" defaultValue={person.data.area} />
+                </label>
+                <h3>Onboarding questionnaire</h3>
+                {data.onboardingQuestions.map((q, i) => (
+                  <label key={q}>
+                    {i + 1}. {q}
+                    <textarea name={"q" + i} defaultValue={person.data.onboarding?.[q]} />
+                  </label>
+                ))}
+                {canProfile(person) && (
+                  <>
+                    <label>
+                      Supervisor adjustment (-20 to 20)
+                      <input
+                        type="number"
+                        min={-20}
+                        max={20}
+                        name="performance"
+                        defaultValue={person.data.performance || 0}
+                      />
+                    </label>
+                    <label>
+                      Supervisor review notes
+                      <textarea name="reviewNote" defaultValue={person.data.reviewNote} />
+                    </label>
+                  </>
+                )}
+                <Button disabled={busy}>Save profile & answers</Button>
+              </form>
+              {(canProfile(person) || person.id === me?.id) && (
+                <>
+                  <h3>Profile documents</h3>
+                  <input
+                    disabled={busy}
+                    type="file"
+                    multiple
+                    onChange={(e) => upload(e.target.files, { profileId: person.id })}
+                  />
+                  {files(gallery)}
+                </>
+              )}
+              {canProfile(person) && (
+                <>
+                  <h3>Private incident reports</h3>
+                  {data.incidents
+                    .filter((i) => i.crew_id === person.id)
+                    .map((i) => (
+                      <p key={i.id}>
+                        {i.text} · {new Date(i.at).toLocaleString()}
+                      </p>
+                    ))}
+                  <form
+                    onSubmit={(e) =>
+                      form(e, (d) =>
+                        mutate("/incidents", { crewId: person.id, text: label(d, "incident") }),
+                      )
+                    }
+                  >
+                    <textarea
+                      name="incident"
+                      required
+                      minLength={3}
+                      maxLength={10000}
+                      placeholder="Record an incident"
+                    />
+                    <Button disabled={busy}>Save incident</Button>
+                  </form>
+                </>
+              )}
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+      <Dialog open={!!dialog} onOpenChange={(v) => !v && setDialog("")}>
+        <DialogContent className="tb-dialog sm:max-w-[800px] tb-working-modal">
+          <DialogTitle>
+            {(
+              {
+                crew: "Add crew account",
+                assignment: "Add service assignment",
+                edit: "Edit assignment",
+                group: "Create crew group",
+                clockout: "Finish your working day?",
+                correction: "Correct time record",
+                audit: "Review history",
+              } as any
+            )[dialog] || "Task Board"}
+          </DialogTitle>
+          <DialogDescription>
+            Changes are saved to LegalFlow. Check the details before continuing.
+          </DialogDescription>
+          {dialog === "clockout" && (
+            <>
+              <p>
+                A case timer is running. This will finish that case timer and submit both the case
+                and day hours for review.
+              </p>
+              <Button
+                disabled={busy}
+                onClick={async () => {
+                  if (await clock("day-finish", undefined, true)) setDialog("");
+                }}
+              >
+                Finish case and clock out
+              </Button>
+            </>
+          )}
+          {dialog === "crew" && (
+            <form
+              onSubmit={(e) => form(e, (d) => mutate("/crew", Object.fromEntries(d.entries())))}
+            >
+              {[
+                ["name", "Full name", "text"],
+                ["email", "Email", "email"],
+                ["phone", "Phone", "tel"],
+                ["username", "Username", "text"],
+                ["password", "Password (at least 10 characters)", "password"],
+                ["area", "Service areas", "text"],
+              ].map(([n, l, t]) => (
+                <label key={n}>
+                  {l}
+                  <input
+                    name={n}
+                    type={t}
+                    required
+                    minLength={n === "password" ? 10 : undefined}
+                    autoComplete={n === "password" ? "new-password" : "off"}
+                  />
+                </label>
+              ))}
+              <label>
+                Crew arrangement
+                <select name="arrangement">
+                  <option>Individual</option>
+                  <option>Own crew lead</option>
+                  <option>Office crew lead</option>
+                </select>
+              </label>
+              <label>
+                Attendance manager
+                <select name="managerId" defaultValue={me?.id}>
+                  {data.managers
+                    .filter((m) => me?.role === "owner" || m.id === me?.id)
+                    .map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <p className="tb-muted">
+                A real crew login will be created. Share credentials securely.
+              </p>
+              <Button disabled={busy}>Create crew account</Button>
+            </form>
+          )}
+          {(dialog === "assignment" || dialog === "edit") && (
+            <AssignmentForm
+              key={dialog + jobId}
+              data={data}
+              job={dialog === "edit" ? selected : undefined}
+              me={me}
+              busy={busy}
+              onSave={(body) =>
+                mutate(
+                  dialog === "edit" ? "/assignments/" + selected!.id : "/assignments",
+                  body,
+                  dialog === "edit" ? "PUT" : "POST",
+                )
+              }
+            />
+          )}
+          {dialog === "group" && (
+            <form
+              onSubmit={(e) =>
+                form(e, (d) =>
+                  mutate("/groups", {
+                    name: label(d, "name"),
+                    members: d.getAll("member"),
+                    leadId: label(d, "leadId"),
+                  }),
+                )
+              }
+            >
+              <label>
+                Group name
+                <input name="name" required />
+              </label>
+              {data.people
+                .filter((p) => canProfile(p))
+                .map((p) => (
+                  <label className="tb-check" key={p.id}>
+                    <input name="member" value={p.id} type="checkbox" />
+                    {p.name}
+                  </label>
+                ))}
+              <label>
+                Crew lead
+                <select name="leadId">
+                  {data.people
+                    .filter((p) => canProfile(p))
+                    .map((p) => (
+                      <option value={p.id} key={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <Button disabled={busy}>Save crew group</Button>
+            </form>
+          )}
+          {dialog === "audit" && (
+            <>
+              {audit.map((a) => (
+                <section key={a.id} className="tb-panel">
+                  <b>{a.action}</b>
+                  <p>
+                    {a.name} · {new Date(a.at).toLocaleString()}
+                  </p>
+                  <pre>
+                    {JSON.stringify({ before: a.before_data, after: a.after_data }, null, 2)}
+                  </pre>
+                </section>
+              ))}
+            </>
+          )}
+          {dialog === "correction" &&
+            (() => {
+              const t = data.times.find((t) => t.id === jobId);
+              return (
+                t && (
+                  <form
+                    onSubmit={(e) =>
+                      form(e, (d) => {
+                        let breaks;
+                        try {
+                          breaks = JSON.parse(label(d, "breaks"));
+                        } catch {
+                          toast.error("Breaks must be a valid JSON array of start/end timestamps.");
+                          return Promise.resolve(false);
+                        }
+                        return mutate(
+                          "/time/" + t.id,
+                          {
+                            start: new Date(label(d, "start")).toISOString(),
+                            end: new Date(label(d, "end")).toISOString(),
+                            breaks,
+                            reason: label(d, "reason"),
+                          },
+                          "PATCH",
+                        );
+                      })
+                    }
+                  >
+                    <label>
+                      Start
+                      <input
+                        name="start"
+                        required
+                        type="datetime-local"
+                        defaultValue={new Date(
+                          Date.parse(t.started_at) -
+                            new Date(t.started_at).getTimezoneOffset() * 60000,
+                        )
+                          .toISOString()
+                          .slice(0, 16)}
+                      />
+                    </label>
+                    <label>
+                      Finish
+                      <input
+                        name="end"
+                        required
+                        type="datetime-local"
+                        defaultValue={new Date(
+                          Date.parse(t.ended_at) - new Date(t.ended_at).getTimezoneOffset() * 60000,
+                        )
+                          .toISOString()
+                          .slice(0, 16)}
+                      />
+                    </label>
+                    <BreakEditor initial={t.breaks} />
+                    <label>
+                      Correction reason
+                      <textarea name="reason" required minLength={3} />
+                    </label>
+                    <Button disabled={busy}>Save correction for review</Button>
+                  </form>
+                )
+              );
+            })()}
+        </DialogContent>
+      </Dialog>
+      <Dialog open={!!preview} onOpenChange={(v) => !v && setPreview(null)}>
+        <DialogContent className="tb-dialog sm:max-w-[900px]">
+          <DialogTitle>{preview?.name}</DialogTitle>
+          <DialogDescription>
+            Assignment and profile files are private to authorised users.
+          </DialogDescription>
+          {preview &&
+            (preview.mime.startsWith("image/") ? (
+              <img className="tb-file-preview" src={preview.url} />
+            ) : preview.mime.startsWith("audio/") ? (
+              <audio controls src={preview.url} />
+            ) : preview.mime.startsWith("video/") ? (
+              <video controls className="tb-file-preview" src={preview.url} />
+            ) : (
+              <p>Download this file to open it in your document application.</p>
+            ))}
+          {preview && (
+            <>
+              <a href={preview.url} download={preview.name}>
+                Download file
+              </a>
+              {preview.mime.startsWith("image/") && (
+                <div className="tb-flex">
+                  {[-1, 1].map((step) => (
+                    <Button
+                      key={step}
+                      variant="outline"
+                      onClick={() => {
+                        const images = gallery.filter(
+                          (f) =>
+                            f.mime.startsWith("image/") &&
+                            f.assignment_id ===
+                              gallery.find((f) => f.id === preview.id)?.assignment_id &&
+                            f.profile_id === gallery.find((f) => f.id === preview.id)?.profile_id,
+                        );
+                        const i = images.findIndex((f) => f.id === preview.id);
+                        void openFile(images[(i + step + images.length) % images.length]);
+                      }}
+                    >
+                      {step === -1 ? "Previous" : "Next"}
+                    </Button>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+function AssignmentForm({
+  data,
+  job,
+  me,
+  busy,
+  onSave,
+}: {
+  data: Data;
+  job?: Job;
+  me: any;
+  busy: boolean;
+  onSave: (v: any) => Promise<boolean>;
+}) {
+  const [members, setMembers] = useState(job?.crew || []),
+    [lead, setLead] = useState(job?.leadId || ""),
+    [error, setError] = useState("");
+  return (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setError("");
+        const d = new FormData(e.currentTarget);
+        const ok = await onSave({
+          caseId: label(d, "caseId"),
+          title: label(d, "title"),
+          date: label(d, "date"),
+          time: label(d, "time"),
+          minutes: Number(d.get("minutes")),
+          status: label(d, "status"),
+          followCase: d.has("followCase"),
+          instructions: label(d, "instructions"),
+          crew: members,
+          leadId: lead,
+          checklist: label(d, "checklist")
+            .split("\n")
+            .map((text) => text.trim())
+            .filter(Boolean)
+            .map((text) => ({
+              text,
+              done: job?.checklist.find((c) => c.text === text)?.done || false,
+            })),
+          ...(job ? { version: job.version } : {}),
+        });
+        if (ok) {
+          setError("Saved. Close this dialog to continue.");
+        }
+      }}
+    >
+      <label>
+        Linked case
+        <select name="caseId" defaultValue={job?.caseId}>
+          {data.cases
+            .filter((c) => me.role === "owner" || c.managerId === me.id)
+            .map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.number} · {c.tenant}
+              </option>
+            ))}
+        </select>
+      </label>
+      <label>
+        Service title
+        <input name="title" defaultValue={job?.title} required maxLength={200} />
+      </label>
+      <label>
+        Date
+        <input name="date" type="date" required defaultValue={job?.date || localDate(new Date())} />
+      </label>
+      <label>
+        Time
+        <input name="time" type="time" required defaultValue={job?.time || "09:00"} />
+      </label>
+      <label className="tb-check">
+        <input type="checkbox" name="followCase" defaultChecked={job?.followCase ?? true} />
+        Follow the case service date (disable for an assignment-only override)
+      </label>
+      <label>
+        Planned minutes
+        <input type="number" name="minutes" min={1} max={1440} defaultValue={job?.minutes || 60} />
+      </label>
+      <label>
+        Status
+        <select name="status" defaultValue={job?.status || "Scheduled"}>
+          {statuses.map((s) => (
+            <option key={s}>{s}</option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Instructions
+        <textarea name="instructions" defaultValue={job?.instructions} />
+      </label>
+      <label>
+        Apply a reusable crew group
+        <select
+          defaultValue=""
+          onChange={(e) => {
+            const g = data.groups.find((g) => g.id === e.target.value);
+            if (g) {
+              setMembers(g.members);
+              setLead(g.lead_id);
+            }
+          }}
+        >
+          <option value="">Select group</option>
+          {data.groups.map((g) => (
+            <option value={g.id} key={g.id}>
+              {g.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Service checklist (one item per line)
+        <textarea
+          name="checklist"
+          defaultValue={(job?.checklist.length
+            ? job.checklist.map((c) => c.text)
+            : ["Confirm arrival with office", "Upload service evidence", "Submit completion notes"]
+          ).join("\n")}
+        />
+      </label>
+      <h3>Assigned crew</h3>
+      {data.people
+        .filter((p) => p.status === "Active")
+        .map((p) => (
+          <label className="tb-check" key={p.id}>
+            <input
+              type="checkbox"
+              checked={members.includes(p.id)}
+              onChange={(e) =>
+                setMembers(
+                  e.target.checked ? [...members, p.id] : members.filter((id) => id !== p.id),
+                )
+              }
+            />
+            {p.name}
+          </label>
+        ))}
+      <label>
+        Crew lead
+        <select value={lead} onChange={(e) => setLead(e.target.value)}>
+          <option value="">Select lead</option>
+          {members.map((id) => (
+            <option key={id} value={id}>
+              {data.people.find((p) => p.id === id)?.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <Button disabled={busy}>Save assignment</Button>
+      {error && <p role="status">{error}</p>}
+    </form>
+  );
+}
+function TimeReport({
+  data,
+  now,
+  me,
+  onApprove,
+  onCorrect,
+  onAudit,
+}: {
+  data: Data;
+  now: number;
+  me: any;
+  onApprove: (id: string) => Promise<boolean>;
+  onCorrect: (id: string) => void;
+  onAudit: (id: string) => void;
+}) {
+  const [mode, setMode] = useState("day"),
+    [from, setFrom] = useState(""),
+    [to, setTo] = useState(""),
+    [member, setMember] = useState(""),
+    [review, setReview] = useState("All");
+  const entries = data.times.filter(
+    (t) =>
+      (mode === "day" ? !t.assignment_id : mode === "case" ? !!t.assignment_id : true) &&
+      (!from || localDate(new Date(t.ended_at || now)) >= from) &&
+      (!to || localDate(new Date(t.started_at)) <= to) &&
+      (!member || t.user_id === member) &&
+      (review === "All" || t.status === review),
+  );
+  const reviewer = (t: any) =>
+    me.role === "owner" ||
+    (me.role === "manager" &&
+      (t.assignment_id
+        ? data.cases.find((c) => c.id === data.jobs.find((j) => j.id === t.assignment_id)?.caseId)
+            ?.managerId === me.id
+        : data.people.find((p) => p.id === t.user_id)?.manager_id === me.id));
+  const reconciliation = () => {
+    const map = new Map<string, any>();
+    for (const t of entries) {
+      const start = Date.parse(t.started_at),
+        end = t.ended_at ? Date.parse(t.ended_at) : now;
+      let cur = start;
+      while (cur < end) {
+        const n = new Date(cur);
+        n.setHours(24, 0, 0, 0);
+        const stop = Math.min(end, n.getTime());
+        const breaks =
+          (t.breaks || []).reduce(
+            (s: number, b: any) =>
+              s +
+              Math.max(0, Math.min(stop, Date.parse(b.end)) - Math.max(cur, Date.parse(b.start))),
+            0,
+          ) +
+          (t.break_started_at
+            ? Math.max(0, stop - Math.max(cur, Date.parse(t.break_started_at)))
+            : 0);
+        const segmentDate = localDate(new Date(cur));
+        if ((from && segmentDate < from) || (to && segmentDate > to)) {
+          cur = stop;
+          continue;
+        }
+        const k = t.user_id + "|" + segmentDate;
+        const v = map.get(k) || {
+          user: t.user_id,
+          date: localDate(new Date(cur)),
+          day: 0,
+          case: 0,
+        };
+        v[t.assignment_id ? "case" : "day"] += Math.max(0, (stop - cur - breaks) / 3600000);
+        map.set(k, v);
+        cur = stop;
+      }
+    }
+    return [...map.values()];
+  };
+  return (
+    <section>
+      <h2>Time & Attendance</h2>
+      <p>Case hours allocate part of the day. They are never added to day hours.</p>
+      <div className="tb-segment">
+        {["day", "case", "reconciliation"].map((v) => (
+          <button key={v} onClick={() => setMode(v)} className={mode === v ? "active" : ""}>
+            {v === "day" ? "Day attendance" : v === "case" ? "Case hours" : "Daily reconciliation"}
+          </button>
+        ))}
+      </div>
+      <div className="tb-filterbar">
+        <input
+          aria-label="From date"
+          type="date"
+          value={from}
+          onChange={(e) => setFrom(e.target.value)}
+        />
+        <input
+          aria-label="To date"
+          type="date"
+          value={to}
+          onChange={(e) => setTo(e.target.value)}
+        />
+        <select aria-label="Time member" value={member} onChange={(e) => setMember(e.target.value)}>
+          <option value="">All members</option>
+          {data.people.map((p) => (
+            <option value={p.id} key={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Review status"
+          value={review}
+          onChange={(e) => setReview(e.target.value)}
+        >
+          <option>All</option>
+          <option>Running</option>
+          <option>Pending</option>
+          <option>Approved</option>
+        </select>
+        <Button
+          variant="outline"
+          onClick={() => {
+            const rows =
+              mode === "reconciliation"
+                ? [
+                    ["Date", "Member", "Day hours", "Case hours", "Unallocated"],
+                    ...reconciliation().map((r) => [
+                      r.date,
+                      data.people.find((p) => p.id === r.user)?.name,
+                      r.day.toFixed(2),
+                      r.case.toFixed(2),
+                      Math.max(0, r.day - r.case).toFixed(2),
+                    ]),
+                  ]
+                : [
+                    ["Member", "Start", "Finish", "Hours", "Status"],
+                    ...entries.map((t) => [
+                      data.people.find((p) => p.id === t.user_id)?.name,
+                      t.started_at,
+                      t.ended_at || "",
+                      hours(t, now).toFixed(2),
+                      t.status,
+                    ]),
+                  ];
+            const safe = (v: any) => {
+              let s = String(v ?? "");
+              if (/^[=+@-]/.test(s)) s = "'" + s;
+              return '"' + s.replaceAll('"', '""') + '"';
+            };
+            const url = URL.createObjectURL(
+              new Blob([rows.map((row) => row.map(safe).join(",")).join("\n")], {
+                type: "text/csv",
+              }),
+            );
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = "legalflow-time.csv";
+            a.click();
+            URL.revokeObjectURL(url);
+          }}
+        >
+          Export CSV
+        </Button>
+      </div>
+      <div className="tb-table-wrap">
+        <table>
+          <thead>
+            {mode === "reconciliation" ? (
+              <tr>
+                <th>Date / member</th>
+                <th>Day hours</th>
+                <th>Case hours</th>
+                <th>Unallocated</th>
+              </tr>
+            ) : (
+              <tr>
+                <th>Member / case</th>
+                <th>Start / finish</th>
+                <th>Net hours</th>
+                <th>Review</th>
+                <th>Actions</th>
+              </tr>
+            )}
+          </thead>
+          <tbody>
+            {mode === "reconciliation"
+              ? reconciliation().map((r) => (
+                  <tr key={r.user + r.date}>
+                    <td>
+                      {r.date} · {data.people.find((p) => p.id === r.user)?.name}
+                    </td>
+                    <td>{r.day.toFixed(2)}</td>
+                    <td>{r.case.toFixed(2)}</td>
+                    <td>
+                      {Math.max(0, r.day - r.case).toFixed(2)}
+                      {r.case > r.day && (
+                        <small>Case hours exceed the day. Ask the office to review.</small>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              : entries.map((t) => (
+                  <tr key={t.id}>
+                    <td>
+                      {data.people.find((p) => p.id === t.user_id)?.name}
+                      <small>
+                        {t.assignment_id
+                          ? data.jobs.find((j) => j.id === t.assignment_id)?.title
+                          : "Working day"}
+                      </small>
+                    </td>
+                    <td>
+                      {new Date(t.started_at).toLocaleString()}
+                      <small>
+                        {t.ended_at ? new Date(t.ended_at).toLocaleString() : "Running"}
+                      </small>
+                    </td>
+                    <td>{hours(t, now).toFixed(2)}</td>
+                    <td>{t.status}</td>
+                    <td>
+                      {reviewer(t) && (
+                        <div className="tb-flex">
+                          {t.ended_at && (
+                            <>
+                              <Button
+                                size="sm"
+                                disabled={t.status === "Approved"}
+                                onClick={() => onApprove(t.id)}
+                              >
+                                Approve
+                              </Button>
+                              <Button size="sm" variant="outline" onClick={() => onCorrect(t.id)}>
+                                Correct
+                              </Button>
+                            </>
+                          )}
+                          <button onClick={() => onAudit(t.id)}>History</button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function BreakEditor({ initial }: { initial: { start: string; end: string }[] }) {
+  const local = (value: string) =>
+    new Date(Date.parse(value) - new Date(value).getTimezoneOffset() * 60000)
+      .toISOString()
+      .slice(0, 16);
+  const [breaks, setBreaks] = useState(
+    initial.map((b) => ({ start: local(b.start), end: local(b.end) })),
+  );
+  return (
+    <section>
+      <h3>Break periods</h3>
+      <input
+        type="hidden"
+        name="breaks"
+        value={JSON.stringify(
+          breaks
+            .filter((b) => b.start && b.end)
+            .map((b) => ({
+              start: new Date(b.start).toISOString(),
+              end: new Date(b.end).toISOString(),
+            })),
+        )}
+      />
+      {breaks.map((b, i) => (
+        <div className="tb-flex" key={i}>
+          <label>
+            Break start
+            <input
+              required
+              type="datetime-local"
+              value={b.start}
+              onChange={(e) =>
+                setBreaks((rows) =>
+                  rows.map((r, n) => (n === i ? { ...r, start: e.target.value } : r)),
+                )
+              }
+            />
+          </label>
+          <label>
+            Break finish
+            <input
+              required
+              type="datetime-local"
+              value={b.end}
+              onChange={(e) =>
+                setBreaks((rows) =>
+                  rows.map((r, n) => (n === i ? { ...r, end: e.target.value } : r)),
+                )
+              }
+            />
+          </label>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setBreaks((rows) => rows.filter((_, n) => n !== i))}
+          >
+            Remove break
+          </Button>
+        </div>
+      ))}
+      <Button
+        type="button"
+        variant="outline"
+        onClick={() => setBreaks((rows) => [...rows, { start: "", end: "" }])}
+      >
+        Add break period
+      </Button>
+    </section>
+  );
+}

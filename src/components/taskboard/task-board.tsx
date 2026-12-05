@@ -3,6 +3,7 @@ import { api } from "@/lib/api";
 import { useMe } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { toast } from "sonner";
 import {
   CalendarDays,
@@ -23,6 +24,8 @@ import {
   LayoutGrid,
   List,
   CheckCircle2,
+  X,
+  PanelRight,
 } from "lucide-react";
 import "@/styles/taskboard-prototype.css";
 import "./working.css";
@@ -92,6 +95,8 @@ export function TaskBoard() {
       d.setDate(d.getDate() - d.getDay());
       return localDate(d);
     }),
+    [detailMode, setDetailMode] = useState("slide"),
+    [detailTab, setDetailTab] = useState("Overview"),
     [jobId, setJob] = useState(""),
     [personId, setPerson] = useState(""),
     [dialog, setDialog] = useState(""),
@@ -103,6 +108,7 @@ export function TaskBoard() {
       name: string;
       id: string;
     } | null>(null);
+  useEffect(() => { setDetailTab("Overview"); }, [jobId]);
   const [uploadStatus, setUploadStatus] = useState("");
   const [gallery, setGallery] = useState<any[]>([]),
     [galleryNext, setGalleryNext] = useState<number | null>(null),
@@ -369,6 +375,173 @@ export function TaskBoard() {
       )}
     </>
   );
+  const assignmentDetails = selected && (
+    <div className="tb-assignment-details tb-working-modal">
+      <header className="tb-detail-heading">
+        <div className="tb-kicker">{c(selected)?.number}{c(selected)?.ref && ` · ${c(selected)?.ref}`}</div>
+        <h2>{selected.title}</h2>
+        <p>{[c(selected)?.tenant, c(selected)?.community].filter(Boolean).join(" · ")}</p>
+        <div className="tb-detail-meta"><span className={"tb-badge " + badgeClass(selected.status)}>{selected.status}</span><span><CalendarDays size={14}/>{compactDate(selected.date)} · {selected.time}</span>{office && <a href={"/cases/" + selected.caseId}><Folder size={14}/>Linked case file</a>}</div>
+      </header>
+      <nav className="tb-detail-tabs" aria-label="Assignment sections">
+        {["Overview", "Crew", "Activity", "Evidence", "Work hours"].map(t => <button key={t} className={detailTab === t ? "active" : ""} aria-pressed={detailTab === t} onClick={() => setDetailTab(t)}>{t}{t === "Evidence" && <small>{galleryTotal}</small>}</button>)}
+      </nav>
+      <div className="tb-detail-body">
+      {detailTab === "Overview" && <>
+        <section className="tb-detail-summary">
+          <div className="tb-detail-location"><MapPin size={22}/><div><small>SERVICE LOCATION</small><h3>{c(selected)?.address || "No address recorded"}</h3><p>{[c(selected)?.community,c(selected)?.city,c(selected)?.state].filter(Boolean).join(" · ")}</p></div></div>
+          <div className="tb-detail-grid">
+            <span><small>Scheduled service</small><b>{compactDate(selected.date)} · {selected.time}</b></span>
+            <span><small>Expected duration</small><b>{selected.minutes} minutes</b></span>
+            <span><small>Responsible manager</small><b>{data.managers.find(m => m.id === c(selected)?.managerId)?.name || "Not available"}</b></span>
+            <span><small>Priority</small><b>{c(selected)?.priority || "Not recorded"}</b></span>
+            <span><small>Scheduling source</small><b>{selected.followCase ? "Follows case service date" : "Assignment-only date override"}</b></span>
+            <span><small>Crew lead</small><b>{p(selected.leadId)?.name || "No lead selected"}</b></span>
+          </div>
+        </section>
+        <section className="tb-panel"><h3>Service instructions</h3><p>{selected.instructions || "No additional instructions recorded."}</p></section>
+              <form
+                key={selected.id + ":" + selected.version}
+                onSubmit={(e) =>
+                  form(e, (d) =>
+                    mutate("/assignments/" + selected.id + "/update", {
+                      text: label(d, "note") || "Checklist and ETA updated.",
+                      ...(label(d, "eta") ? { eta: label(d, "eta") } : {}),
+                      checklist: selected.checklist.map((x, i) => ({
+                        ...x,
+                        done: d.has("check" + i),
+                      })),
+                    }),
+                  )
+                }
+              >
+                <h3>Service checklist & ETA <small>{selected.checklist.filter(item => item.done).length}/{selected.checklist.length} completed</small></h3>
+                {selected.checklist.map((x, i) => (
+                  <label className="tb-check" key={i}>
+                    <input type="checkbox" name={"check" + i} defaultChecked={x.done} />
+                    {x.text}
+                  </label>
+                ))}
+                <label>
+                  Estimated arrival
+                  <input name="eta" type="time" defaultValue={selected.eta} />
+                </label>
+                <label>
+                  Case update
+                  <textarea
+                    name="note"
+                    maxLength={5000}
+                    placeholder="Share progress with the office"
+                  />
+                </label>
+                <Button disabled={busy}>Save case update</Button>
+              </form>
+      </>}
+      {detailTab === "Crew" && <section className="tb-panel"><h3>Assigned crew</h3>{!selected.crew.length && <p>No crew assigned.</p>}{selected.crew.map(id => <div className="tb-detail-crew-row" key={id}><span className="tb-avatar small">{initial(p(id)?.name || "Crew")}</span><div><b>{p(id)?.name || "Crew member"}</b><small>{id === selected.leadId ? "Crew lead" : "Crew member"}</small></div></div>)}{canManage(selected) && <Button variant="outline" onClick={() => setDialog("edit")}>Manage assigned crew</Button>}</section>}
+      {detailTab === "Activity" && <section>              <h3>Updates</h3>
+              {data.updates
+                .filter((u) => u.assignment_id === selected.id)
+                .map((u) => (
+                  <p className="tb-panel" key={u.id}>
+                    {u.text}
+                    <small>
+                      {u.name} · {new Date(u.at).toLocaleString()}
+                    </small>
+                  </p>
+                ))}
+{!data.updates.some(u => u.assignment_id === selected.id) && <p className="tb-info">No activity recorded yet.</p>}</section>}
+      {detailTab === "Evidence" && <section>              <h3>Evidence</h3>
+              <label>
+                Upload photos, documents, audio or video (up to 25 MB each)
+                <input
+                  disabled={busy}
+                  type="file"
+                  multiple
+                  onChange={(e) => upload(e.target.files, { assignmentId: selected.id })}
+                />
+                <input
+                  aria-label="Take a case photo"
+                  disabled={busy}
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={(e) => upload(e.target.files, { assignmentId: selected.id })}
+                />
+              </label>
+              {files(gallery)}
+</section>}
+      {detailTab === "Work hours" && <>
+        <section className="tb-panel"><h3>Your case work</h3><strong className="tb-time-total">{data.times.filter(t => t.assignment_id === selected.id && t.user_id === me?.id).reduce((sum,t) => sum + hours(t,now),0).toFixed(2)} h</strong>
+              {me?.role === "crew" && selected.crew.includes(me.id) && (
+                <Button
+                  disabled={busy || !!active || !!day?.break_started_at}
+                  onClick={() => clock("case-start", selected.id)}
+                >
+                  <Play size={15} />
+                  {day ? "Start case work" : "Clock in & start case"}
+                </Button>
+              )}
+{active?.assignment_id === selected.id && <div className="tb-flex"><Button disabled={busy} variant="outline" onClick={() => clock(day?.break_started_at ? "resume" : "break")}>{day?.break_started_at ? "Resume work" : "Start break"}</Button><Button disabled={busy} onClick={() => clock("case-finish")}>Finish case work</Button></div>}
+        {active && active.assignment_id !== selected.id && <p className="tb-info">Another case timer is running. Finish that case before starting this one.</p>}
+        </section><p className="tb-info">Case hours are part of your working day. Breaks pause the day and current case together. Finishing case work leaves your day clock running.</p>
+        <section className="tb-panel"><h3>Assignment time entries</h3>{data.times.filter(t => t.assignment_id === selected.id).map(t => <div className="tb-detail-crew-row" key={t.id}><div><b>{p(t.user_id)?.name || "Crew member"}</b><small>{new Date(t.started_at).toLocaleString()} · {hours(t,now).toFixed(2)} h</small></div><span className="tb-badge">{t.status}</span></div>)}{!data.times.some(t => t.assignment_id === selected.id) && <p>No case hours recorded yet.</p>}{office && <Button variant="outline" onClick={() => {setJob("");setPage("time");}}>Review time & attendance</Button>}</section>
+      </>}
+      <section className="tb-detail-actions">              {selected.reviewState && (
+                <p className="tb-info">
+                  Review: {selected.reviewState} {selected.reviewFeedback}
+                </p>
+              )}
+              {me?.role === "crew" && (
+                <Button
+                  disabled={
+                    busy ||
+                    selected.reviewState === "Pending review" ||
+                    ["Completed", "Cancelled"].includes(selected.status)
+                  }
+                  onClick={() =>
+                    mutate("/assignments/" + selected.id + "/update", {
+                      text: "Work completed. Please review the checklist and evidence.",
+                      submit: true,
+                    })
+                  }
+                >
+                  Submit work for manager review
+                </Button>
+              )}
+              {canManage(selected) && (
+                <>
+                  <Button variant="outline" onClick={() => setDialog("edit")}>
+                    Edit date, status & crew
+                  </Button>
+                  {selected.reviewState === "Pending review" && (
+                    <form
+                      onSubmit={(e) =>
+                        form(e, (d) =>
+                          mutate("/assignments/" + selected.id + "/review", {
+                            accept: label(d, "decision") === "accept",
+                            feedback: label(d, "feedback"),
+                          }),
+                        )
+                      }
+                    >
+                      <h3>Review submitted work</h3>
+                      <select name="decision">
+                        <option value="accept">Accept completed work</option>
+                        <option value="changes">Request changes</option>
+                      </select>
+                      <textarea
+                        name="feedback"
+                        placeholder="Feedback (required when requesting changes)"
+                      />
+                      <Button disabled={busy}>Save manager decision</Button>
+                    </form>
+                  )}
+                </>
+              )}
+</section>
+      </div>
+    </div>
+  );
   return (
     <div className="tb-module tb-working">
       <header className="tb-heading">
@@ -452,7 +625,9 @@ export function TaskBoard() {
         </section>
       )}
       {page === "board" && (
-        <>
+        <div className={"tb-board-detail-layout " + (detailMode === "pinned" ? "has-pinned-detail" : "")}>
+        <div className="tb-board-primary">
+          <div className="tb-detail-mode"><PanelRight size={16}/><label>Task details<select aria-label="Task details layout" value={detailMode} onChange={e => setDetailMode(e.target.value)}><option value="slide">Slide-out panel</option><option value="pinned">Panel beside board</option></select></label></div>
           <div className="tb-metrics">
             {[
               {
@@ -658,7 +833,9 @@ export function TaskBoard() {
             Showing up to {data.limits.jobs} assignments. Refresh to see changes made by other
             users.
           </small>
-        </>
+        </div>
+        {detailMode === "pinned" && <aside className="tb-pinned-detail" aria-label="Task details panel">{selected ? <><button className="tb-detail-clear" aria-label="Clear selected task" onClick={() => setJob("")}><X size={18}/></button>{assignmentDetails}</> : <div className="tb-detail-placeholder"><PanelRight size={30}/><h2>Task details</h2><p>Select an assignment to view its overview, crew, activity, evidence and work hours here.</p></div>}</aside>}
+        </div>
       )}
       {page === "review" && (
         <section>
@@ -754,158 +931,13 @@ export function TaskBoard() {
           }}
         />
       )}
-      <Dialog open={!!selected} onOpenChange={(v) => !v && setJob("")}>
-        <DialogContent className="tb-dialog sm:max-w-[850px] tb-working-modal">
-          <DialogTitle>{selected?.title}</DialogTitle>
-          <DialogDescription>
-            {selected && `${c(selected)?.number} · ${c(selected)?.tenant}`}
-          </DialogDescription>
-          {selected && (
-            <>
-              <section className="tb-panel">
-                <p>{c(selected)?.address}</p>
-                <p>
-                  {selected.date} {selected.time} · {selected.status}
-                </p>
-                <p>{selected.instructions}</p>
-                <small>
-                  {selected.followCase
-                    ? "Follows case service date"
-                    : "Assignment-only date override"}
-                </small>
-                {office && <a href={"/cases/" + selected.caseId}>Open case file</a>}
-              </section>
-              {me?.role === "crew" && selected.crew.includes(me.id) && (
-                <Button
-                  disabled={busy || !!active || !!day?.break_started_at}
-                  onClick={() => clock("case-start", selected.id)}
-                >
-                  <Play size={15} />
-                  {day ? "Start case work" : "Clock in & start case"}
-                </Button>
-              )}
-              <form
-                key={selected.id + ":" + selected.version}
-                onSubmit={(e) =>
-                  form(e, (d) =>
-                    mutate("/assignments/" + selected.id + "/update", {
-                      text: label(d, "note") || "Checklist and ETA updated.",
-                      ...(label(d, "eta") ? { eta: label(d, "eta") } : {}),
-                      checklist: selected.checklist.map((x, i) => ({
-                        ...x,
-                        done: d.has("check" + i),
-                      })),
-                    }),
-                  )
-                }
-              >
-                <h3>Service checklist & ETA</h3>
-                {selected.checklist.map((x, i) => (
-                  <label className="tb-check" key={i}>
-                    <input type="checkbox" name={"check" + i} defaultChecked={x.done} />
-                    {x.text}
-                  </label>
-                ))}
-                <label>
-                  Estimated arrival
-                  <input name="eta" type="time" defaultValue={selected.eta} />
-                </label>
-                <label>
-                  Case update
-                  <textarea
-                    name="note"
-                    maxLength={5000}
-                    placeholder="Share progress with the office"
-                  />
-                </label>
-                <Button disabled={busy}>Save case update</Button>
-              </form>
-              <h3>Evidence</h3>
-              <label>
-                Upload photos, documents, audio or video (up to 25 MB each)
-                <input
-                  disabled={busy}
-                  type="file"
-                  multiple
-                  onChange={(e) => upload(e.target.files, { assignmentId: selected.id })}
-                />
-                <input
-                  aria-label="Take a case photo"
-                  disabled={busy}
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  onChange={(e) => upload(e.target.files, { assignmentId: selected.id })}
-                />
-              </label>
-              {files(gallery)}
-              <h3>Updates</h3>
-              {data.updates
-                .filter((u) => u.assignment_id === selected.id)
-                .map((u) => (
-                  <p className="tb-panel" key={u.id}>
-                    {u.text}
-                    <small>
-                      {u.name} · {new Date(u.at).toLocaleString()}
-                    </small>
-                  </p>
-                ))}
-              {selected.reviewState && (
-                <p className="tb-info">
-                  Review: {selected.reviewState} {selected.reviewFeedback}
-                </p>
-              )}
-              {me?.role === "crew" && (
-                <Button
-                  disabled={
-                    busy ||
-                    selected.reviewState === "Pending review" ||
-                    ["Completed", "Cancelled"].includes(selected.status)
-                  }
-                  onClick={() =>
-                    mutate("/assignments/" + selected.id + "/update", {
-                      text: "Work completed. Please review the checklist and evidence.",
-                      submit: true,
-                    })
-                  }
-                >
-                  Submit work for manager review
-                </Button>
-              )}
-              {canManage(selected) && (
-                <>
-                  <Button variant="outline" onClick={() => setDialog("edit")}>
-                    Edit date, status & crew
-                  </Button>
-                  {selected.reviewState === "Pending review" && (
-                    <form
-                      onSubmit={(e) =>
-                        form(e, (d) =>
-                          mutate("/assignments/" + selected.id + "/review", {
-                            accept: label(d, "decision") === "accept",
-                            feedback: label(d, "feedback"),
-                          }),
-                        )
-                      }
-                    >
-                      <h3>Review submitted work</h3>
-                      <select name="decision">
-                        <option value="accept">Accept completed work</option>
-                        <option value="changes">Request changes</option>
-                      </select>
-                      <textarea
-                        name="feedback"
-                        placeholder="Feedback (required when requesting changes)"
-                      />
-                      <Button disabled={busy}>Save manager decision</Button>
-                    </form>
-                  )}
-                </>
-              )}
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
+      <Sheet open={!!selected && (detailMode === "slide" || page !== "board")} onOpenChange={v => !v && setJob("")}>
+        <SheetContent className="tb-assignment-sheet" aria-describedby="assignment-description">
+          <SheetTitle className="sr-only">{selected?.title}</SheetTitle>
+          <SheetDescription id="assignment-description" className="sr-only">Assignment details, crew, activity, evidence and working hours.</SheetDescription>
+          {assignmentDetails}
+        </SheetContent>
+      </Sheet>
       <Dialog open={!!person} onOpenChange={(v) => !v && setPerson("")}>
         <DialogContent className="tb-dialog sm:max-w-[850px] tb-working-modal">
           <DialogTitle>{person?.name}</DialogTitle>

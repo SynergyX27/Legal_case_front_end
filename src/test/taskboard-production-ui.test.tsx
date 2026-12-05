@@ -10,4 +10,25 @@ function payload(){const d=new Date(),sunday=new Date(d);sunday.setDate(d.getDat
 describe('backend-connected Task Board presentation',()=>{
  it('uses server records for weekly metrics and keeps out-of-week services out of the status board',async()=>{mocks.api.mockResolvedValue(payload());render(<TaskBoard/>);const metric=await screen.findByText('Services this week');expect(within(metric.closest('section')!).getByText('2')).toBeInTheDocument();expect(screen.getByRole('button',{name:'Status board'})).toHaveClass('active');expect(screen.queryByRole('button',{name:'Open CASE-older'})).not.toBeInTheDocument();fireEvent.click(screen.getByRole('button',{name:'Previous week'}));expect(screen.getByRole('button',{name:'Open CASE-older'})).toBeInTheDocument();expect(screen.queryByRole('button',{name:'Open CASE-one'})).not.toBeInTheDocument();});
  it('keeps the compact eye button connected to the real assignment details',async()=>{mocks.api.mockImplementation((path:string)=>Promise.resolve(path.includes('/files?')?{files:[],total:0,nextOffset:null}:payload()));render(<TaskBoard/>);fireEvent.click(await screen.findByRole('button',{name:'Open CASE-one'}));expect(await screen.findByRole('dialog',{name:'Service one'})).toBeInTheDocument();expect(mocks.api).toHaveBeenCalledWith('/taskboard/state');});
+ it('keeps a persistent panel beside the board and exposes every live assignment section',async()=>{
+ mocks.api.mockImplementation((path:string)=>Promise.resolve(path.includes('/files?')?{files:[],total:0,nextOffset:null}:payload()));
+ render(<TaskBoard/>);
+ fireEvent.change(await screen.findByLabelText('Task details layout'),{target:{value:'pinned'}});
+ expect(screen.getByRole('complementary',{name:'Task details panel'})).toHaveTextContent('Select an assignment');
+ fireEvent.click(screen.getByRole('button',{name:'Open CASE-one'}));
+ const panel=screen.getByRole('complementary',{name:'Task details panel'});
+ expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+ expect(within(panel).getByText('Service location',{exact:false})).toBeInTheDocument();
+ fireEvent.click(within(panel).getByRole('button',{name:'Crew',exact:true}));
+ expect(within(panel).getByText('John James')).toBeInTheDocument();
+ fireEvent.click(within(panel).getByRole('button',{name:'Activity',exact:true}));
+ expect(within(panel).getByText('No activity recorded yet.')).toBeInTheDocument();
+ fireEvent.click(within(panel).getByRole('button',{name:'Work hours',exact:true}));
+ expect(within(panel).getByText('No case hours recorded yet.')).toBeInTheDocument();
+ fireEvent.click(within(panel).getByRole('button',{name:/Evidence/}));
+ expect(within(panel).getByText(/Upload photos/)).toBeInTheDocument();
+ fireEvent.change(screen.getByLabelText('Task details layout'),{target:{value:'slide'}});
+ expect(await screen.findByRole('dialog',{name:'Service one'})).toBeInTheDocument();
+ });
+
 });

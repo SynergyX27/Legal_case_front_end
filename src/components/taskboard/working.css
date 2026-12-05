@@ -212,7 +212,7 @@
 /* Animate both directions; keep the closing panel inert until its transition ends. */
 .workspace-app:has(.tb-working)>div.min-w-0.flex-1{margin-right:0;transition:margin-right 280ms cubic-bezier(.22,1,.36,1)}
 @media(min-width:1051px){.workspace-app:has(.tb-workspace-detail-open)>div.min-w-0.flex-1{margin-right:clamp(380px,35vw,560px)}}
-.tb-shell-detail.tb-pinned-detail{transform:translateX(0);opacity:1;transition:transform 280ms cubic-bezier(.22,1,.36,1),opacity 280ms ease;will-change:transform}
+.tb-shell-detail.tb-pinned-detail{transform:none;opacity:1;transition:transform 280ms cubic-bezier(.22,1,.36,1),opacity 280ms ease}
 .tb-shell-detail.tb-pinned-detail.is-closing{transform:translateX(100%);opacity:0;pointer-events:none}
 @starting-style{.tb-shell-detail.tb-pinned-detail.is-open{transform:translateX(100%);opacity:0}}
 @media(prefers-reduced-motion:reduce){.workspace-app:has(.tb-working)>div.min-w-0.flex-1,.tb-shell-detail.tb-pinned-detail{transition:none;animation:none}}

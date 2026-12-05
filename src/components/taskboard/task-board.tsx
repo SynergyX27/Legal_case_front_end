@@ -480,7 +480,32 @@ export function TaskBoard() {
                 <Button disabled={busy}>Save case update</Button>
               </form>
       </>}
-      {detailTab === "Crew" && <section className="tb-panel"><h3>Assigned crew</h3>{!selected.crew.length && <p>No crew assigned.</p>}{selected.crew.map(id => <div className="tb-detail-crew-row" key={id}><span className="tb-avatar small">{initial(p(id)?.name || "Crew")}</span><div><b>{p(id)?.name || "Crew member"}</b><small>{id === selected.leadId ? "Crew lead" : "Crew member"}</small></div></div>)}{canManage(selected) && <Button variant="outline" onClick={() => setDialog("edit")}>Manage assigned crew</Button>}</section>}
+      {detailTab === "Crew" && (
+        <section className="tb-panel">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
+            <h3 className="!mb-0">Assigned crew</h3>
+            {canManage(selected) && (
+              <Button type="button" variant="outline" size="sm" disabled={busy}
+                onClick={() => setDialog("edit")}>
+                <Users size={15} aria-hidden="true" /> Manage assigned crew
+              </Button>
+            )}
+          </div>
+          {!selected.crew.length ? <p className="pt-3 text-muted-foreground">No crew assigned.</p> : (
+            <ul className="divide-y">
+              {selected.crew.map(id => (
+                <li key={id} className="flex items-center gap-3 py-3">
+                  <span className="tb-avatar small" aria-hidden="true">{initial(p(id)?.name || "Crew")}</span>
+                  <span className="min-w-0 text-sm">
+                    <b className="block">{p(id)?.name || "Crew member"}</b>
+                    <small className="block text-muted-foreground">{id === selected.leadId ? "Crew lead" : "Crew member"}</small>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
       {detailTab === "Activity" && <section>              <h3>Updates</h3>
               {data.updates
                 .filter((u) => u.assignment_id === selected.id)
@@ -572,19 +597,19 @@ export function TaskBoard() {
             </div>
           ))}
           {!selectedTimes.length && <p>No case hours recorded yet.</p>}
-          {office && (
+          {pendingSelectedTimes > 0 && (
             <div className="border-t pt-4">
               <Button className="w-full whitespace-normal h-auto min-h-10" variant="outline"
-                onClick={() => openTime("case", false, selected.id)}>
+                onClick={() => openTime("case", true, selected.id)}>
                 Review time &amp; attendance
               </Button>
             </div>
           )}
         </section>
       </>}
-      {(selected.reviewState || me?.role === "crew" || canManage(selected)) && (
+      {(selected.reviewState || me?.role === "crew" || (canManage(selected) && detailTab !== "Crew")) && (
       <section className="tb-panel space-y-3">
-        <h3>{canManage(selected) ? "Assignment actions" : "Work review"}</h3>
+        <h3>{canManage(selected) && detailTab !== "Crew" ? "Assignment actions" : "Work review"}</h3>
               {selected.reviewState && (
                 <p className="tb-info">
                   Review: {selected.reviewState} {selected.reviewFeedback}
@@ -609,9 +634,11 @@ export function TaskBoard() {
               )}
               {canManage(selected) && (
                 <>
-                  <Button variant="outline" onClick={() => setDialog("edit")}>
-                    Edit date, status & crew
-                  </Button>
+                  {detailTab !== "Crew" && (
+                    <Button variant="outline" onClick={() => setDialog("edit")}>
+                      Edit date, status & crew
+                    </Button>
+                  )}
                   {selected.reviewState === "Pending review" && (
                     <form
                       onSubmit={(e) =>

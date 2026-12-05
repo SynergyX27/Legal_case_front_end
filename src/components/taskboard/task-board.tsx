@@ -86,7 +86,7 @@ export function TaskBoard() {
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [page, setPage] = useState("board"),
-    [view, setView] = useState("kanban"),
+    [view, setView] = useState("week"),
     [query, setQuery] = useState(""),
     [filter, setFilter] = useState("All"),
     [crewFilter, setCrewFilter] = useState(""),
@@ -1373,20 +1373,32 @@ function AssignmentForm({
   const [members, setMembers] = useState(job?.crew || []),
     [lead, setLead] = useState(job?.leadId || ""),
     [error, setError] = useState("");
+  const eligibleCases = data.cases.filter((c) => me.role === "owner" || c.managerId === me.id);
+  const [caseId, setCaseId] = useState(job?.caseId || eligibleCases[0]?.id || "");
+  const [followCase, setFollowCase] = useState(job?.followCase ?? false);
+  const [date, setDate] = useState(job?.date || localDate(new Date()));
+  const [time, setTime] = useState(job?.time || "09:00");
+  const linkedCase = eligibleCases.find((c) => c.id === caseId);
+  const scheduledDate = followCase ? linkedCase?.date || "" : date;
+  const scheduledTime = followCase ? linkedCase?.time || "09:00" : time;
   return (
     <form
       onSubmit={async (e) => {
         e.preventDefault();
         setError("");
         const d = new FormData(e.currentTarget);
+        if (followCase && !scheduledDate) {
+          setError("Set a service date on the linked case or turn off Follow the case service date.");
+          return;
+        }
         const ok = await onSave({
-          caseId: label(d, "caseId"),
+          caseId,
           title: label(d, "title"),
-          date: label(d, "date"),
-          time: label(d, "time"),
+          date: scheduledDate,
+          time: scheduledTime,
           minutes: Number(d.get("minutes")),
           status: label(d, "status"),
-          followCase: d.has("followCase"),
+          followCase,
           instructions: label(d, "instructions"),
           crew: members,
           leadId: lead,
@@ -1407,10 +1419,8 @@ function AssignmentForm({
     >
       <label>
         Linked case
-        <select name="caseId" defaultValue={job?.caseId}>
-          {data.cases
-            .filter((c) => me.role === "owner" || c.managerId === me.id)
-            .map((c) => (
+        <select name="caseId" required disabled={!!job} value={caseId} onChange={(e) => setCaseId(e.target.value)}>
+          {eligibleCases.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.number} · {c.tenant}
               </option>
@@ -1423,15 +1433,15 @@ function AssignmentForm({
       </label>
       <label>
         Date
-        <input name="date" type="date" required defaultValue={job?.date || localDate(new Date())} />
+        <input name="date" type="date" required={!followCase} disabled={followCase} className="disabled:cursor-not-allowed disabled:opacity-60" value={scheduledDate} onChange={(e) => setDate(e.target.value)} />
       </label>
       <label>
         Time
-        <input name="time" type="time" required defaultValue={job?.time || "09:00"} />
+        <input name="time" type="time" required={!followCase} disabled={followCase} className="disabled:cursor-not-allowed disabled:opacity-60" value={scheduledTime} onChange={(e) => setTime(e.target.value)} />
       </label>
       <label className="tb-check">
-        <input type="checkbox" name="followCase" defaultChecked={job?.followCase ?? true} />
-        Follow the case service date (disable for an assignment-only override)
+        <input type="checkbox" name="followCase" checked={followCase} onChange={(e) => setFollowCase(e.target.checked)} />
+        Follow the case service date (uses the linked case’s date and time)
       </label>
       <label>
         Planned minutes

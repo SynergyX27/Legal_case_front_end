@@ -62,6 +62,20 @@ type Data = {
   onboardingQuestions: string[];
   limits: any;
 };
+function canReviewTime(data: Data, user: { id: string; role: string } | null | undefined, entry: Data["times"][number]) {
+  return user?.role === "owner" || (user?.role === "manager" &&
+    (entry.assignment_id
+      ? data.jobs.some(job => job.id === entry.assignment_id)
+      : data.people.some(person => person.id === entry.user_id && person.manager_id === user.id)));
+}
+
+function hasUnapprovedCaseHours(entries: Data["times"], day: Data["times"][number], now: number) {
+  return !day.assignment_id && !!day.ended_at && entries.some(entry =>
+    entry.assignment_id && entry.user_id === day.user_id && entry.status !== "Approved" &&
+    Date.parse(entry.started_at) < Date.parse(day.ended_at) &&
+    (entry.ended_at ? Date.parse(entry.ended_at) : now) > Date.parse(day.started_at));
+}
+
 const statuses = ["Scheduled", "In Progress", "Completed", "Rescheduled", "Cancelled"];
 const label = (d: FormData, k: string) => String(d.get(k) || "");
 const localDate = (d: Date) =>
@@ -87,6 +101,7 @@ export function TaskBoard() {
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [page, setPage] = useState("board"),
+    [timeView, setTimeView] = useState<{ mode: "day" | "case"; pending: boolean; assignmentId?: string }>({ mode: "day", pending: false }),
     [view, setView] = useState("week"),
     [query, setQuery] = useState(""),
     [filter, setFilter] = useState("All"),
@@ -306,6 +321,7 @@ export function TaskBoard() {
         </p>
         <div className="tb-card-status">
           <span className={"tb-badge " + badgeClass(j.status)}>{j.status}</span>
+          {j.reviewState === "Pending review" && <span className="tb-badge bg-amber-100 text-amber-900">Awaiting review</span>}
           {!j.followCase && <span className="tb-override">Override</span>}
         </div>
         {data.jobs.some(
@@ -376,6 +392,20 @@ export function TaskBoard() {
       )}
     </>
   );
+  const pendingServices = office ? data.jobs.filter(j => j.reviewState === "Pending review") : [];
+  const pendingTime = office ? data.times.filter(t =>
+    t.ended_at && t.status === "Pending" && canReviewTime(data, me, t)) : [];
+  const pendingCases = pendingTime.filter(t => t.assignment_id).length;
+  const pendingDays = pendingTime.length - pendingCases;
+  const selectedTimes = selected ? data.times.filter(t => t.assignment_id === selected.id) : [];
+  const pendingSelectedTimes = selectedTimes.filter(t => t.ended_at && t.status === "Pending" &&
+    canReviewTime(data, me, t)).length;
+  function openTime(mode: "day" | "case", pending = false, assignmentId?: string) {
+    setJob("");
+    setTimeView({ mode, pending, assignmentId });
+    setPage("time");
+  }
+  const approveTime = (id: string) => mutate("/time/" + id + "/review", {});
   const assignmentDetails = selected && (
     <div className="tb-assignment-details tb-working-modal">
       <header className="tb-detail-heading">
@@ -512,7 +542,34 @@ export function TaskBoard() {
             </p>
           </section>
         )}
-        <section className="tb-panel"><h3>Assignment time entries</h3>{data.times.filter(t => t.assignment_id === selected.id).map(t => <div className="tb-detail-crew-row" key={t.id}><div><b>{p(t.user_id)?.name || "Crew member"}</b><small>{new Date(t.started_at).toLocaleString()} · {hours(t,now).toFixed(2)} h</small></div><span className="tb-badge">{t.status}</span></div>)}{!data.times.some(t => t.assignment_id === selected.id) && <p>No case hours recorded yet.</p>}{office && <Button variant="outline" onClick={() => {setJob("");setPage("time");}}>Review time & attendance</Button>}</section>
+        <section className="tb-panel space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <h3>Assignment time entries</h3>
+            {pendingSelectedTimes > 0 && <span className="tb-badge">{pendingSelectedTimes} pending approval</span>}
+          </div>
+          {selectedTimes.map(t => (
+            <div key={t.id} className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
+              <div className="min-w-0 text-sm">
+                <b>{p(t.user_id)?.name || "Crew member"}</b>
+                <small className="block text-muted-foreground">{new Date(t.started_at).toLocaleString()} · {hours(t, now).toFixed(2)} h</small>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="tb-badge">{t.status}</span>
+                {t.ended_at && t.status === "Pending" && canReviewTime(data, me, t) &&
+                  <Button size="sm" disabled={busy} onClick={() => approveTime(t.id)}>Approve hours</Button>}
+              </div>
+            </div>
+          ))}
+          {!selectedTimes.length && <p>No case hours recorded yet.</p>}
+          {office && (
+            <div className="border-t pt-4">
+              <Button className="w-full whitespace-normal h-auto min-h-10" variant="outline"
+                onClick={() => openTime("case", false, selected.id)}>
+                Review time &amp; attendance
+              </Button>
+            </div>
+          )}
+        </section>
       </>}
       {(selected.reviewState || me?.role === "crew" || canManage(selected)) && (
       <section className="tb-panel space-y-3">
@@ -606,8 +663,10 @@ export function TaskBoard() {
               ]
             : []),
         ].map(([id, t]) => (
-          <button key={id} className={page === id ? "active" : ""} onClick={() => setPage(id)}>
+          <button key={id} className={page === id ? "active" : ""} onClick={() => id === "time" ? openTime("day") : setPage(id)}>
             {t}
+            {id === "time" && pendingTime.length > 0 && <small className="ml-1 rounded-full bg-amber-100 px-1.5 text-amber-900">{pendingTime.length}</small>}
+            {id === "review" && pendingServices.length > 0 && <small className="ml-1 rounded-full bg-amber-100 px-1.5 text-amber-900">{pendingServices.length}</small>}
           </button>
         ))}
       </nav>
@@ -655,6 +714,24 @@ export function TaskBoard() {
             clock running.
           </small>
         </section>
+      )}
+      {office && (page === "board" || page === "time" || page === "review") &&
+        (pendingServices.length + pendingTime.length > 0) && (
+          <section className="mb-5 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 sm:p-5" aria-label="Pending approvals">
+            <h2 className="mb-3 font-semibold">Pending approvals</h2>
+            <div className="flex flex-wrap gap-3">
+              {pendingCases > 0 && <Button variant="outline" onClick={() => openTime("case", true)}>
+                Case hours · {pendingCases}
+              </Button>}
+              {pendingDays > 0 && <Button variant="outline" onClick={() => openTime("day", true)}>
+                Day attendance · {pendingDays}
+              </Button>}
+              {pendingServices.length > 0 && <Button variant="outline" onClick={() => { setJob(""); setPage("review"); }}>
+                Submitted services · {pendingServices.length}
+              </Button>}
+            </div>
+            {pendingDays > 0 && <p className="mt-3 text-sm text-muted-foreground">Approve overlapping case hours before approving a working day.</p>}
+          </section>
       )}
       {page === "board" && (
         <>
@@ -879,9 +956,9 @@ export function TaskBoard() {
           <h2>Manager review queue</h2>
           <p>Open a submission to inspect its notes, checklist and evidence before accepting.</p>
           <div className="tb-working-cards">
-            {data.jobs.filter((j) => j.reviewState === "Pending review").map(card)}
+            {pendingServices.map(card)}
           </div>
-          {!data.jobs.some((j) => j.reviewState === "Pending review") && (
+          {!pendingServices.length && (
             <p>No submissions awaiting review.</p>
           )}
         </section>
@@ -953,7 +1030,10 @@ export function TaskBoard() {
           data={data}
           now={now}
           me={me}
-          onApprove={(id) => mutate("/time/" + id + "/review", {})}
+          key={JSON.stringify(timeView)}
+          initialView={timeView}
+          busy={busy}
+          onApprove={approveTime}
           onCorrect={(id) => {
             setJob(id);
             setDialog("correction");
@@ -1766,6 +1846,8 @@ function TimeReport({
   data,
   now,
   me,
+  initialView,
+  busy,
   onApprove,
   onCorrect,
   onAudit,
@@ -1773,30 +1855,28 @@ function TimeReport({
   data: Data;
   now: number;
   me: any;
+  initialView: { mode: "day" | "case"; pending: boolean; assignmentId?: string };
+  busy: boolean;
   onApprove: (id: string) => Promise<boolean>;
   onCorrect: (id: string) => void;
   onAudit: (id: string) => void;
 }) {
-  const [mode, setMode] = useState("day"),
+  const [mode, setMode] = useState<string>(initialView.mode),
+    [assignmentId, setAssignmentId] = useState(initialView.assignmentId),
     [from, setFrom] = useState(""),
     [to, setTo] = useState(""),
     [member, setMember] = useState(""),
-    [review, setReview] = useState("All");
+    [review, setReview] = useState(initialView.pending ? "Pending" : "All");
   const entries = data.times.filter(
     (t) =>
       (mode === "day" ? !t.assignment_id : mode === "case" ? !!t.assignment_id : true) &&
       (!from || localDate(new Date(t.ended_at || now)) >= from) &&
       (!to || localDate(new Date(t.started_at)) <= to) &&
       (!member || t.user_id === member) &&
-      (review === "All" || t.status === review),
+      (!assignmentId || t.assignment_id === assignmentId) &&
+      (review === "All" || t.status === review) &&
+      (!initialView.pending || review !== "Pending" || canReviewTime(data, me, t)),
   );
-  const reviewer = (t: any) =>
-    me.role === "owner" ||
-    (me.role === "manager" &&
-      (t.assignment_id
-        ? data.cases.find((c) => c.id === data.jobs.find((j) => j.id === t.assignment_id)?.caseId)
-            ?.managerId === me.id
-        : data.people.find((p) => p.id === t.user_id)?.manager_id === me.id));
   const reconciliation = () => {
     const map = new Map<string, any>();
     for (const t of entries) {
@@ -1842,7 +1922,7 @@ function TimeReport({
       <p>Case hours allocate part of the day. They are never added to day hours.</p>
       <div className="tb-segment">
         {["day", "case", "reconciliation"].map((v) => (
-          <button key={v} onClick={() => setMode(v)} className={mode === v ? "active" : ""}>
+          <button key={v} onClick={() => { setAssignmentId(undefined); setMode(v); }} className={mode === v ? "active" : ""}>
             {v === "day" ? "Day attendance" : v === "case" ? "Case hours" : "Daily reconciliation"}
           </button>
         ))}
@@ -1923,6 +2003,13 @@ function TimeReport({
           Export CSV
         </Button>
       </div>
+      {assignmentId && (
+        <div className="my-3 flex flex-wrap items-center gap-3 rounded-lg border p-3 text-sm">
+          <span>Assignment: {data.jobs.find(job => job.id === assignmentId)?.title || assignmentId}</span>
+          <Button size="sm" variant="outline" onClick={() => setAssignmentId(undefined)}>Show all entries</Button>
+        </div>
+      )}
+      {entries.length === 0 && <p className="my-3 text-sm text-muted-foreground">No time entries match these filters.</p>}
       <div className="tb-table-wrap">
         <table>
           <thead>
@@ -1979,23 +2066,25 @@ function TimeReport({
                     <td>{hours(t, now).toFixed(2)}</td>
                     <td>{t.status}</td>
                     <td>
-                      {reviewer(t) && (
+                      {canReviewTime(data, me, t) && (
                         <div className="tb-flex">
                           {t.ended_at && (
                             <>
                               <Button
                                 size="sm"
-                                disabled={t.status === "Approved"}
+                                disabled={busy || t.status === "Approved" || hasUnapprovedCaseHours(data.times, t, now)}
                                 onClick={() => onApprove(t.id)}
                               >
                                 Approve
                               </Button>
-                              <Button size="sm" variant="outline" onClick={() => onCorrect(t.id)}>
+                              <Button size="sm" variant="outline" disabled={busy} onClick={() => onCorrect(t.id)}>
                                 Correct
                               </Button>
                             </>
                           )}
-                          <button onClick={() => onAudit(t.id)}>History</button>
+                          <Button size="sm" variant="ghost" onClick={() => onAudit(t.id)}>History</Button>
+                          {t.status === "Pending" && hasUnapprovedCaseHours(data.times, t, now) &&
+                            <small className="basis-full">Awaiting case-hour approval.</small>}
                         </div>
                       )}
                     </td>

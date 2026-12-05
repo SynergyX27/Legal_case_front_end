@@ -209,3 +209,10 @@
 @media(max-width:1050px){.workspace-app:has(.tb-workspace-detail-open)>div.min-w-0.flex-1{margin-right:0}.tb-shell-detail.tb-pinned-detail{width:min(100vw,560px);z-index:49}}
 @media(max-width:600px){.tb-shell-detail.tb-pinned-detail{width:100vw}}
 @media(min-width:1051px){.workspace-app:has(.tb-workspace-detail-open) .workspace-topbar{flex-wrap:nowrap;min-width:0}.workspace-app:has(.tb-workspace-detail-open) .topbar-search{width:36px;max-width:36px;padding:8px;flex:none;justify-content:center}.workspace-app:has(.tb-workspace-detail-open) .topbar-search span,.workspace-app:has(.tb-workspace-detail-open) .topbar-search kbd{display:none}.workspace-app:has(.tb-workspace-detail-open) .workspace-topbar>.ml-auto{gap:6px}}
+/* Animate both directions; keep the closing panel inert until its transition ends. */
+.workspace-app:has(.tb-working)>div.min-w-0.flex-1{margin-right:0;transition:margin-right 280ms cubic-bezier(.22,1,.36,1)}
+@media(min-width:1051px){.workspace-app:has(.tb-workspace-detail-open)>div.min-w-0.flex-1{margin-right:clamp(380px,35vw,560px)}}
+.tb-shell-detail.tb-pinned-detail{transform:translateX(0);opacity:1;transition:transform 280ms cubic-bezier(.22,1,.36,1),opacity 280ms ease;will-change:transform}
+.tb-shell-detail.tb-pinned-detail.is-closing{transform:translateX(100%);opacity:0;pointer-events:none}
+@starting-style{.tb-shell-detail.tb-pinned-detail.is-open{transform:translateX(100%);opacity:0}}
+@media(prefers-reduced-motion:reduce){.workspace-app:has(.tb-working)>div.min-w-0.flex-1,.tb-shell-detail.tb-pinned-detail{transition:none;animation:none}}

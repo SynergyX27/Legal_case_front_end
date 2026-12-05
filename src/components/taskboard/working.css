@@ -195,3 +195,17 @@
  .tb-working .tb-workspace-detail{position:relative;top:auto;grid-row:1;height:auto;max-height:65dvh;margin-bottom:20px}
 }
 @media(prefers-reduced-motion:no-preference){.tb-workspace-main{transition:width 180ms ease}.tb-workspace-detail{animation:tb-detail-enter 180ms ease-out}@keyframes tb-detail-enter{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:translateX(0)}}}
+/* The third column belongs beside the whole app content, including its topbar. */
+.workspace-app:has(.tb-workspace-detail-open)>div.min-w-0.flex-1{margin-right:clamp(380px,35vw,560px);min-width:0}
+.tb-working.tb-workspace-detail-open{grid-template-columns:minmax(0,1fr);gap:0}
+.tb-shell-detail.tb-pinned-detail{position:fixed;z-index:40;inset:0 0 0 auto;width:clamp(380px,35vw,560px);height:100dvh;max-height:100dvh;margin:0;overflow-y:auto;overscroll-behavior:contain;border-radius:0;border:0;border-left:1px solid var(--border);background:var(--card);color:var(--foreground)}
+.workspace-app:has(.tb-workspace-detail-open) .workspace-topbar{flex-wrap:wrap;height:auto;min-height:76px;gap:10px;padding-block:12px}
+.workspace-app:has(.tb-workspace-detail-open) .topbar-search{max-width:180px;min-width:36px}
+.tb-working .tb-status-board{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));overflow:visible;min-width:0}
+.tb-working .tb-status-column{min-width:0}
+.tb-working .tb-board-scroll{min-width:0;overflow-x:hidden}
+@container taskboard (max-width:1150px){.tb-working .tb-week{grid-template-columns:repeat(2,minmax(0,1fr))!important}.tb-working .tb-reference-toolbar{flex-wrap:wrap}.tb-working .tb-reference-toolbar .tb-segment{margin-left:0}}
+@container taskboard (max-width:600px){.tb-working .tb-week{grid-template-columns:minmax(0,1fr)!important}.tb-working .tb-status-board{grid-template-columns:minmax(0,1fr)}.tb-working .tb-heading{flex-wrap:wrap}.tb-working .tb-subnav{flex-wrap:wrap}}
+@media(max-width:1050px){.workspace-app:has(.tb-workspace-detail-open)>div.min-w-0.flex-1{margin-right:0}.tb-shell-detail.tb-pinned-detail{width:min(100vw,560px);z-index:49}}
+@media(max-width:600px){.tb-shell-detail.tb-pinned-detail{width:100vw}}
+@media(min-width:1051px){.workspace-app:has(.tb-workspace-detail-open) .workspace-topbar{flex-wrap:nowrap;min-width:0}.workspace-app:has(.tb-workspace-detail-open) .topbar-search{width:36px;max-width:36px;padding:8px;flex:none;justify-content:center}.workspace-app:has(.tb-workspace-detail-open) .topbar-search span,.workspace-app:has(.tb-workspace-detail-open) .topbar-search kbd{display:none}.workspace-app:has(.tb-workspace-detail-open) .workspace-topbar>.ml-auto{gap:6px}}

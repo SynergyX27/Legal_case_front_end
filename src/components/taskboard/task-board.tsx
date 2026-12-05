@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/store";
 import { Button } from "@/components/ui/button";
@@ -936,7 +937,7 @@ export function TaskBoard() {
         />
       )}
       </div>
-      {selected && detailMode === "pinned" && page === "board" && <aside className="tb-workspace-detail tb-pinned-detail" aria-label="Task details panel"><button className="tb-detail-clear" aria-label="Clear selected task" onClick={() => setJob("")}><X size={18}/></button>{assignmentDetails}</aside>}
+      {selected && detailMode === "pinned" && page === "board" && createPortal(<aside className="tb-shell-detail tb-working-modal tb-pinned-detail" aria-label="Task details panel"><button className="tb-detail-clear" aria-label="Clear selected task" onClick={() => setJob("")}><X size={18}/></button>{assignmentDetails}</aside>, document.body)}
       <Sheet open={!!selected && (detailMode === "slide" || page !== "board")} onOpenChange={v => !v && setJob("")}>
         <SheetContent className="tb-assignment-sheet" aria-describedby="assignment-description">
           <SheetTitle className="sr-only">{selected?.title}</SheetTitle>

@@ -4,6 +4,9 @@ import { roleLabel } from "@/lib/role-profiles";
 import { FileUploadWorker } from "./file-upload-worker";
 import { Mail } from "lucide-react";
 import { ThemeToggle } from "./theme-provider";
+import { LayoutPicker } from "./layout-picker";
+import { ThemePicker } from "./theme-picker";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
 import {
@@ -28,6 +31,7 @@ import {
   ChevronDown,
   ChevronRight,
   CircleHelp,
+  Palette,
   ArrowUpRight,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -143,7 +147,7 @@ function TopNavigation() {
   const path = useRouterState({ select: (state) => state.location.pathname });
   if (!me) return null;
   const allowed = availableNavigation(me);
-  const primaryKeys = ["dashboard", "cases", "calendar", "documents", "invoices"];
+  const primaryKeys = me.role === "crew" ? ["task-board"] : ["dashboard", "cases", "calendar", "documents", "invoices"];
   const active = (item: (typeof navigation)[number]) =>
     path === item.to || path.startsWith(item.to + "/");
   const unread = s.conversations
@@ -153,7 +157,7 @@ function TopNavigation() {
     const body = (
       <>
         <item.icon className="size-4 shrink-0" />
-        <span>{item.label}</span>
+        <span>{me?.role === "crew" && item.key === "task-board" ? "My work" : item.label}</span>
         {item.key === "communications" && unread > 0 && (
           <span className="layout-top-count">{unread}</span>
         )}
@@ -223,7 +227,11 @@ function TopNavigation() {
     </nav>
   );
 }
-function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
+function Sidebar({ collapsed, onNavigate, onAppearance }: {
+  collapsed: boolean;
+  onNavigate?: () => void;
+  onAppearance: () => void;
+}) {
   const s = useStore(),
     me = useMe(),
     path = useRouterState({ select: (s) => s.location.pathname }),
@@ -350,6 +358,9 @@ function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" align="start" className="w-64">
           <DropdownMenuLabel>{roleLabel(me)}</DropdownMenuLabel>
+          {me.role === "crew" && (
+            <DropdownMenuItem onSelect={onAppearance}><Palette /> Appearance</DropdownMenuItem>
+          )}
           {canAccess(me, "settings") && (
             <DropdownMenuItem onClick={() => navigate({ to: "/settings" })}>
               <Settings />
@@ -385,7 +396,12 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("legalflow-layout-applied", reset);
   }, [userId]);
   const [mobileOpen, setMobileOpen] = useState(false),
-    [searchOpen, setSearchOpen] = useState(false);
+    [searchOpen, setSearchOpen] = useState(false),
+    [appearanceOpen, setAppearanceOpen] = useState(false);
+  function openAppearance() {
+    setMobileOpen(false);
+    setAppearanceOpen(true);
+  }
   const s = useStore(),
     me = useMe(),
     navigate = useNavigate(),
@@ -420,17 +436,25 @@ export function AppShell({ children }: { children: ReactNode }) {
     <>
       {" "}
       <FileUploadWorker />
+      {me.role === "crew" && (
+        <Dialog open={appearanceOpen} onOpenChange={setAppearanceOpen}>
+          <DialogContent aria-describedby={undefined} className="max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-3xl gap-0 overflow-y-auto p-0 sm:max-w-3xl">
+            <DialogTitle className="px-5 pt-5 pr-12">Appearance</DialogTitle>
+            {appearanceOpen && <div key={me.id}><ThemePicker /><LayoutPicker /></div>}
+          </DialogContent>
+        </Dialog>
+      )}
       <div className="workspace-app" data-layout={layout}>
         <aside
           hidden={layout === "top"}
           className={cn("desktop-sidebar", collapsed && "is-collapsed")}
         >
-          <Sidebar collapsed={collapsed} />
+          <Sidebar collapsed={collapsed} onAppearance={openAppearance} />
         </aside>
         <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
           <SheetContent side="left" className="w-[280px] border-0 p-0" aria-describedby={undefined}>
             <SheetTitle className="sr-only">Navigation menu</SheetTitle>
-            <Sidebar collapsed={false} onNavigate={() => setMobileOpen(false)} />
+            <Sidebar collapsed={false} onNavigate={() => setMobileOpen(false)} onAppearance={openAppearance} />
           </SheetContent>
         </Sheet>
         <div className="min-w-0 flex-1">
@@ -561,6 +585,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                     <p className="mt-1 text-xs font-normal text-muted-foreground">{me.email}</p>
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
+                  {me.role === "crew" && (
+                    <DropdownMenuItem onSelect={openAppearance}><Palette /> Appearance</DropdownMenuItem>
+                  )}
                   {canAccess(me, "settings") && (
                     <DropdownMenuItem onClick={() => navigate({ to: "/settings" })}>
                       <Settings />

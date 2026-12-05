@@ -66,6 +66,8 @@ import { InvoiceDialog } from "./invoice-dialog";
 import { ClientDialog } from "./client-dialog";
 import { FloatingMessenger } from "./messenger";
 import { cn } from "@/lib/utils";
+declare const __HIDE_TASK_BOARD__: boolean;
+
 const navigation = [
   { to: "/task-board",label:"Task Board",icon:CalendarDays,key:"task-board",group:"Workspace" },
   {
@@ -126,8 +128,10 @@ const roles = {
   customer: "Customer portal",
 };
 function availableNavigation(me: ReturnType<typeof useMe>) {
+  const hideTaskBoard = typeof __HIDE_TASK_BOARD__ !== "undefined" && __HIDE_TASK_BOARD__;
   return navigation.filter(
     (item) =>
+      (!hideTaskBoard || item.key !== "task-board") &&
       canAccess(me, item.key) &&
       (item.key !== "users" || can(me, "users.manage")) &&
       (item.key !== "permissions" || can(me, "permissions.manage")),

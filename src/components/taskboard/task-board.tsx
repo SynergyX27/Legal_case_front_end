@@ -473,22 +473,51 @@ export function TaskBoard() {
               {files(gallery)}
 </section>}
       {detailTab === "Work hours" && <>
-        <section className="tb-panel"><h3>Your case work</h3><strong className="tb-time-total">{data.times.filter(t => t.assignment_id === selected.id && t.user_id === me?.id).reduce((sum,t) => sum + hours(t,now),0).toFixed(2)} h</strong>
-              {me?.role === "crew" && selected.crew.includes(me.id) && (
-                <Button
-                  disabled={busy || !!active || !!day?.break_started_at}
-                  onClick={() => clock("case-start", selected.id)}
-                >
-                  <Play size={15} />
-                  {day ? "Start case work" : "Clock in & start case"}
+        {me?.role === "crew" && selected.crew.includes(me.id) && (
+          <section className="tb-panel space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3>Your case work</h3>
+                <strong className="text-3xl font-semibold tabular-nums">
+                  {data.times.filter(t => t.assignment_id === selected.id && t.user_id === me.id)
+                    .reduce((sum, t) => sum + hours(t, now), 0).toFixed(2)} h
+                </strong>
+              </div>
+              <span className="tb-badge">
+                {active?.assignment_id === selected.id
+                  ? day?.break_started_at ? "On break" : "Timer running"
+                  : "Timer stopped"}
+              </span>
+            </div>
+            {active?.assignment_id === selected.id ? (
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-2">
+                <Button disabled={busy} variant="outline" onClick={() => clock(day?.break_started_at ? "resume" : "break")}>
+                  {day?.break_started_at ? "Resume work" : "Start break"}
                 </Button>
-              )}
-{active?.assignment_id === selected.id && <div className="tb-flex"><Button disabled={busy} variant="outline" onClick={() => clock(day?.break_started_at ? "resume" : "break")}>{day?.break_started_at ? "Resume work" : "Start break"}</Button><Button disabled={busy} onClick={() => clock("case-finish")}>Finish case work</Button></div>}
-        {active && active.assignment_id !== selected.id && <p className="tb-info">Another case timer is running. Finish that case before starting this one.</p>}
-        </section><p className="tb-info">Case hours are part of your working day. Breaks pause the day and current case together. Finishing case work leaves your day clock running.</p>
+                <Button disabled={busy} onClick={() => clock("case-finish")}>Finish case work</Button>
+              </div>
+            ) : active ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-muted-foreground">Finish the active case before starting this one.</p>
+                <Button variant="outline" size="sm" onClick={() => setJob(active.assignment_id)}>Open active case</Button>
+              </div>
+            ) : !["Completed", "Cancelled"].includes(selected.status) && (
+              <Button disabled={busy || !!day?.break_started_at} onClick={() => clock("case-start", selected.id)}>
+                <Play size={15} /> {day ? "Start case work" : "Clock in & start case"}
+              </Button>
+            )}
+            {!active && day?.break_started_at && <p className="text-muted-foreground">Resume your working day to start case work.</p>}
+            <p className="border-t pt-3 text-muted-foreground">
+              Case work counts toward your working day. Finishing a case keeps your day clock running.
+            </p>
+          </section>
+        )}
         <section className="tb-panel"><h3>Assignment time entries</h3>{data.times.filter(t => t.assignment_id === selected.id).map(t => <div className="tb-detail-crew-row" key={t.id}><div><b>{p(t.user_id)?.name || "Crew member"}</b><small>{new Date(t.started_at).toLocaleString()} · {hours(t,now).toFixed(2)} h</small></div><span className="tb-badge">{t.status}</span></div>)}{!data.times.some(t => t.assignment_id === selected.id) && <p>No case hours recorded yet.</p>}{office && <Button variant="outline" onClick={() => {setJob("");setPage("time");}}>Review time & attendance</Button>}</section>
       </>}
-      <section className="tb-detail-actions">              {selected.reviewState && (
+      {(selected.reviewState || me?.role === "crew" || canManage(selected)) && (
+      <section className="tb-panel space-y-3">
+        <h3>{canManage(selected) ? "Assignment actions" : "Work review"}</h3>
+              {selected.reviewState && (
                 <p className="tb-info">
                   Review: {selected.reviewState} {selected.reviewFeedback}
                 </p>
@@ -540,7 +569,7 @@ export function TaskBoard() {
                   )}
                 </>
               )}
-</section>
+</section>)}
       </div>
     </div>
   );
@@ -550,7 +579,7 @@ export function TaskBoard() {
       <header className="tb-heading">
         <div>
           <div className="tb-kicker">LEGALFLOW / FIELD OPERATIONS</div>
-          <h1>Task Board</h1>
+          <h1>{me?.role === "crew" ? "My work" : "Task Board"}</h1>
           <p>Case services, crew updates and reviewed working hours.</p>
         </div>
         <div className="tb-flex">{office && page==='board'&&<Button onClick={()=>setDialog('assignment')}><Plus size={16}/>Add service</Button>}
@@ -566,7 +595,7 @@ export function TaskBoard() {
       )}
       <nav className="tb-subnav">
         {[
-          ["board", "Task Board"],
+          ["board", office ? "Task Board" : "My assignments"],
           ["crew", office ? "Crew directory" : "My profile"],
           ["time", "Time & Attendance"],
           ...(office
@@ -630,7 +659,10 @@ export function TaskBoard() {
       {page === "board" && (
         <>
           <div className="tb-detail-mode"><PanelRight size={16}/><label>Task details<select aria-label="Task details layout" value={detailMode} onChange={e => setDetailMode(e.target.value)}><option value="slide">Slide-out panel</option><option value="pinned">Panel beside board</option></select></label></div>
-          <div className="tb-metrics">
+          {me?.role === "crew" ? (
+            <CrewWorkSummary data={data} week={week} now={now} userId={me.id}
+              activeId={active?.assignment_id} onOpen={setJob} />
+          ) : <div className="tb-metrics">
             {[
               {
                 label: "Services this week",
@@ -681,7 +713,7 @@ export function TaskBoard() {
                 </div>
               </section>
             ))}
-          </div>
+          </div>}
           <div className="tb-board-detail-layout">
           <div className="tb-board-primary">
           <div className="tb-board-tools tb-reference-toolbar">
@@ -1357,6 +1389,95 @@ export function TaskBoard() {
     </div>
   );
 }
+function hoursInWindow(entry: Data["times"][number], from: number, to: number, now: number) {
+  const start = Math.max(from, Date.parse(entry.started_at));
+  const end = Math.min(to, entry.ended_at ? Date.parse(entry.ended_at) : now);
+  if (!(start < end)) return 0;
+  const overlap = (a: number, b: number) => Math.max(0, Math.min(end, b) - Math.max(start, a));
+  const breaks = (entry.breaks || []).reduce(
+    (sum: number, pause: { start: string; end: string }) =>
+      sum + overlap(Date.parse(pause.start), Date.parse(pause.end)), 0,
+  ) + (entry.break_started_at ? overlap(Date.parse(entry.break_started_at), now) : 0);
+  return Math.max(0, end - start - breaks) / 3600000;
+}
+
+function CrewWorkSummary({ data, week, now, userId, activeId, onOpen }: {
+  data: Data;
+  week: string;
+  now: number;
+  userId: string;
+  activeId?: string;
+  onOpen: (id: string) => void;
+}) {
+  const shifts = data.times.filter(t => t.user_id === userId && !t.assignment_id);
+  const assignments = data.jobs.filter(j => j.crew.includes(userId) && j.status !== "Cancelled");
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const date = new Date(week + "T00:00");
+    date.setDate(date.getDate() + i);
+    const next = new Date(date);
+    next.setDate(next.getDate() + 1);
+    return { date: localDate(date), label: date.toLocaleDateString(undefined, { weekday: "short" }),
+      hours: shifts.reduce((total, shift) => total + hoursInWindow(shift, +date, +next, now), 0) };
+  });
+  const scheduled = assignments.filter(j => j.date >= week && j.date <= days[6].date);
+  const completed = scheduled.filter(j => j.status === "Completed").length;
+  const pending = scheduled.filter(j => j.status !== "Completed" && j.reviewState === "Pending review").length;
+  const maximum = Math.max(1, ...days.map(d => d.hours));
+  const active = assignments.find(j => j.id === activeId);
+  const today = localDate(new Date(now));
+  const next = active ?? assignments.filter(j => j.date >= today && j.status !== "Completed" &&
+    j.reviewState !== "Pending review")
+    .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))[0];
+  return (
+    <section className="mb-6 grid gap-4" aria-label="My work summary">
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card p-5">
+        <div>
+          <h2 className="font-semibold">{active ? "Active assignment" : "Next assignment"}</h2>
+          {next ? <>
+            <p className="mt-1 font-medium">{next.title}</p>
+            <p className="text-sm text-muted-foreground">
+              {new Date(next.date + "T12:00").toLocaleDateString(undefined, {
+                weekday: "short", month: "short", day: "numeric",
+              })} · {next.time}
+            </p>
+          </> : <p className="text-sm text-muted-foreground">No upcoming assignments.</p>}
+        </div>
+        {next && <Button variant="outline" onClick={() => onOpen(next.id)}>Open assignment <ChevronRight size={15} /></Button>}
+      </section>
+      <p className="text-sm font-medium text-muted-foreground">Selected week · {new Date(week + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric" })}</p>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-4">
+        <figure className="rounded-2xl border bg-card p-5">
+          <figcaption className="flex flex-wrap items-baseline justify-between gap-2">
+            <span className="font-semibold">Hours by day</span>
+            <span className="font-semibold tabular-nums">{days.reduce((sum, date) => sum + date.hours, 0).toFixed(1)} h total</span>
+          </figcaption>
+          <div className="mt-4 grid h-24 grid-cols-7 gap-2 border-b" aria-hidden="true">
+            {days.map(d => (
+              <div key={d.date} className="flex items-end justify-center">
+                <span className="w-full max-w-8 rounded-t bg-primary"
+                  style={{ height: d.hours ? Math.max(4, d.hours / maximum * 100) + "%" : 0 }} />
+              </div>
+            ))}
+          </div>
+          <ul className="mt-2 grid grid-cols-7 gap-1 text-center text-[11px] text-muted-foreground">
+            {days.map(d => <li key={d.date}>{d.label}<span className="block tabular-nums">{d.hours.toFixed(1)} h</span></li>)}
+          </ul>
+        </figure>
+        <section className="rounded-2xl border bg-card p-5">
+          <h2 className="font-semibold">Assignment progress</h2>
+          <p className="mt-3 text-xl font-semibold tabular-nums">{completed} of {scheduled.length} completed</p>
+          <meter className="mt-3 h-4 w-full" aria-label="Assignments completed"
+            min={0} max={Math.max(1, scheduled.length)} value={completed} />
+          <dl className="mt-3 grid gap-2 text-sm">
+            <div className="flex justify-between gap-2"><dt>Awaiting review</dt><dd>{pending}</dd></div>
+            <div className="flex justify-between gap-2"><dt>Remaining work</dt><dd>{scheduled.length - completed - pending}</dd></div>
+          </dl>
+        </section>
+      </div>
+    </section>
+  );
+}
+
 type AssignmentCase = {
   id: string;
   number: string;

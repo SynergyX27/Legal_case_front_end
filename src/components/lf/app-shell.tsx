@@ -233,14 +233,14 @@ function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
       <div className={cn("sidebar-brand", collapsed && "is-collapsed")}>
         <Logo compact={collapsed} />
       </div>
-      {!collapsed && me?.role !== "crew" && (
+      {!collapsed && (
         <div className="sidebar-workspace">
           <span className="flex size-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
             <Building2 className="size-4" />
           </span>
           <div className="min-w-0">
             <p className="truncate text-xs font-semibold">
-              {me.role === "customer" ? "My workspace" : "LegalFlow workspace"}
+              {me.role === "customer" ? "My workspace" : me.role === "crew" ? "Crew workspace" : "LegalFlow workspace"}
             </p>
             <p className="mt-0.5 text-[11px] text-muted-foreground">{roleLabel(me)}</p>
           </div>
@@ -289,9 +289,9 @@ function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
                           {unread > 9 ? "9+" : unread}
                         </span>
                       )}
-                      {!collapsed && me?.role !== "crew" && (
+                      {!collapsed && (
                         <>
-                          <span className="flex-1 truncate">{n.label}</span>
+                          <span className="flex-1 truncate">{me.role === "crew" && n.key === "task-board" ? "My work" : n.label}</span>
                           {n.key === "communications" && unread > 0 && (
                             <span className="sidebar-count">{unread}</span>
                           )}
@@ -334,7 +334,7 @@ function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
           aria-label="Account menu"
         >
           <Avatar name={me.name} className="size-9 rounded-xl" />
-          {!collapsed && me?.role !== "crew" && (
+          {!collapsed && (
             <>
               <div className="min-w-0 flex-1 text-left">
                 <p className="truncate text-xs font-semibold">{me.name}</p>

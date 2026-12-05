@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
+import { Switch } from "@/components/ui/switch";
 import { TaskDetailsDock } from "./task-details-dock";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/store";
@@ -1174,7 +1175,6 @@ export function TaskBoard() {
               key={dialog + jobId}
               data={data}
               job={dialog === "edit" ? selected : undefined}
-              me={me}
               busy={busy}
               onSave={(body) =>
                 mutate(
@@ -1357,42 +1357,160 @@ export function TaskBoard() {
     </div>
   );
 }
+type AssignmentCase = {
+  id: string;
+  number: string;
+  tenant?: string | null;
+  address?: string | null;
+  ref?: string | null;
+  date?: string | null;
+  time?: string | null;
+};
+
+function AssignmentCasePicker({ selected, onSelect }: {
+  selected: AssignmentCase | null;
+  onSelect: (selected: AssignmentCase | null) => void;
+}) {
+  const inputId = useId();
+  const [query, setQuery] = useState("");
+  const search = query.trim();
+  const [result, setResult] = useState<{
+    query: string;
+    cases: AssignmentCase[];
+    hasMore: boolean;
+    error?: string;
+  } | null>(null);
+  useEffect(() => {
+    if (!search || selected) return;
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await api<{ cases: AssignmentCase[]; hasMore: boolean }>(
+          "/taskboard/case-search?" + new URLSearchParams({ q: search }),
+        );
+        if (active) setResult({ query: search, ...response });
+      } catch (error) {
+        if (active) setResult({
+          query: search,
+          cases: [],
+          hasMore: false,
+          error: error instanceof Error ? error.message : "Could not search cases.",
+        });
+      }
+    }, 250);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [search, selected]);
+
+  if (selected) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3">
+        <span className="text-sm">Linked case: {[selected.number, selected.tenant, selected.address].filter(Boolean).join(" · ")}</span>
+        <Button type="button" variant="outline" size="sm" onClick={() => {
+          setQuery("");
+          setResult(null);
+          onSelect(null);
+        }}>Change case</Button>
+      </div>
+    );
+  }
+
+  const current = result?.query === search ? result : null;
+  return (
+    <div className="grid gap-2">
+      <label htmlFor={inputId}>Linked case</label>
+      <input id={inputId} type="search" placeholder="Search case number, tenant, address, or reference"
+        value={query} maxLength={120} autoComplete="off"
+        onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }} />
+      {search && <small role="status">
+        {current?.error || (current
+          ? current.hasMore ? "Showing 25 matches. Narrow your search for more specific results."
+            : current.cases.length ? `${current.cases.length} matching cases` : "No matching cases."
+          : "Searching cases…")}
+      </small>}
+      {!!current?.cases.length && (
+        <ul className="max-h-56 overflow-y-auto rounded-md border" aria-label="Matching cases">
+          {current.cases.map((item) => (
+            <li key={item.id} className="border-b last:border-b-0">
+              <button type="button" className="grid w-full gap-1 px-3 py-2 text-left text-sm hover:bg-muted focus-visible:bg-muted"
+                onClick={() => onSelect(item)}>
+                <span className="font-medium">{[item.number, item.tenant].filter(Boolean).join(" · ")}</span>
+                {(item.address || item.ref) && <span className="text-muted-foreground">
+                  {[item.address, item.ref].filter(Boolean).join(" · ")}
+                </span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function AssignmentForm({
   data,
   job,
-  me,
   busy,
   onSave,
 }: {
   data: Data;
   job?: Job;
-  me: any;
   busy: boolean;
   onSave: (v: any) => Promise<boolean>;
 }) {
   const [members, setMembers] = useState(job?.crew || []),
     [lead, setLead] = useState(job?.leadId || ""),
     [error, setError] = useState("");
-  const eligibleCases = data.cases.filter((c) => me.role === "owner" || c.managerId === me.id);
-  const [caseId, setCaseId] = useState(job?.caseId || eligibleCases[0]?.id || "");
+  const [selectedCase, setSelectedCase] = useState<AssignmentCase | null>(null);
+  const followId = useId();
+  const linkedCase: AssignmentCase | null = job
+    ? data.cases.find((c) => c.id === job.caseId) ?? {
+        id: job.caseId,
+        number: job.caseId,
+        date: job.followCase ? job.date : undefined,
+        time: job.followCase ? job.time : undefined,
+      }
+    : selectedCase;
+  const [loadedCase, setLoadedCase] = useState<AssignmentCase | null>(null);
+  const needsCaseLookup = !!job && !data.cases.some((c) => c.id === job.caseId);
+  const editCaseId = job?.caseId;
+  useEffect(() => {
+    if (!needsCaseLookup || !editCaseId) return;
+    let active = true;
+    api<{ cases: AssignmentCase[] }>(
+      "/taskboard/case-search?" + new URLSearchParams({ caseId: editCaseId }),
+    ).then(({ cases }) => {
+      if (active) setLoadedCase(cases[0] ?? null);
+    }).catch(() => {
+      if (active) setError("Could not load the linked case’s current schedule.");
+    });
+    return () => { active = false; };
+  }, [needsCaseLookup, editCaseId]);
+  const currentCase = needsCaseLookup ? loadedCase : linkedCase;
   const [followCase, setFollowCase] = useState(job?.followCase ?? false);
   const [date, setDate] = useState(job?.date || localDate(new Date()));
   const [time, setTime] = useState(job?.time || "09:00");
-  const linkedCase = eligibleCases.find((c) => c.id === caseId);
-  const scheduledDate = followCase ? linkedCase?.date || "" : date;
-  const scheduledTime = followCase ? linkedCase?.time || "09:00" : time;
+  const scheduledDate = followCase ? currentCase?.date || "" : date;
+  const scheduledTime = followCase ? currentCase?.time || "09:00" : time;
   return (
     <form
       onSubmit={async (e) => {
         e.preventDefault();
         setError("");
         const d = new FormData(e.currentTarget);
+        if (!linkedCase) {
+          setError("Select a linked case before saving.");
+          return;
+        }
         if (followCase && !scheduledDate) {
           setError("Set a service date on the linked case or turn off Follow the case service date.");
           return;
         }
         const ok = await onSave({
-          caseId,
+          caseId: linkedCase.id,
           title: label(d, "title"),
           date: scheduledDate,
           time: scheduledTime,
@@ -1417,20 +1535,25 @@ function AssignmentForm({
         }
       }}
     >
-      <label>
-        Linked case
-        <select name="caseId" required disabled={!!job} value={caseId} onChange={(e) => setCaseId(e.target.value)}>
-          {eligibleCases.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.number} · {c.tenant}
-              </option>
-            ))}
-        </select>
-      </label>
+      {job ? (
+        <label>
+          Linked case
+          <input value={[currentCase?.number ?? linkedCase?.number, currentCase?.tenant].filter(Boolean).join(" · ")} readOnly />
+        </label>
+      ) : <AssignmentCasePicker selected={selectedCase} onSelect={setSelectedCase} />}
       <label>
         Service title
         <input name="title" defaultValue={job?.title} required maxLength={200} />
       </label>
+      <div className="flex items-center gap-3">
+        <Switch id={followId} type="button" checked={followCase} onCheckedChange={setFollowCase} />
+        <label htmlFor={followId}>Follow the case service date</label>
+      </div>
+      <small>{followCase
+        ? "Date and time follow the linked case. Turn off the switch to choose a different schedule."
+        : "Choose a date and time for this assignment."}</small>
+      {followCase && currentCase && !scheduledDate &&
+        <small role="status">This case has no service date. Turn off the switch to schedule this assignment.</small>}
       <label>
         Date
         <input name="date" type="date" required={!followCase} disabled={followCase} className="disabled:cursor-not-allowed disabled:opacity-60" value={scheduledDate} onChange={(e) => setDate(e.target.value)} />
@@ -1438,10 +1561,6 @@ function AssignmentForm({
       <label>
         Time
         <input name="time" type="time" required={!followCase} disabled={followCase} className="disabled:cursor-not-allowed disabled:opacity-60" value={scheduledTime} onChange={(e) => setTime(e.target.value)} />
-      </label>
-      <label className="tb-check">
-        <input type="checkbox" name="followCase" checked={followCase} onChange={(e) => setFollowCase(e.target.checked)} />
-        Follow the case service date (uses the linked case’s date and time)
       </label>
       <label>
         Planned minutes

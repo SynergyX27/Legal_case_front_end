@@ -95,7 +95,7 @@ export function TaskBoard() {
       d.setDate(d.getDate() - d.getDay());
       return localDate(d);
     }),
-    [detailMode, setDetailMode] = useState("slide"),
+    [detailMode, setDetailMode] = useState("pinned"),
     [detailTab, setDetailTab] = useState("Overview"),
     [jobId, setJob] = useState(""),
     [personId, setPerson] = useState(""),
@@ -378,6 +378,7 @@ export function TaskBoard() {
   const assignmentDetails = selected && (
     <div className="tb-assignment-details tb-working-modal">
       <header className="tb-detail-heading">
+        {page === "board" && <button className="tb-panel-view-switch" onClick={() => setDetailMode(detailMode === "slide" ? "pinned" : "slide")}><PanelRight size={14}/>{detailMode === "slide" ? "Keep beside board" : "Open as slide-out"}</button>}
         <div className="tb-kicker">{c(selected)?.number}{c(selected)?.ref && ` · ${c(selected)?.ref}`}</div>
         <h2>{selected.title}</h2>
         <p>{[c(selected)?.tenant, c(selected)?.community].filter(Boolean).join(" · ")}</p>

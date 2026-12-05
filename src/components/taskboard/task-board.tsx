@@ -10,6 +10,10 @@ import { toast } from "sonner";
 import {
   CalendarDays,
   Clock,
+  LogIn,
+  LogOut,
+  Pause,
+  Square,
   Users,
   Plus,
   RefreshCw,
@@ -95,6 +99,12 @@ const hours = (t: any, now: number) =>
         : 0)) /
       3600000,
   );
+function formatClockHours(workedHours: number) {
+  const seconds = Math.floor(workedHours * 3600);
+  return [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60), seconds % 60]
+    .map(unit => String(unit).padStart(2, "0")).join(":");
+}
+
 export function TaskBoard() {
   const me = useMe();
   const office = me?.role === "owner" || me?.role === "manager";
@@ -672,48 +682,71 @@ export function TaskBoard() {
         ))}
       </nav>
       {me?.role === "crew" && (
-        <section className="tb-panel tb-clock-bar">
-          <div>
-            <b>{day ? "Clocked in for the day" : "Start your working day"}</b>
-            <p>
-              Day time: {day ? hours(day, now).toFixed(2) : "0.00"} h{" "}
-              {active &&
-                ` · ${data.jobs.find((j) => j.id === active.assignment_id)?.title}: ${hours(active, now).toFixed(2)} h`}
-            </p>
-          </div>
-          <div className="tb-flex">
-            {!day ? (
-              <Button disabled={busy} onClick={() => clock("day-start")}>
-                Clock in
-              </Button>
-            ) : (
-              <>
-                <Button
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => clock(day.break_started_at ? "resume" : "break")}
-                >
-                  {day.break_started_at ? "Resume work" : "Start break"}
-                </Button>
-                {active && (
-                  <Button disabled={busy} onClick={() => clock("case-finish")}>
-                    Finish case work
-                  </Button>
-                )}
-                <Button
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => (active ? setDialog("clockout") : clock("day-finish"))}
-                >
-                  Clock out
-                </Button>
-              </>
+        <section className="mb-5 overflow-hidden rounded-2xl border bg-card" aria-label="Shift time clock">
+          <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-5 p-4 sm:p-5">
+            <div className="flex min-w-0 items-start gap-3">
+              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+                <Clock size={21} aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="font-semibold">Shift time clock</h2>
+                  <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-medium ${day?.break_started_at
+                    ? "bg-amber-500/15 text-amber-800 dark:text-amber-200"
+                    : day ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-200"
+                    : "bg-muted text-muted-foreground"}`} role="status">
+                    <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
+                    {day?.break_started_at ? "On break" : day ? "Clocked in" : "Clocked out"}
+                  </span>
+                </div>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {day ? `Started at ${new Date(day.started_at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`
+                    : "Clock in to start tracking your shift."}
+                </p>
+              </div>
+            </div>
+            {day && (
+              <div className="min-w-32">
+                <span className="block text-xs font-medium text-muted-foreground">Net shift time</span>
+                <span className="text-2xl font-semibold tabular-nums tracking-tight sm:text-3xl">
+                  {formatClockHours(hours(day, now))}
+                </span>
+              </div>
             )}
+            <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:justify-end">
+              {!day ? (
+                <Button className="min-h-11 w-full rounded-xl px-5 sm:w-auto" disabled={busy} onClick={() => clock("day-start")}>
+                  <LogIn size={17} /> Clock in
+                </Button>
+              ) : (
+                <>
+                  <Button className="min-h-11 flex-1 rounded-xl sm:flex-none" variant={day.break_started_at ? "default" : "outline"}
+                    disabled={busy} onClick={() => clock(day.break_started_at ? "resume" : "break")}>
+                    {day.break_started_at ? <Play size={16} /> : <Pause size={16} />}
+                    {day.break_started_at ? "Resume work" : "Start break"}
+                  </Button>
+                  {active && (
+                    <Button className="min-h-11 flex-1 rounded-xl sm:flex-none" variant="outline"
+                      disabled={busy} onClick={() => clock("case-finish")}>
+                      <Square size={15} /> Finish case work
+                    </Button>
+                  )}
+                  <Button className="min-h-11 flex-1 rounded-xl sm:flex-none" variant={day.break_started_at ? "outline" : "default"}
+                    disabled={busy} onClick={() => (active ? setDialog("clockout") : clock("day-finish"))}>
+                    <LogOut size={17} /> Clock out
+                  </Button>
+                </>
+              )}
+            </div>
           </div>
-          <small>
-            Case hours are part of your day, never extra hours. Finishing a case leaves your day
-            clock running.
-          </small>
+          {active && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t bg-muted/30 px-4 py-3 text-sm sm:px-5">
+              <BriefcaseBusiness size={16} className="text-primary" aria-hidden="true" />
+              <span className="font-medium">{data.jobs.find(j => j.id === active.assignment_id)?.title || "Active assignment"}</span>
+              <span className="tabular-nums text-muted-foreground">{formatClockHours(hours(active, now))} case time</span>
+              <span className="text-xs text-muted-foreground">Included in shift time</span>
+            </div>
+          )}
         </section>
       )}
       {office && (page === "board" || page === "time" || page === "review") &&

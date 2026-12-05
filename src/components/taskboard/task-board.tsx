@@ -14,6 +14,15 @@ import {
   Play,
   Folder,
   ShieldCheck,
+  Eye,
+  GripVertical,
+  Search,
+  ChevronLeft,
+  ChevronRight,
+  BriefcaseBusiness,
+  LayoutGrid,
+  List,
+  CheckCircle2,
 } from "lucide-react";
 import "@/styles/taskboard-prototype.css";
 import "./working.css";
@@ -74,7 +83,7 @@ export function TaskBoard() {
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [page, setPage] = useState("board"),
-    [view, setView] = useState("week"),
+    [view, setView] = useState("kanban"),
     [query, setQuery] = useState(""),
     [filter, setFilter] = useState("All"),
     [crewFilter, setCrewFilter] = useState(""),
@@ -225,11 +234,37 @@ export function TaskBoard() {
         <Button onClick={load}>Retry</Button>
       </div>
     );
-  const rows = data.jobs.filter(
+  const weekEnd = new Date(week + "T12:00");
+  weekEnd.setDate(weekEnd.getDate() + 6);
+  const lastDate = localDate(weekEnd);
+  const weekJobs = data.jobs.filter((j) => j.date >= week && j.date <= lastDate);
+  const compactDate = (date: string) =>
+    new Date(date + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const changeWeek = (days: number) => {
+    const d = new Date(week + "T12:00");
+    d.setDate(d.getDate() + days);
+    setWeek(localDate(d));
+  };
+  const badgeClass = (status: string) => status.toLowerCase().replaceAll(" ", "-");
+  const initial = (name: string) =>
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((n) => n[0])
+      .slice(0, 2)
+      .join("")
+      .toUpperCase();
+  const dailyCount = (test: (j: Job) => boolean) =>
+    Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(week + "T12:00");
+      d.setDate(d.getDate() + i);
+      return weekJobs.filter((j) => j.date === localDate(d) && test(j)).length;
+    });
+  const rows = weekJobs.filter(
     (j) =>
       (filter === "All" || j.status === filter) &&
       (!crewFilter || j.crew.includes(crewFilter)) &&
-      `${j.title} ${c(j)?.number} ${c(j)?.tenant} ${c(j)?.address}`
+      `${j.title} ${c(j)?.number} ${c(j)?.tenant} ${c(j)?.address} ${j.crew.map((id) => p(id)?.name || "").join(" ")}`
         .toLowerCase()
         .includes(query.toLowerCase()),
   );
@@ -238,14 +273,18 @@ export function TaskBoard() {
   const card = (j: Job) => (
     <article
       key={j.id}
-      className={`tb-job ${active?.assignment_id === j.id ? "tb-current-work" : ""}`}
+      className={`tb-job ${j.status === "In Progress" ? "in-progress" : ""} ${active?.assignment_id === j.id ? "tb-current-work" : ""}`}
       draggable={canManage(j)}
       onDragStart={(e) => e.dataTransfer.setData("text/plain", j.id)}
     >
       <button className="tb-job-main" onClick={() => setJob(j.id)}>
-        <span className="tb-job-top">
-          {j.date} · {j.time}
-        </span>
+        <div className="tb-job-top">
+          <span>
+            <Clock size={13} />
+            {view === "week" ? j.time : compactDate(j.date) + " · " + j.time}
+          </span>
+          {canManage(j) && <GripVertical size={14} />}
+        </div>
         {active?.assignment_id === j.id && (
           <span className="tb-working-label">
             {active.break_started_at ? "On break · current case" : "Working now"}
@@ -253,12 +292,15 @@ export function TaskBoard() {
         )}
         <div className="tb-job-ref">{c(j)?.number}</div>
         <h3>{j.title}</h3>
-        <b>{c(j)?.tenant}</b>
+        <b className="tb-tenant">{c(j)?.tenant}</b>
         <p>
           <MapPin size={13} />
           {c(j)?.address}
         </p>
-        <span className="tb-working-status">{j.status}</span>
+        <div className="tb-card-status">
+          <span className={"tb-badge " + badgeClass(j.status)}>{j.status}</span>
+          {!j.followCase && <span className="tb-override">Override</span>}
+        </div>
         {data.jobs.some(
           (a) =>
             a.id !== j.id &&
@@ -275,10 +317,34 @@ export function TaskBoard() {
           <small className="tb-flag">Crew schedules may overlap - review the planned time.</small>
         )}
         {j.reviewState && <small>{j.reviewState}</small>}
-        <small>
-          {j.crew.map((id) => p(id)?.name || "Crew member").join(", ") || "No crew assigned"}
-        </small>
       </button>
+      <footer>
+        <button
+          className="tb-card-crew"
+          onClick={() => (office && p(j.leadId) ? setPerson(j.leadId) : setJob(j.id))}
+          aria-label={"View crew for " + c(j)?.number}
+        >
+          <span className="tb-avatar-stack">
+            {j.crew.slice(0, 3).map((id, i) => (
+              <span className={"tb-avatar small tb-crew-colour-" + i} key={id}>
+                {initial(p(id)?.name || "Crew member")}
+              </span>
+            ))}
+          </span>
+          <span>
+            {(p(j.leadId)?.name || p(j.crew[0])?.name)?.split(" ")[0] ||
+              (j.crew.length ? "Crew assigned" : "No crew assigned")}
+            {j.crew.length > 1 && <small>+{j.crew.length - 1} crew</small>}
+          </span>
+        </button>
+        <button
+          className="tb-card-open"
+          aria-label={"Open " + c(j)?.number}
+          onClick={() => setJob(j.id)}
+        >
+          <Eye size={15} />
+        </button>
+      </footer>
     </article>
   );
   const files = (items: any[]) => (
@@ -311,10 +377,11 @@ export function TaskBoard() {
           <h1>Task Board</h1>
           <p>Case services, crew updates and reviewed working hours.</p>
         </div>
+        <div className="tb-flex">{office && page==='board'&&<Button onClick={()=>setDialog('assignment')}><Plus size={16}/>Add service</Button>}
         <Button variant="outline" disabled={busy} onClick={load}>
           <RefreshCw size={16} />
           Refresh
-        </Button>
+        </Button></div>
       </header>
       {error && (
         <div role="alert" className="tb-info">
@@ -386,30 +453,124 @@ export function TaskBoard() {
       )}
       {page === "board" && (
         <>
-          <div className="tb-board-tools">
+          <div className="tb-metrics">
+            {[
+              {
+                label: "Services this week",
+                value: weekJobs.length,
+                hint: "From linked case files",
+                Icon: BriefcaseBusiness,
+                bars: dailyCount(() => true),
+              },
+              {
+                label: "Crew scheduled",
+                value: new Set(weekJobs.flatMap((j) => j.crew)).size,
+                hint: "Flexible teams, shared work",
+                Icon: Users,
+                bars: dailyCount((j) => j.crew.length > 0),
+              },
+              {
+                label: "In progress",
+                value: weekJobs.filter((j) => j.status === "In Progress").length,
+                hint: "Keeping the office informed",
+                Icon: Play,
+                bars: dailyCount((j) => j.status === "In Progress"),
+              },
+              {
+                label: "Completed",
+                value: weekJobs.filter((j) => j.status === "Completed").length,
+                hint: "Service records in one place",
+                Icon: CheckCircle2,
+                bars: dailyCount((j) => j.status === "Completed"),
+              },
+            ].map(({ label, value, hint, Icon, bars }) => (
+              <section className="tb-metric" key={label}>
+                <div>
+                  <span>{label}</span>
+                  <Icon size={19} />
+                </div>
+                <strong>{value}</strong>
+                <small>{hint}</small>
+                <div className="tb-spark" aria-hidden="true">
+                  {bars.map((v, i) => (
+                    <i
+                      key={i}
+                      style={{
+                        height: (v ? Math.max(5, (v / Math.max(1, ...bars)) * 40) : 3) + "px",
+                        opacity: 0.2 + i / 10,
+                      }}
+                    />
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
+          <div className="tb-board-tools tb-reference-toolbar">
+            <div className="tb-flex">
+              <button
+                className="tb-icon-button"
+                aria-label="Previous week"
+                onClick={() => changeWeek(-7)}
+              >
+                <ChevronLeft size={18} />
+              </button>
+              <h2>
+                {compactDate(week)} – {compactDate(lastDate)} <small>{weekEnd.getFullYear()}</small>
+              </h2>
+              <button
+                className="tb-icon-button"
+                aria-label="Next week"
+                onClick={() => changeWeek(7)}
+              >
+                <ChevronRight size={18} />
+              </button>
+              <button
+                className="tb-text-button"
+                onClick={() => {
+                  const d = new Date();
+                  d.setDate(d.getDate() - d.getDay());
+                  setWeek(localDate(d));
+                }}
+              >
+                This week
+              </button>
+              <input
+                className="tb-reference-date"
+                type="date"
+                aria-label="Week starting"
+                value={week}
+                onChange={(e) => e.target.value && setWeek(e.target.value)}
+              />
+            </div>
             <div className="tb-segment">
-              {["week", "kanban", "list"].map((v) => (
-                <button key={v} className={view === v ? "active" : ""} onClick={() => setView(v)}>
-                  {v === "week" ? "Calendar" : v === "kanban" ? "Kanban" : "List"}
+              {[
+                { id: "week", label: "Week", Icon: CalendarDays },
+                { id: "kanban", label: "Status board", Icon: LayoutGrid },
+                { id: "list", label: "List", Icon: List },
+              ].map(({ id, label, Icon }) => (
+                <button
+                  key={id}
+                  className={view === id ? "active" : ""}
+                  onClick={() => setView(id)}
+                >
+                  <Icon size={15} />
+                  {label}
                 </button>
               ))}
             </div>
-            {office && (
-              <Button onClick={() => setDialog("assignment")}>
-                <Plus size={16} />
-                Add service
-              </Button>
-            )}
           </div>
           <div className="tb-filterbar">
-            <input
-              aria-label="Search assignments"
-              placeholder="Search case, tenant, service or address"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
+            <div className="tb-search">
+              <Search size={17} />
+              <input
+                aria-label="Search assignments"
+                placeholder="Search case, tenant, address or crew…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </div>
             <select aria-label="Status" value={filter} onChange={(e) => setFilter(e.target.value)}>
-              <option>All</option>
+              <option value="All">All statuses</option>
               {statuses.map((s) => (
                 <option key={s}>{s}</option>
               ))}
@@ -419,44 +580,17 @@ export function TaskBoard() {
               value={crewFilter}
               onChange={(e) => setCrewFilter(e.target.value)}
             >
-              <option value="">All crew</option>
+              <option value="">All crew members</option>
               {data.people.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
                 </option>
               ))}
             </select>
+            <span className="tb-result">{rows.length} assignments</span>
           </div>
           {view === "week" && (
             <>
-              <div className="tb-board-tools">
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    const d = new Date(week + "T12:00");
-                    d.setDate(d.getDate() - 7);
-                    setWeek(localDate(d));
-                  }}
-                >
-                  Previous week
-                </Button>
-                <input
-                  type="date"
-                  aria-label="Week starting"
-                  value={week}
-                  onChange={(e) => e.target.value && setWeek(e.target.value)}
-                />
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    const d = new Date(week + "T12:00");
-                    d.setDate(d.getDate() + 7);
-                    setWeek(localDate(d));
-                  }}
-                >
-                  Next week
-                </Button>
-              </div>
               <div className="tb-board-scroll">
                 <div className="tb-week">
                   {Array.from({ length: 7 }, (_, i) => {
@@ -507,10 +641,14 @@ export function TaskBoard() {
                     if (j && canManage(j)) void saveJob(j, { status });
                   }}
                 >
-                  <h3>
-                    {status} · {rows.filter((j) => j.status === status).length}
-                  </h3>
+                  <header>
+                    <span className={"tb-badge " + badgeClass(status)}>{status}</span>
+                    <b>{rows.filter((j) => j.status === status).length}</b>
+                  </header>
                   {rows.filter((j) => j.status === status).map(card)}
+                  {!rows.some((j) => j.status === status) && (
+                    <div className="tb-day-empty">No assignments</div>
+                  )}
                 </section>
               ))}
             </div>

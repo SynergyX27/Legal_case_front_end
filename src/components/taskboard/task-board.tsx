@@ -1,5 +1,8 @@
 import { useEffect, useId, useState } from "react";
 import { Switch } from "@/components/ui/switch";
+import { AssignmentChat } from "./assignment-chat";
+import { AssignmentMap, type AssignmentMapSelection } from "./assignment-map";
+import { can } from "@/lib/access";
 import { TaskDetailsDock } from "./task-details-dock";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/store";
@@ -125,6 +128,7 @@ export function TaskBoard() {
     [page, setPage] = useState("board"),
     [timeView, setTimeView] = useState<{ mode: "day" | "case"; pending: boolean; assignmentId?: string }>({ mode: "day", pending: false }),
     [view, setView] = useState("week"),
+    [assignmentMap, setAssignmentMap] = useState<AssignmentMapSelection | null>(null),
     [selectedDay, setSelectedDay] = useState(() => localDate(new Date())),
     [use24HourTime, setUse24HourTime] = useState(false),
     [query, setQuery] = useState(""),
@@ -346,6 +350,23 @@ export function TaskBoard() {
 
   const saveJob = (j: Job, patch: Partial<Job>) =>
     mutate("/assignments/" + j.id, { ...j, ...patch }, "PUT");
+  function openAssignmentMap(date: string, focusedId?: string) {
+    const items = data!.jobs.filter(job => job.date === date).flatMap(job => {
+      const record = c(job);
+      const street = record?.address?.trim();
+      if (!street) return [];
+      return [{
+        id: job.id,
+        title: job.title,
+        address: [street, record.city, record.state, record.zip].filter(Boolean).join(", "),
+        state: record.state?.trim().toUpperCase() || "",
+        county: record.county,
+        time: assignmentTime(job.time, use24HourTime),
+      }];
+    });
+    setAssignmentMap({ date, items, focusedId });
+  }
+
   const card = (j: Job) => (
     <article
       key={j.id}
@@ -369,10 +390,6 @@ export function TaskBoard() {
         <div className="tb-job-ref">{c(j)?.number}</div>
         <h3>{j.title}</h3>
         <b className="tb-tenant">{c(j)?.tenant}</b>
-        <p>
-          <MapPin size={13} />
-          {c(j)?.address}
-        </p>
         {assignmentLocation(c(j)) && (
           <span className="mb-2 inline-flex rounded-md bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
             {assignmentLocation(c(j))}
@@ -400,6 +417,13 @@ export function TaskBoard() {
         )}
         {j.reviewState && <small>{j.reviewState}</small>}
       </button>
+      {c(j)?.address?.trim() && (
+        <button type="button" className="flex w-full items-start gap-1.5 px-3 pb-2 text-left text-xs text-primary hover:underline"
+          onClick={() => openAssignmentMap(j.date, j.id)}>
+          <MapPin size={13} className="shrink-0" aria-hidden="true" />
+          <span>{c(j)?.address}</span>
+        </button>
+      )}
       <footer>
         <button
           className="tb-card-crew"
@@ -475,12 +499,15 @@ export function TaskBoard() {
         <div className="tb-detail-meta"><span className={"tb-badge " + badgeClass(selected.status)}>{selected.status}</span><span><CalendarDays size={14}/>{compactDate(selected.date)} · {assignmentTime(selected.time, use24HourTime)}</span>{office && <a href={"/cases/" + selected.caseId}><Folder size={14}/>Linked case file</a>}</div>
       </header>
       <nav className="tb-detail-tabs" aria-label="Assignment sections">
-        {["Overview", "Crew", "Activity", "Evidence", "Work hours"].map(t => <button key={t} className={detailTab === t ? "active" : ""} aria-pressed={detailTab === t} onClick={() => setDetailTab(t)}>{t}{t === "Evidence" && <small>{galleryTotal}</small>}</button>)}
+        {["Overview", "Crew", "Activity", "Evidence", "Work hours", "Chat"].map(t => <button key={t} className={detailTab === t ? "active" : ""} aria-pressed={detailTab === t} onClick={() => setDetailTab(t)}>{t}{t === "Evidence" && <small>{galleryTotal}</small>}</button>)}
       </nav>
       <div className="tb-detail-body">
       {detailTab === "Overview" && <>
         <section className="tb-detail-summary">
-          <div className="tb-detail-location"><MapPin size={22}/><div><small>SERVICE LOCATION</small><h3>{c(selected)?.address || "No address recorded"}</h3><p>{[c(selected)?.community,c(selected)?.city,c(selected)?.state].filter(Boolean).join(" · ")}</p></div></div>
+          <div className="tb-detail-location"><MapPin size={22}/><div><small>SERVICE LOCATION</small><h3>{c(selected)?.address?.trim() ? (
+            <button type="button" className="text-left text-primary hover:underline"
+              onClick={() => openAssignmentMap(selected.date, selected.id)}>{c(selected)?.address}</button>
+          ) : "No address recorded"}</h3><p>{[c(selected)?.community,c(selected)?.city,c(selected)?.state].filter(Boolean).join(" · ")}</p></div></div>
           <div className="tb-detail-grid">
             <span><small>Scheduled service</small><b>{compactDate(selected.date)} · {assignmentTime(selected.time, use24HourTime)}</b></span>
             <span><small>Expected duration</small><b>{selected.minutes} minutes</b></span>
@@ -553,6 +580,10 @@ export function TaskBoard() {
             </ul>
           )}
         </section>
+      )}
+      {detailTab === "Chat" && me && (
+        <AssignmentChat key={selected.id} assignmentId={selected.id} userId={me.id}
+          canSend={me.role !== "manager" || can(me, "cases.edit")} />
       )}
       {detailTab === "Activity" && <section>              <h3>Updates</h3>
               {data.updates
@@ -1059,6 +1090,13 @@ export function TaskBoard() {
           )}
           {view === "day" && (
             <div className="grid gap-4" aria-label="Daily assignments">
+              {dayJobs.some(job => c(job)?.address?.trim()) && (
+                <div className="flex justify-end">
+                  <Button type="button" variant="outline" onClick={() => openAssignmentMap(selectedDay)}>
+                    <MapPin size={16} /> View day map
+                  </Button>
+                </div>
+              )}
               {!rows.length && <p className="rounded-xl border bg-card p-6 text-center text-sm text-muted-foreground">
                 {dayJobs.length ? "No assignments match these filters." : "No assignments planned for this day."}
               </p>}
@@ -1578,6 +1616,7 @@ export function TaskBoard() {
             })()}
         </DialogContent>
       </Dialog>
+      {assignmentMap && <AssignmentMap selection={assignmentMap} onClose={() => setAssignmentMap(null)} />}
       <Dialog open={!!preview} onOpenChange={(v) => !v && setPreview(null)}>
         <DialogContent className="tb-dialog sm:max-w-[900px]">
           <DialogTitle>{preview?.name}</DialogTitle>

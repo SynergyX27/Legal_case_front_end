@@ -27,6 +27,7 @@ import {
   List,
   CheckCircle2,
   PanelRight,
+  Download,
 } from "lucide-react";
 import "@/styles/taskboard-prototype.css";
 import "./working.css";
@@ -636,8 +637,8 @@ export function TaskBoard() {
       <header className="tb-heading">
         <div>
           <div className="tb-kicker">LEGALFLOW / FIELD OPERATIONS</div>
-          <h1>{me?.role === "crew" ? "My work" : "Task Board"}</h1>
-          <p>Case services, crew updates and reviewed working hours.</p>
+          <h1>{page === "time" ? "Time & Attendance" : me?.role === "crew" ? "My work" : "Task Board"}</h1>
+          <p>{page === "time" ? "Track shifts, review case hours, and reconcile daily totals." : "Case services, crew updates and reviewed working hours."}</p>
         </div>
         <div className="tb-flex">{office && page==='board'&&<Button onClick={()=>setDialog('assignment')}><Plus size={16}/>Add service</Button>}
         <Button variant="outline" disabled={busy} onClick={load}>
@@ -717,18 +718,23 @@ export function TaskBoard() {
       )}
       {office && (page === "board" || page === "time" || page === "review") &&
         (pendingServices.length + pendingTime.length > 0) && (
-          <section className="mb-5 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 sm:p-5" aria-label="Pending approvals">
-            <h2 className="mb-3 font-semibold">Pending approvals</h2>
-            <div className="flex flex-wrap gap-3">
-              {pendingCases > 0 && <Button variant="outline" onClick={() => openTime("case", true)}>
-                Case hours · {pendingCases}
-              </Button>}
-              {pendingDays > 0 && <Button variant="outline" onClick={() => openTime("day", true)}>
-                Day attendance · {pendingDays}
-              </Button>}
-              {pendingServices.length > 0 && <Button variant="outline" onClick={() => { setJob(""); setPage("review"); }}>
-                Submitted services · {pendingServices.length}
-              </Button>}
+          <section className="mb-5 rounded-2xl border bg-card p-4 sm:p-5" aria-label="Pending approvals">
+            <h2 className="mb-3 flex items-center gap-2 font-semibold">
+              <Clock size={17} className="text-amber-700 dark:text-amber-300" /> Pending approvals
+            </h2>
+            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+              {[
+                { label: "Case hours", count: pendingCases, action: () => openTime("case", true) },
+                { label: "Day attendance", count: pendingDays, action: () => openTime("day", true) },
+                { label: "Submitted services", count: pendingServices.length, action: () => { setJob(""); setPage("review"); } },
+              ].filter(item => item.count > 0).map(({ label, count, action }) => (
+                <button type="button" key={label} onClick={action}
+                  className="flex min-h-12 items-center gap-3 rounded-xl border bg-background px-3 py-2 text-left text-sm font-medium hover:border-primary/40 hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary">
+                  <span className="rounded-md bg-amber-500/15 px-2 py-1 tabular-nums text-amber-800 dark:text-amber-200">{count}</span>
+                  <span className="flex-1">{label}</span>
+                  <ChevronRight size={16} className="shrink-0 text-muted-foreground" />
+                </button>
+              ))}
             </div>
             {pendingDays > 0 && <p className="mt-3 text-sm text-muted-foreground">Approve overlapping case hours before approving a working day.</p>}
           </section>
@@ -1916,56 +1922,43 @@ function TimeReport({
     }
     return [...map.values()];
   };
+  const dailyRows = mode === "reconciliation" ? reconciliation() : [];
+  const count = mode === "reconciliation" ? dailyRows.length : entries.length;
+  const title = mode === "day" ? "Day attendance" : mode === "case" ? "Case hours" : "Daily reconciliation";
+  const filtered = Boolean(from || to || member || assignmentId || review !== "All");
+  function clearFilters() {
+    setFrom("");
+    setTo("");
+    setMember("");
+    setAssignmentId(undefined);
+    setReview("All");
+  }
   return (
-    <section>
-      <h2>Time & Attendance</h2>
-      <p>Case hours allocate part of the day. They are never added to day hours.</p>
-      <div className="tb-segment">
-        {["day", "case", "reconciliation"].map((v) => (
-          <button key={v} onClick={() => { setAssignmentId(undefined); setMode(v); }} className={mode === v ? "active" : ""}>
-            {v === "day" ? "Day attendance" : v === "case" ? "Case hours" : "Daily reconciliation"}
-          </button>
-        ))}
-      </div>
-      <div className="tb-filterbar">
-        <input
-          aria-label="From date"
-          type="date"
-          value={from}
-          onChange={(e) => setFrom(e.target.value)}
-        />
-        <input
-          aria-label="To date"
-          type="date"
-          value={to}
-          onChange={(e) => setTo(e.target.value)}
-        />
-        <select aria-label="Time member" value={member} onChange={(e) => setMember(e.target.value)}>
-          <option value="">All members</option>
-          {data.people.map((p) => (
-            <option value={p.id} key={p.id}>
-              {p.name}
-            </option>
+    <section className="overflow-hidden rounded-2xl border bg-card" aria-label="Attendance records">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b p-4 sm:px-5">
+        <nav className="flex flex-wrap gap-1 rounded-xl bg-muted p-1" aria-label="Attendance views">
+          {[
+            { value: "day", label: "Day attendance" },
+            { value: "case", label: "Case hours" },
+            { value: "reconciliation", label: "Daily reconciliation" },
+          ].map(({ value, label }) => (
+            <button type="button" key={value} aria-pressed={mode === value}
+              onClick={() => { setAssignmentId(undefined); setMode(value); }}
+              className={`rounded-lg px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-primary ${mode === value
+                ? "bg-card text-primary shadow-sm" : "text-muted-foreground hover:bg-card/60 hover:text-foreground"}`}>
+              {label}
+            </button>
           ))}
-        </select>
-        <select
-          aria-label="Review status"
-          value={review}
-          onChange={(e) => setReview(e.target.value)}
-        >
-          <option>All</option>
-          <option>Running</option>
-          <option>Pending</option>
-          <option>Approved</option>
-        </select>
+        </nav>
         <Button
           variant="outline"
+          disabled={!count}
           onClick={() => {
             const rows =
               mode === "reconciliation"
                 ? [
                     ["Date", "Member", "Day hours", "Case hours", "Unallocated"],
-                    ...reconciliation().map((r) => [
+                    ...dailyRows.map((r) => [
                       r.date,
                       data.people.find((p) => p.id === r.user)?.name,
                       r.day.toFixed(2),
@@ -2000,19 +1993,53 @@ function TimeReport({
             URL.revokeObjectURL(url);
           }}
         >
-          Export CSV
+          <Download size={16} /> Export CSV
         </Button>
+      </header>
+      <div className="grid items-end gap-3 border-b bg-muted/20 p-4 sm:grid-cols-2 sm:px-5 xl:grid-cols-[repeat(4,minmax(0,1fr))_auto]">
+        <label className="min-w-0 font-medium">From date
+          <input className="w-full" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+        </label>
+        <label className="min-w-0 font-medium">To date
+          <input className="w-full" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+        </label>
+        <label className="min-w-0 font-medium">Crew member
+          <select className="w-full" value={member} onChange={(e) => setMember(e.target.value)}>
+            <option value="">All members</option>
+            {data.people.map(person => <option value={person.id} key={person.id}>{person.name}</option>)}
+          </select>
+        </label>
+        <label className="min-w-0 font-medium">Review status
+          <select className="w-full" value={review} onChange={(e) => setReview(e.target.value)}>
+            <option value="All">All statuses</option>
+            <option>Running</option>
+            <option>Pending</option>
+            <option>Approved</option>
+          </select>
+        </label>
+        {filtered && <Button variant="ghost" className="justify-self-start" onClick={clearFilters}>Clear filters</Button>}
       </div>
-      {assignmentId && (
-        <div className="my-3 flex flex-wrap items-center gap-3 rounded-lg border p-3 text-sm">
-          <span>Assignment: {data.jobs.find(job => job.id === assignmentId)?.title || assignmentId}</span>
-          <Button size="sm" variant="outline" onClick={() => setAssignmentId(undefined)}>Show all entries</Button>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3 sm:px-5">
+        <div className="flex items-center gap-2">
+          <h2 className="text-sm font-semibold">{title}</h2>
+          <span className="rounded-md bg-muted px-2 py-0.5 text-xs tabular-nums text-muted-foreground">{count} {count === 1 ? "record" : "records"}</span>
         </div>
-      )}
-      {entries.length === 0 && <p className="my-3 text-sm text-muted-foreground">No time entries match these filters.</p>}
-      <div className="tb-table-wrap">
-        <table>
-          <thead>
+        {assignmentId && (
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span>{data.jobs.find(job => job.id === assignmentId)?.title || "Selected assignment"}</span>
+            <Button size="sm" variant="outline" onClick={() => setAssignmentId(undefined)}>Show all assignments</Button>
+          </div>
+        )}
+      </div>
+      {!count ? (
+        <div className="px-5 py-12 text-center">
+          <Clock size={24} className="mx-auto mb-3 text-muted-foreground" />
+          <p className="font-medium">{filtered ? "No matching records" : "No time entries yet"}</p>
+          {filtered && <Button variant="outline" size="sm" className="mt-3" onClick={clearFilters}>Clear filters</Button>}
+        </div>
+      ) : <div className="overflow-x-auto" role="region" aria-label={title + " table"} tabIndex={0}>
+        <table className="w-full min-w-[42rem] text-left text-sm [&_td]:px-4 [&_td]:py-3.5 [&_th]:whitespace-nowrap [&_th]:px-4 [&_th]:py-3 sm:[&_td]:px-5 sm:[&_th]:px-5">
+          <thead className="bg-muted/50 text-xs text-muted-foreground">
             {mode === "reconciliation" ? (
               <tr>
                 <th>Date / member</th>
@@ -2030,9 +2057,9 @@ function TimeReport({
               </tr>
             )}
           </thead>
-          <tbody>
+          <tbody className="divide-y divide-border">
             {mode === "reconciliation"
-              ? reconciliation().map((r) => (
+              ? dailyRows.map((r) => (
                   <tr key={r.user + r.date}>
                     <td>
                       {r.date} · {data.people.find((p) => p.id === r.user)?.name}
@@ -2050,8 +2077,8 @@ function TimeReport({
               : entries.map((t) => (
                   <tr key={t.id}>
                     <td>
-                      {data.people.find((p) => p.id === t.user_id)?.name}
-                      <small>
+                      <div className="font-medium">{data.people.find((p) => p.id === t.user_id)?.name || "Crew member"}</div>
+                      <small className="block pt-0.5 text-xs text-muted-foreground">
                         {t.assignment_id
                           ? data.jobs.find((j) => j.id === t.assignment_id)?.title
                           : "Working day"}
@@ -2059,12 +2086,17 @@ function TimeReport({
                     </td>
                     <td>
                       {new Date(t.started_at).toLocaleString()}
-                      <small>
+                      <small className="block pt-0.5 text-xs text-muted-foreground">
                         {t.ended_at ? new Date(t.ended_at).toLocaleString() : "Running"}
                       </small>
                     </td>
-                    <td>{hours(t, now).toFixed(2)}</td>
-                    <td>{t.status}</td>
+                    <td className="whitespace-nowrap font-medium tabular-nums">{hours(t, now).toFixed(2)} h</td>
+                    <td>
+                      <span className={`inline-flex whitespace-nowrap rounded-full px-2 py-1 text-xs font-medium ${t.status === "Pending"
+                        ? "bg-amber-500/15 text-amber-800 dark:text-amber-200"
+                        : t.status === "Approved" ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-200"
+                        : "bg-primary/10 text-primary"}`}>{t.status}</span>
+                    </td>
                     <td>
                       {canReviewTime(data, me, t) && (
                         <div className="tb-flex">
@@ -2092,7 +2124,7 @@ function TimeReport({
                 ))}
           </tbody>
         </table>
-      </div>
+      </div>}
     </section>
   );
 }

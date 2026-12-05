@@ -170,3 +170,16 @@
 @media(max-width:1100px){.tb-board-detail-layout.has-pinned-detail{grid-template-columns:minmax(0,1fr)}.tb-pinned-detail{position:relative;top:auto;max-height:none;grid-row:1}.tb-detail-placeholder{min-height:160px}}
 @media(max-width:600px){.tb-detail-heading,.tb-detail-body{padding:22px 16px}.tb-detail-grid{gap:18px}.tb-assignment-sheet{border-radius:0}.tb-detail-heading h2{font-size:21px}.tb-detail-mode{justify-content:flex-start}}
 .tb-board-primary{container-name:taskboard}.tb-assignment-details .tb-detail-tabs button{display:inline-flex;align-items:center;gap:5px}.tb-assignment-details .tb-detail-tabs small{display:inline;margin:0}.tb-assignment-details .tb-detail-grid{padding:0}.tb-assignment-details .tb-detail-location:has(p:empty) p{display:none}.tb-assignment-details .tb-detail-summary{margin:0}.tb-assignment-details .tb-detail-summary small{margin:0}
+/* Keep summary and controls full width; only the schedule shares space with details. */
+.tb-working .tb-board-detail-layout.has-pinned-detail{grid-template-columns:minmax(0,1fr) clamp(370px,36%,480px)}
+.tb-working .tb-pinned-detail{top:90px;max-height:calc(100dvh - 110px)}
+.tb-working .tb-selected-assignment{outline:2px solid var(--primary);outline-offset:1px;box-shadow:0 0 0 4px color-mix(in srgb,var(--primary) 10%,transparent)}
+.tb-working .tb-board-primary .tb-reference-toolbar{margin-top:0}.tb-working .tb-board-primary .tb-week{width:100%;min-width:0}.tb-working .tb-board-primary .tb-day{min-width:0}
+@container taskboard (max-width:920px){
+ .tb-working .tb-board-detail-layout.has-pinned-detail{grid-template-columns:minmax(0,1fr)}
+ .tb-working .tb-pinned-detail{position:relative;top:auto;max-height:65dvh;grid-row:1}
+}
+@container taskboard (min-width:921px){
+ .tb-working .tb-pinned-detail{position:sticky;grid-row:auto}
+}
+@media(max-width:600px){.tb-working .tb-pinned-detail{max-height:none}}

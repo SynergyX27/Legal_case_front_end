@@ -19,11 +19,11 @@ describe('backend-connected Task Board presentation',()=>{
  const panel=screen.getByRole('complementary',{name:'Task details panel'});
  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
  expect(within(panel).getByText('Service location',{exact:false})).toBeInTheDocument();
- fireEvent.click(within(panel).getByRole('button',{name:'Crew',exact:true}));
+ fireEvent.click(within(panel).getByRole('button',{name:'Crew'}));
  expect(within(panel).getByText('John James')).toBeInTheDocument();
- fireEvent.click(within(panel).getByRole('button',{name:'Activity',exact:true}));
+ fireEvent.click(within(panel).getByRole('button',{name:'Activity'}));
  expect(within(panel).getByText('No activity recorded yet.')).toBeInTheDocument();
- fireEvent.click(within(panel).getByRole('button',{name:'Work hours',exact:true}));
+ fireEvent.click(within(panel).getByRole('button',{name:'Work hours'}));
  expect(within(panel).getByText('No case hours recorded yet.')).toBeInTheDocument();
  fireEvent.click(within(panel).getByRole('button',{name:/Evidence/}));
  expect(within(panel).getByText(/Upload photos/)).toBeInTheDocument();

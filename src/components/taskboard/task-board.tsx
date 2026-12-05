@@ -279,11 +279,11 @@ export function TaskBoard() {
   const card = (j: Job) => (
     <article
       key={j.id}
-      className={`tb-job ${j.status === "In Progress" ? "in-progress" : ""} ${active?.assignment_id === j.id ? "tb-current-work" : ""}`}
+      className={`tb-job ${jobId === j.id ? "tb-selected-assignment" : ""} ${j.status === "In Progress" ? "in-progress" : ""} ${active?.assignment_id === j.id ? "tb-current-work" : ""}`}
       draggable={canManage(j)}
       onDragStart={(e) => e.dataTransfer.setData("text/plain", j.id)}
     >
-      <button className="tb-job-main" onClick={() => setJob(j.id)}>
+      <button className="tb-job-main" aria-pressed={jobId === j.id} onClick={() => setJob(j.id)}>
         <div className="tb-job-top">
           <span>
             <Clock size={13} />
@@ -625,8 +625,7 @@ export function TaskBoard() {
         </section>
       )}
       {page === "board" && (
-        <div className={"tb-board-detail-layout " + (detailMode === "pinned" ? "has-pinned-detail" : "")}>
-        <div className="tb-board-primary">
+        <>
           <div className="tb-detail-mode"><PanelRight size={16}/><label>Task details<select aria-label="Task details layout" value={detailMode} onChange={e => setDetailMode(e.target.value)}><option value="slide">Slide-out panel</option><option value="pinned">Panel beside board</option></select></label></div>
           <div className="tb-metrics">
             {[
@@ -680,6 +679,8 @@ export function TaskBoard() {
               </section>
             ))}
           </div>
+          <div className={"tb-board-detail-layout " + (detailMode === "pinned" ? "has-pinned-detail" : "")}>
+          <div className="tb-board-primary">
           <div className="tb-board-tools tb-reference-toolbar">
             <div className="tb-flex">
               <button
@@ -836,6 +837,7 @@ export function TaskBoard() {
         </div>
         {detailMode === "pinned" && <aside className="tb-pinned-detail" aria-label="Task details panel">{selected ? <><button className="tb-detail-clear" aria-label="Clear selected task" onClick={() => setJob("")}><X size={18}/></button>{assignmentDetails}</> : <div className="tb-detail-placeholder"><PanelRight size={30}/><h2>Task details</h2><p>Select an assignment to view its overview, crew, activity, evidence and work hours here.</p></div>}</aside>}
         </div>
+        </>
       )}
       {page === "review" && (
         <section>

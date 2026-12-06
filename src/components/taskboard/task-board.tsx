@@ -37,6 +37,7 @@ import {
   PanelRight,
   Download,
   TrendingUp,
+  Mail,
 } from "lucide-react";
 import "@/styles/taskboard-prototype.css";
 import "./working.css";
@@ -870,9 +871,9 @@ export function TaskBoard() {
       <div className="tb-workspace-main">
       <header className="tb-heading">
         <div>
-          <div className="tb-kicker">LEGALFLOW / FIELD OPERATIONS</div>
-          <h1>{page === "insights" ? "Crew insights" : page === "time" ? "Time & Attendance" : me?.role === "crew" ? "My work" : "Task Board"}</h1>
-          <p>{page === "insights" ? "Review recorded field activity and supervisor adjustments." : page === "time" ? "Track shifts, review case hours, and reconcile daily totals." : "Case services, crew updates and reviewed working hours."}</p>
+          <div className="tb-kicker">{page === "crew" && office ? "FIELD OPERATIONS / CREW DIRECTORY" : "LEGALFLOW / FIELD OPERATIONS"}</div>
+          <h1>{page === "insights" ? "Crew insights" : page === "time" ? "Time & Attendance" : page === "crew" ? (office ? "Crew directory" : "My profile") : me?.role === "crew" ? "My work" : "Task Board"}</h1>
+          <p>{page === "insights" ? "Review recorded field activity and supervisor adjustments." : page === "time" ? "Track shifts, review case hours, and reconcile daily totals." : page === "crew" && office ? "Browse crew members, groups, and onboarding progress." : "Case services, crew updates and reviewed working hours."}</p>
         </div>
         <div className="tb-flex">{office && page==='board'&&<Button onClick={()=>setDialog('assignment')}><Plus size={16}/>Add service</Button>}
         <Button variant="outline" onClick={() => setUnreadOpen(open => !open)}
@@ -880,10 +881,10 @@ export function TaskBoard() {
           <Bell size={16} aria-hidden="true" />
           {unreadTotal > 0 ? <span className="rounded-full bg-primary px-1.5 text-primary-foreground">{unreadTotal}</span> : "Assignment messages"}
         </Button>
-        <Button variant="outline" disabled={busy} onClick={load}>
+        {office && page === "crew" ? <Button onClick={() => setDialog("crew")}><Plus size={16} />Add crew member</Button> : <Button variant="outline" disabled={busy} onClick={load}>
           <RefreshCw size={16} />
           Refresh
-        </Button></div>
+        </Button>}</div>
       </header>
       {unreadOpen && (
         <section className="mb-4 rounded-2xl border bg-card p-4" aria-label="Unread assignment messages">
@@ -1303,28 +1304,7 @@ export function TaskBoard() {
         </section>
       )}
       {page === "crew" && (
-        <>
-          <div className="tb-board-tools">
-            <h2>{office ? "Crew directory" : "My profile"}</h2>
-            {office && <Button onClick={() => setDialog("crew")}>Add crew member</Button>}
-          </div>
-          <div className="tb-working-cards">
-            {data.people.map((p) => (
-              <button className="tb-panel" key={p.id} onClick={() => setPerson(p.id)}>
-                <Users />
-                <h3>{p.name}</h3>
-                <p>
-                  {p.data.arrangement} · {p.status}
-                </p>
-                <small>{p.data.area}</small>
-                <small>
-                  {Object.keys(p.data.onboarding || {}).length}/{data.onboardingQuestions.length}{" "}
-                  onboarding answers
-                </small>
-              </button>
-            ))}
-          </div>
-        </>
+        <CrewDirectory data={data} office={office} today={localDate(new Date(now))} onOpen={setPerson} />
       )}
       {page === "groups" && (
         <>
@@ -1789,6 +1769,101 @@ export function TaskBoard() {
     </div>
   );
 }
+function CrewDirectory({ data, office, today, onOpen }: {
+  data: Data;
+  office: boolean;
+  today: string;
+  onOpen: (id: string) => void;
+}) {
+  const [search, setSearch] = useState("");
+  const query = search.trim().toLowerCase();
+  const members = data.people.map(person => {
+    const groups = data.groups
+      .filter(group => group.lead_id === person.id || group.members.includes(person.id))
+      .map(group => group.name);
+    return { person, groups };
+  }).filter(({ person, groups }) =>
+    [person.name, ...groups].some(value => value.toLowerCase().includes(query))
+  );
+  const avatarColors = [
+    "bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-200",
+    "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
+    "bg-violet-100 text-violet-900 dark:bg-violet-950 dark:text-violet-200",
+    "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200",
+  ];
+
+  return (
+    <section className="grid gap-4" aria-label={office ? "Crew directory" : "My profile"}>
+      {office && (
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="tb-search">
+            <Search size={16} aria-hidden="true" />
+            <input type="search" aria-label="Search crew name or group" placeholder="Search crew name or group"
+              value={search} onChange={event => setSearch(event.target.value)} />
+          </label>
+          <span className="text-sm tabular-nums" role="status">
+            {members.length} {members.length === 1 ? "member" : "members"}
+          </span>
+        </div>
+      )}
+      {!members.length && (
+        <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">
+          {query ? "No crew members match your search." : "No crew profiles are available."}
+        </p>
+      )}
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+        {members.map(({ person, groups }) => {
+          const jobs = data.jobs.filter(job => job.crew.includes(person.id));
+          const arrangement = person.data.arrangement;
+          const lead = arrangement === "Own crew lead" || arrangement === "Office crew lead" ||
+            jobs.some(job => job.leadId === person.id) || data.groups.some(group => group.lead_id === person.id);
+          const initials = person.name.trim().split(/\s+/).slice(0, 2).map((part: string) => part.charAt(0)).join("").toUpperCase();
+          const color = avatarColors[person.id.charCodeAt(person.id.length - 1) % avatarColors.length];
+          const { score } = crewInsights(data, person.id, today, Number(person.data.performance) || 0);
+          const answered = data.onboardingQuestions.filter(question => person.data.onboarding?.[question]?.trim()).length;
+          const onboarding = data.onboardingQuestions.length
+            ? Math.round(100 * answered / data.onboardingQuestions.length)
+            : null;
+          return (
+            <article key={person.id} className="flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card transition-colors hover:border-primary/60 focus-within:border-primary">
+              <div className="min-h-16 bg-primary/[0.08] px-5 pt-3 pb-7 text-xs font-medium text-primary">
+                {groups.join(", ") || "No crew group"}
+              </div>
+              <div className="flex flex-1 flex-col gap-4 px-5 pb-2">
+                <div className="-mt-4 flex items-end justify-between gap-3">
+                  <span aria-hidden="true" className={`grid size-12 place-items-center rounded-full border-2 border-card text-sm font-semibold ${color}`}>{initials}</span>
+                  {person.status && <span className="tb-badge mb-1">{person.status}</span>}
+                </div>
+                <div className="grid gap-1.5">
+                  <h2 className="break-words text-lg font-semibold">{person.name}</h2>
+                  <p className="text-sm text-muted-foreground">
+                    {lead ? "Crew lead" : "Crew member"}{arrangement === "Own crew lead" && " · Brings own crew"}
+                  </p>
+                  {person.email && <a href={`mailto:${person.email}`} className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground hover:underline">
+                    <Mail className="shrink-0" size={14} aria-hidden="true" /><span className="break-all">{person.email}</span>
+                  </a>}
+                </div>
+                <dl className="mt-auto grid grid-cols-3 gap-2 border-t pt-4 text-xs text-muted-foreground">
+                  <div className="flex flex-col"><dt className="order-2">Assignments</dt><dd className="text-lg font-semibold text-foreground">{jobs.length}</dd></div>
+                  <div className="flex flex-col text-center"><dt className="order-2">Activity score</dt><dd className="text-lg font-semibold text-foreground">{score === null ? "—" : `${score}%`}</dd></div>
+                  <div className="flex flex-col text-right"><dt className="order-2">Onboarding</dt><dd className="text-lg font-semibold text-foreground">{onboarding === null ? "—" : `${onboarding}%`}</dd></div>
+                </dl>
+                <div className="h-1 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                  <div className="h-full rounded-full bg-primary" style={{ width: `${onboarding ?? 0}%` }} />
+                </div>
+                <button type="button" onClick={() => onOpen(person.id)} aria-label={`View crew profile for ${person.name}`}
+                  className="mb-1 flex items-center justify-between gap-2 rounded-md py-2 text-left text-xs font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary">
+                  View crew profile <Eye size={16} aria-hidden="true" />
+                </button>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 function crewInsights(data: Data, userId: string, today: string, adjustment: number) {
   const jobs = data.jobs.filter(job =>
     job.crew.includes(userId) && job.date <= today && job.status !== "Cancelled");

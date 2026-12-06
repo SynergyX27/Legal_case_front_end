@@ -156,6 +156,7 @@ export function TaskBoard() {
   const openChatFor = useRef("");
   const [unreadChat, setUnreadChat] = useState<Record<string, number>>({});
   const [unreadOpen, setUnreadOpen] = useState(false);
+  const [unreadError, setUnreadError] = useState(false);
   useEffect(() => {
     setDetailTab(openChatFor.current && openChatFor.current === jobId ? "Chat" : "Overview");
     openChatFor.current = "";
@@ -164,31 +165,49 @@ export function TaskBoard() {
   useEffect(() => {
     if (!chatUserId) return;
     let active = true;
-    let latest = 0;
+    let inFlight = false;
+    let queued = false;
     async function refresh() {
-      const request = ++latest;
+      if (!active) return;
+      if (inFlight) {
+        queued = true;
+        return;
+      }
+      inFlight = true;
       try {
         const counts = await api<Record<string, number>>("/taskboard/chat/unread");
-        if (active && request === latest) setUnreadChat(counts);
+        if (active) {
+          setUnreadChat(counts);
+          setUnreadError(false);
+        }
       } catch {
-        // The stream and periodic refresh retry after a connection interruption.
+        if (active) setUnreadError(true);
+      } finally {
+        inFlight = false;
+        if (active && queued) {
+          queued = false;
+          void refresh();
+        }
       }
     }
-    const stream = new EventSource("/api/taskboard/chat/events");
+    const stream = typeof EventSource === "undefined" ? null : new EventSource("/api/taskboard/chat/events");
     function onChat() {
       void refresh();
       window.dispatchEvent(new Event("legalflow-assignment-chat"));
     }
-    stream.addEventListener("chat", onChat);
-    window.addEventListener("focus", onChat);
-    const fallback = window.setInterval(() => {
+    function refreshWhenVisible() {
       if (document.visibilityState === "visible") void refresh();
-    }, 30000);
+    }
+    stream?.addEventListener("chat", onChat);
+    window.addEventListener("focus", onChat);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    const fallback = window.setInterval(refreshWhenVisible, 5000);
     void refresh();
     return () => {
       active = false;
-      stream.close();
+      stream?.close();
       window.removeEventListener("focus", onChat);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
       window.clearInterval(fallback);
     };
   }, [chatUserId]);
@@ -815,7 +834,7 @@ export function TaskBoard() {
         </div>
         <div className="tb-flex">{office && page==='board'&&<Button onClick={()=>setDialog('assignment')}><Plus size={16}/>Add service</Button>}
         <Button variant="outline" onClick={() => setUnreadOpen(open => !open)}
-          aria-expanded={unreadOpen} aria-label={unreadTotal + " unread assignment messages"}>
+          aria-expanded={unreadOpen} aria-label={unreadError ? "Assignment messages: unread count unavailable" : unreadTotal + " unread assignment messages"}>
           <Bell size={16} aria-hidden="true" />
           {unreadTotal > 0 ? <span className="rounded-full bg-primary px-1.5 text-primary-foreground">{unreadTotal}</span> : "Assignment messages"}
         </Button>
@@ -827,7 +846,8 @@ export function TaskBoard() {
       {unreadOpen && (
         <section className="mb-4 rounded-2xl border bg-card p-4" aria-label="Unread assignment messages">
           <h2 className="mb-3 font-semibold">Unread assignment messages</h2>
-          {!unreadJobs.length && <p className="text-sm text-muted-foreground">You’re all caught up.</p>}
+          {unreadError ? <p role="status" className="text-sm text-destructive">Unable to refresh unread counts. Retrying automatically.</p>
+            : !unreadJobs.length && <p className="text-sm text-muted-foreground">You’re all caught up.</p>}
           <ul className="max-h-64 divide-y overflow-y-auto">
             {unreadJobs.map(job => (
               <li key={job.id}>

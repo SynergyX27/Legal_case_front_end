@@ -36,6 +36,7 @@ import {
   CheckCircle2,
   PanelRight,
   Download,
+  TrendingUp,
 } from "lucide-react";
 import "@/styles/taskboard-prototype.css";
 import "./working.css";
@@ -829,8 +830,8 @@ export function TaskBoard() {
       <header className="tb-heading">
         <div>
           <div className="tb-kicker">LEGALFLOW / FIELD OPERATIONS</div>
-          <h1>{page === "time" ? "Time & Attendance" : me?.role === "crew" ? "My work" : "Task Board"}</h1>
-          <p>{page === "time" ? "Track shifts, review case hours, and reconcile daily totals." : "Case services, crew updates and reviewed working hours."}</p>
+          <h1>{page === "insights" ? "Crew insights" : page === "time" ? "Time & Attendance" : me?.role === "crew" ? "My work" : "Task Board"}</h1>
+          <p>{page === "insights" ? "Review recorded field activity and supervisor adjustments." : page === "time" ? "Track shifts, review case hours, and reconcile daily totals." : "Case services, crew updates and reviewed working hours."}</p>
         </div>
         <div className="tb-flex">{office && page==='board'&&<Button onClick={()=>setDialog('assignment')}><Plus size={16}/>Add service</Button>}
         <Button variant="outline" onClick={() => setUnreadOpen(open => !open)}
@@ -1298,29 +1299,9 @@ export function TaskBoard() {
           </div>
         </>
       )}
-      {page === "insights" && (
-        <>
-          <h2>Crew communication indicators</h2>
-          <p>
-            Recorded activity and supervisor adjustments for assignments visible to your account.
-            These indicators do not calculate pay.
-          </p>
-          <div className="tb-working-cards">
-            {data.people
-              .filter((p) => canProfile(p))
-              .map((p) => (
-                <button key={p.id} className="tb-panel" onClick={() => setPerson(p.id)}>
-                  <h3>{p.name}</h3>
-                  <p>
-                    {data.updates.filter((u) => u.user_id === p.id).length} updates ·{" "}
-                    {data.times.filter((t) => t.user_id === p.id && t.ended_at).length} submitted
-                    time records
-                  </p>
-                  <small>Supervisor adjustment: {p.data.performance || 0}</small>
-                </button>
-              ))}
-          </div>
-        </>
+      {office && page === "insights" && (
+        <CrewInsights data={data} people={data.people.filter(canProfile)} today={localDate(new Date(now))}
+          onReview={setPerson} />
       )}
       {page === "time" && (
         <TimeReport
@@ -1767,6 +1748,89 @@ export function TaskBoard() {
     </div>
   );
 }
+function crewInsights(data: Data, userId: string, today: string, adjustment: number) {
+  const jobs = data.jobs.filter(job =>
+    job.crew.includes(userId) && job.date <= today && job.status !== "Cancelled");
+  const updates = new Set(data.updates.filter(update => update.user_id === userId)
+    .map(update => update.assignment_id));
+  const ended = data.times.filter(entry => entry.user_id === userId && entry.ended_at);
+  const finished = new Set(ended.filter(entry => entry.assignment_id).map(entry => entry.assignment_id));
+  const shifts = ended.filter(entry => !entry.assignment_id);
+  const metrics = [
+    { label: "ETA updates", count: jobs.filter(job => job.eta && job.etaBy === userId).length, total: jobs.length },
+    { label: "Work finish records", count: jobs.filter(job => finished.has(job.id)).length, total: jobs.length },
+    { label: "Break reporting", count: shifts.filter(entry => entry.breaks?.length).length, total: shifts.length },
+    { label: "Office updates", count: jobs.filter(job => updates.has(job.id)).length, total: jobs.length },
+  ];
+  const measured = metrics.filter(metric => metric.total > 0);
+  const score = measured.length
+    ? Math.round(Math.max(0, Math.min(100,
+      measured.reduce((sum, metric) => sum + metric.count / metric.total, 0) / measured.length * 100 + adjustment)))
+    : null;
+  return { metrics, score };
+}
+
+function CrewInsights({ data, people, today, onReview }: {
+  data: Data;
+  people: Data["people"];
+  today: string;
+  onReview: (id: string) => void;
+}) {
+  return (
+    <section className="grid gap-5" aria-label="Crew insights">
+      <div className="flex items-start gap-3 rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">
+        <TrendingUp size={18} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
+        <div>
+          <p>Available metrics from visible assignments and finished shifts are weighted equally. Supervisor adjustments add or subtract points.</p>
+          <p className="mt-1 text-xs">Break reporting shows finished shifts with a recorded break. These scores are for review and don’t affect pay.</p>
+        </div>
+      </div>
+      {!people.length && <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">No crew profiles are available to review.</p>}
+      <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+        {[...people].sort((a, b) => a.name.localeCompare(b.name)).map(person => {
+          const adjustment = Number(person.data?.performance) || 0;
+          const { metrics, score } = crewInsights(data, person.id, today, adjustment);
+          const lead = data.jobs.some(job => job.leadId === person.id) ||
+            data.groups.some(group => group.lead_id === person.id);
+          const initials = person.name.trim().split(/\s+/).slice(0, 2).map((part: string) => part[0]).join("").toUpperCase();
+          return (
+            <article className="flex min-w-0 flex-col rounded-2xl border bg-card p-5 shadow-sm" key={person.id}>
+              <header className="flex items-center gap-3">
+                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/10 text-sm font-semibold text-primary" aria-hidden="true">{initials}</span>
+                <div className="min-w-0">
+                  <h2 className="break-words text-sm font-semibold">{person.name}</h2>
+                  <p className="text-xs text-muted-foreground">{lead ? "Crew lead" : "Crew member"}</p>
+                </div>
+              </header>
+              <div className="mx-auto my-7 grid size-40 place-items-center rounded-full p-3"
+                style={{ background: `conic-gradient(var(--primary) ${score ?? 0}%, var(--muted) 0)` }}>
+                <div className="grid size-full content-center rounded-full bg-card text-center">
+                  <strong className="text-3xl font-semibold tabular-nums">{score === null ? "—" : score + "%"}</strong>
+                  <span className="mt-1 text-xs text-muted-foreground">{score === null ? "No recorded data" : "Activity score"}</span>
+                </div>
+              </div>
+              <dl className="divide-y border-b">
+                {metrics.map(metric => (
+                  <div key={metric.label} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                    <dt>{metric.label}</dt>
+                    <dd className="font-medium tabular-nums" title={metric.total ? `${metric.count} of ${metric.total} records` : "No applicable records"}>
+                      {metric.total ? Math.round(metric.count / metric.total * 100) + "%" : "—"}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+              <footer className="mt-4">
+                <p className="mb-3 text-xs text-muted-foreground">Supervisor adjustment: {adjustment > 0 ? "+" : ""}{adjustment} points</p>
+                <Button type="button" variant="outline" size="sm" onClick={() => onReview(person.id)}>Review performance</Button>
+              </footer>
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 function hoursInWindow(entry: Data["times"][number], from: number, to: number, now: number) {
   const start = Math.max(from, Date.parse(entry.started_at));
   const end = Math.min(to, entry.ended_at ? Date.parse(entry.ended_at) : now);

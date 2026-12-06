@@ -566,6 +566,7 @@ export function TaskBoard() {
     setPage("time");
   }
   const approveTime = (id: string) => mutate("/time/" + id + "/review", {});
+  const assignmentUpdates = selected ? data.updates.filter(update => update.assignment_id === selected.id) : [];
   const assignmentDetails = selected && (
     <div className="tb-assignment-details tb-working-modal">
       <header className="tb-detail-heading">
@@ -662,18 +663,54 @@ export function TaskBoard() {
         <AssignmentChat key={selected.id} assignmentId={selected.id} userId={me.id}
           canSend={me.role !== "manager" || can(me, "cases.edit")} />
       )}
-      {detailTab === "Activity" && <section>              <h3>Updates</h3>
-              {data.updates
-                .filter((u) => u.assignment_id === selected.id)
-                .map((u) => (
-                  <p className="tb-panel" key={u.id}>
-                    {u.text}
-                    <small>
-                      {u.name} · {new Date(u.at).toLocaleString()}
-                    </small>
-                  </p>
-                ))}
-{!data.updates.some(u => u.assignment_id === selected.id) && <p className="tb-info">No activity recorded yet.</p>}</section>}
+      {detailTab === "Activity" && (
+        <section aria-label="Assignment updates">
+          {me && (me.role !== "manager" || can(me, "cases.edit")) && (
+            <form className="tb-panel space-y-3" key={selected.id} onSubmit={async (event) => {
+              event.preventDefault();
+              const updateForm = event.currentTarget;
+              const fields = new FormData(updateForm);
+              const text = label(fields, "text").trim();
+              if (!text) {
+                toast.error("Enter an update before posting.");
+                return;
+              }
+              if (await mutate("/assignments/" + encodeURIComponent(selected.id) + "/update", {
+                text,
+                kind: label(fields, "kind"),
+              })) updateForm.reset();
+            }}>
+              <h3>Keep the office informed</h3>
+              <label>
+                Update type
+                <select name="kind" defaultValue={office ? "office note" : "progress update"} disabled={busy}>
+                  <option value="office note">Office note</option>
+                  <option value="progress update">Progress update</option>
+                  <option value="completion note">Completion note</option>
+                </select>
+              </label>
+              <label>
+                Update
+                <textarea name="text" rows={3} maxLength={5000} required disabled={busy} />
+              </label>
+              <Button type="submit" disabled={busy}>Post update to case</Button>
+            </form>
+          )}
+          <h3>Updates</h3>
+          {assignmentUpdates.map(update => (
+            <article className="tb-panel space-y-2" key={update.id}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <b>{update.name}</b>
+                <time dateTime={update.at}>{new Date(update.at).toLocaleString()}</time>
+              </div>
+              <span className="tb-badge capitalize">{update.kind || "crew update"}</span>
+              <p className="whitespace-pre-wrap break-words">{update.text}</p>
+              {office && c(selected)?.number && <small>Shared with {c(selected)?.number}</small>}
+            </article>
+          ))}
+          {!assignmentUpdates.length && <p className="tb-info">No activity recorded yet.</p>}
+        </section>
+      )}
       {detailTab === "Evidence" && <section>              <h3>Evidence</h3>
               <label>
                 Upload photos, documents, audio or video (up to 25 MB each)

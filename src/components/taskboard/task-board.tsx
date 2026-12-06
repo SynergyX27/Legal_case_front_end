@@ -664,7 +664,7 @@ export function TaskBoard() {
           canSend={me.role !== "manager" || can(me, "cases.edit")} />
       )}
       {detailTab === "Activity" && (
-        <section aria-label="Assignment updates">
+        <section className="grid gap-5" aria-label="Assignment updates">
           {me && (me.role !== "manager" || can(me, "cases.edit")) && (
             <form className="tb-panel space-y-3" key={selected.id} onSubmit={async (event) => {
               event.preventDefault();
@@ -696,19 +696,23 @@ export function TaskBoard() {
               <Button type="submit" disabled={busy}>Post update to case</Button>
             </form>
           )}
-          <h3>Updates</h3>
-          {assignmentUpdates.map(update => (
-            <article className="tb-panel space-y-2" key={update.id}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <b>{update.name}</b>
-                <time dateTime={update.at}>{new Date(update.at).toLocaleString()}</time>
-              </div>
-              <span className="tb-badge capitalize">{update.kind || "crew update"}</span>
-              <p className="whitespace-pre-wrap break-words">{update.text}</p>
-              {office && c(selected)?.number && <small>Shared with {c(selected)?.number}</small>}
-            </article>
-          ))}
-          {!assignmentUpdates.length && <p className="tb-info">No activity recorded yet.</p>}
+          <div>
+            <h3>Updates</h3>
+            <div className="grid gap-3">
+              {assignmentUpdates.map(update => (
+                <article className="tb-panel space-y-2" key={update.id}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <b>{update.name}</b>
+                    <time dateTime={update.at}>{new Date(update.at).toLocaleString()}</time>
+                  </div>
+                  <span className="tb-badge capitalize">{update.kind || "crew update"}</span>
+                  <p className="whitespace-pre-wrap break-words">{update.text}</p>
+                  {office && c(selected)?.number && <small>Shared with {c(selected)?.number}</small>}
+                </article>
+              ))}
+              {!assignmentUpdates.length && <p className="tb-info">No activity recorded yet.</p>}
+            </div>
+          </div>
         </section>
       )}
       {detailTab === "Evidence" && <section>              <h3>Evidence</h3>

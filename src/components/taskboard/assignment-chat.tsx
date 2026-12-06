@@ -28,13 +28,15 @@ export function AssignmentChat({ assignmentId, userId, canSend }: {
   const draftRequest = useRef<{ body: string; clientId: string } | null>(null);
   const log = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
+  const markedRead = useRef("");
 
   useEffect(() => {
     let active = true;
     let inFlight = false;
     let initial = true;
+    let queued = false;
     async function refresh() {
-      if (inFlight) return;
+      if (inFlight) { queued = true; return; }
       inFlight = true;
       try {
         const result = await api<History>(url);
@@ -53,21 +55,44 @@ export function AssignmentChat({ assignmentId, userId, canSend }: {
       } finally {
         if (active) setLoading(false);
         inFlight = false;
+        if (active && queued) { queued = false; void refresh(); }
       }
     }
     void refresh();
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") void refresh();
-    }, 5000);
+    }, 30000);
+    window.addEventListener("legalflow-assignment-chat", refresh);
     return () => {
       active = false;
+      window.removeEventListener("legalflow-assignment-chat", refresh);
       window.clearInterval(timer);
     };
   }, [url]);
 
+  const latestMessageId = messages.at(-1)?.id;
   useEffect(() => {
     if (stickToBottom.current && log.current) log.current.scrollTop = log.current.scrollHeight;
   }, [messages]);
+
+  useEffect(() => {
+    if (!latestMessageId) return;
+    const through = latestMessageId;
+    function markRead() {
+      if (document.visibilityState !== "visible" || markedRead.current === through) return;
+      markedRead.current = through;
+      void api(url + "/read", { method: "POST", body: { through } }).catch(() => {
+        if (markedRead.current === through) markedRead.current = "";
+      });
+    }
+    markRead();
+    document.addEventListener("visibilitychange", markRead);
+    const retry = window.setInterval(markRead, 15000);
+    return () => {
+      document.removeEventListener("visibilitychange", markRead);
+      window.clearInterval(retry);
+    };
+  }, [latestMessageId, url]);
 
   async function loadOlder() {
     if (paging || !messages[0]) return;

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Switch } from "@/components/ui/switch";
 import { AssignmentChat } from "./assignment-chat";
 import { AssignmentMap, type AssignmentMapSelection } from "./assignment-map";
@@ -12,6 +12,7 @@ import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/
 import { toast } from "sonner";
 import {
   CalendarDays,
+  Bell,
   Clock,
   LogIn,
   LogOut,
@@ -152,7 +153,45 @@ export function TaskBoard() {
       name: string;
       id: string;
     } | null>(null);
-  useEffect(() => { setDetailTab("Overview"); }, [jobId]);
+  const openChatFor = useRef("");
+  const [unreadChat, setUnreadChat] = useState<Record<string, number>>({});
+  const [unreadOpen, setUnreadOpen] = useState(false);
+  useEffect(() => {
+    setDetailTab(openChatFor.current && openChatFor.current === jobId ? "Chat" : "Overview");
+    openChatFor.current = "";
+  }, [jobId]);
+  const chatUserId = me?.id;
+  useEffect(() => {
+    if (!chatUserId) return;
+    let active = true;
+    let latest = 0;
+    async function refresh() {
+      const request = ++latest;
+      try {
+        const counts = await api<Record<string, number>>("/taskboard/chat/unread");
+        if (active && request === latest) setUnreadChat(counts);
+      } catch {
+        // The stream and periodic refresh retry after a connection interruption.
+      }
+    }
+    const stream = new EventSource("/api/taskboard/chat/events");
+    function onChat() {
+      void refresh();
+      window.dispatchEvent(new Event("legalflow-assignment-chat"));
+    }
+    stream.addEventListener("chat", onChat);
+    window.addEventListener("focus", onChat);
+    const fallback = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refresh();
+    }, 30000);
+    void refresh();
+    return () => {
+      active = false;
+      stream.close();
+      window.removeEventListener("focus", onChat);
+      window.clearInterval(fallback);
+    };
+  }, [chatUserId]);
   const [uploadStatus, setUploadStatus] = useState("");
   const [gallery, setGallery] = useState<any[]>([]),
     [galleryNext, setGalleryNext] = useState<number | null>(null),
@@ -367,6 +406,17 @@ export function TaskBoard() {
     setAssignmentMap({ date, items, focusedId });
   }
 
+  const unreadJobs = data.jobs.filter(job => unreadChat[job.id] > 0);
+  const unreadTotal = unreadJobs.reduce((total, job) => total + unreadChat[job.id], 0);
+  function openAssignmentChat(id: string) {
+    setUnreadOpen(false);
+    if (jobId === id) setDetailTab("Chat");
+    else {
+      openChatFor.current = id;
+      setJob(id);
+    }
+  }
+
   const card = (j: Job) => (
     <article
       key={j.id}
@@ -443,6 +493,13 @@ export function TaskBoard() {
             {j.crew.length > 1 && <small>+{j.crew.length - 1} crew</small>}
           </span>
         </button>
+        {!!unreadChat[j.id] && (
+          <button type="button" className="ml-auto inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-1 text-xs font-semibold text-primary"
+            aria-label={unreadChat[j.id] + " unread messages for " + j.title}
+            onClick={() => openAssignmentChat(j.id)}>
+            <Bell size={14} aria-hidden="true" /> <span>{unreadChat[j.id]}</span>
+          </button>
+        )}
         <button
           className="tb-card-open"
           aria-label={"Open " + c(j)?.number}
@@ -499,7 +556,7 @@ export function TaskBoard() {
         <div className="tb-detail-meta"><span className={"tb-badge " + badgeClass(selected.status)}>{selected.status}</span><span><CalendarDays size={14}/>{compactDate(selected.date)} · {assignmentTime(selected.time, use24HourTime)}</span>{office && <a href={"/cases/" + selected.caseId}><Folder size={14}/>Linked case file</a>}</div>
       </header>
       <nav className="tb-detail-tabs" aria-label="Assignment sections">
-        {["Overview", "Crew", "Activity", "Evidence", "Work hours", "Chat"].map(t => <button key={t} className={detailTab === t ? "active" : ""} aria-pressed={detailTab === t} onClick={() => setDetailTab(t)}>{t}{t === "Evidence" && <small>{galleryTotal}</small>}</button>)}
+        {["Overview", "Crew", "Activity", "Evidence", "Work hours", "Chat"].map(t => <button key={t} className={detailTab === t ? "active" : ""} aria-pressed={detailTab === t} onClick={() => setDetailTab(t)}>{t}{t === "Evidence" && <small>{galleryTotal}</small>}{t === "Chat" && !!unreadChat[selected.id] && <small>{unreadChat[selected.id]}</small>}</button>)}
       </nav>
       <div className="tb-detail-body">
       {detailTab === "Overview" && <>
@@ -757,11 +814,33 @@ export function TaskBoard() {
           <p>{page === "time" ? "Track shifts, review case hours, and reconcile daily totals." : "Case services, crew updates and reviewed working hours."}</p>
         </div>
         <div className="tb-flex">{office && page==='board'&&<Button onClick={()=>setDialog('assignment')}><Plus size={16}/>Add service</Button>}
+        <Button variant="outline" onClick={() => setUnreadOpen(open => !open)}
+          aria-expanded={unreadOpen} aria-label={unreadTotal + " unread assignment messages"}>
+          <Bell size={16} aria-hidden="true" />
+          {unreadTotal > 0 ? <span className="rounded-full bg-primary px-1.5 text-primary-foreground">{unreadTotal}</span> : "Assignment messages"}
+        </Button>
         <Button variant="outline" disabled={busy} onClick={load}>
           <RefreshCw size={16} />
           Refresh
         </Button></div>
       </header>
+      {unreadOpen && (
+        <section className="mb-4 rounded-2xl border bg-card p-4" aria-label="Unread assignment messages">
+          <h2 className="mb-3 font-semibold">Unread assignment messages</h2>
+          {!unreadJobs.length && <p className="text-sm text-muted-foreground">You’re all caught up.</p>}
+          <ul className="max-h-64 divide-y overflow-y-auto">
+            {unreadJobs.map(job => (
+              <li key={job.id}>
+                <button type="button" className="flex w-full items-center justify-between gap-3 px-2 py-3 text-left text-sm hover:bg-muted"
+                  onClick={() => openAssignmentChat(job.id)}>
+                  <span>{job.title}<small className="ml-2 text-muted-foreground">{compactDate(job.date)} {c(job)?.number}</small></span>
+                  <span className="rounded-full bg-primary/10 px-2 py-1 text-primary">{unreadChat[job.id]} unread</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {error && (
         <div role="alert" className="tb-info">
           {error}

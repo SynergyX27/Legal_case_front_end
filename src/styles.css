@@ -2364,3 +2364,114 @@
 
 /* Keep recovery instructions readable, including on smaller screens. */
 .toaster [data-sonner-toast]:is([data-type="error"],[data-type="warning"]) [data-title] {white-space:pre-line;overflow-wrap:anywhere;line-height:1.55;max-height:60dvh;overflow-y:auto;}
+
+/* Shared dropdown states for native selects and Radix select menus. */
+select:not([multiple]):is(:not([size]), [size="1"]),
+button[role="combobox"][data-state] {
+  cursor: pointer;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+select:not([multiple]):is(:not([size]), [size="1"]):disabled,
+button[role="combobox"][data-state]:disabled {
+  cursor: not-allowed;
+}
+
+select:not([multiple]):is(:not([size]), [size="1"]):enabled:hover,
+button[role="combobox"][data-state]:enabled:hover {
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+}
+
+select:not([multiple]):is(:not([size]), [size="1"]):focus-visible,
+button[role="combobox"][data-state]:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+button[role="combobox"][data-state] > svg:last-child {
+  flex-shrink: 0;
+  transition: transform 150ms ease;
+}
+
+button[role="combobox"][data-state="open"] > svg:last-child {
+  transform: rotate(180deg);
+}
+
+[data-radix-select-viewport] [role="option"] {
+  min-block-size: 2.25rem;
+  border-radius: 0.5rem;
+}
+
+[data-radix-select-viewport] [role="option"][data-state="checked"] {
+  font-weight: 600;
+}
+
+@supports (appearance: base-select) and selector(select::picker(select)) {
+  select:not([multiple]):is(:not([size]), [size="1"]),
+  select:not([multiple]):is(:not([size]), [size="1"])::picker(select) {
+    appearance: base-select;
+  }
+
+  select:not([multiple]):is(:not([size]), [size="1"]) {
+    gap: 0.625rem;
+  }
+
+  select::picker-icon {
+    color: var(--muted-foreground);
+    transition: transform 150ms ease;
+  }
+
+  select:open::picker-icon {
+    transform: rotate(180deg);
+  }
+
+  select::picker(select) {
+    max-block-size: min(20rem, 55dvh);
+    max-inline-size: calc(100vw - 1rem);
+    overflow: auto;
+    overscroll-behavior: contain;
+    margin-block: 0.25rem;
+    padding: 0.25rem;
+    border: 1px solid var(--border);
+    border-radius: 0.875rem;
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: 0 10px 28px rgb(0 0 0 / 16%);
+  }
+
+  select:not([multiple]):is(:not([size]), [size="1"]) option {
+    align-items: center;
+    min-block-size: 2.25rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.5rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  select:not([multiple]):is(:not([size]), [size="1"]) option:checked {
+    background: var(--secondary);
+    color: var(--secondary-foreground);
+    font-weight: 600;
+  }
+
+  select:not([multiple]):is(:not([size]), [size="1"]) option:enabled:is(:hover, :focus-visible) {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  select,
+  button[role="combobox"][data-state],
+  button[role="combobox"][data-state] > svg:last-child {
+    transition: none;
+  }
+
+  select::picker-icon {
+    transition: none;
+  }
+
+  [role="listbox"]:has([data-radix-select-viewport]) {
+    animation: none;
+  }
+}

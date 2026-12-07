@@ -41,6 +41,17 @@ import {
 } from "lucide-react";
 import "@/styles/taskboard-prototype.css";
 import "./working.css";
+type WorkItem = {
+  id: string;
+  kind: "unit" | "grounds" | "other";
+  unit: string;
+  description: string;
+  priceCents?: number;
+};
+type WorkItemDraft = Omit<WorkItem, "priceCents"> & { price: string };
+const workItemLabels = { unit: "Apartment / unit", grounds: "Grounds", other: "Other" };
+const workItemPrice = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+
 type Job = {
   id: string;
   caseId: string;
@@ -59,6 +70,7 @@ type Job = {
   etaBy?: string;
   reviewState?: string;
   reviewFeedback?: string;
+  workItems?: WorkItem[];
 };
 type CrewProfileTab = "Overview" | "Assignments" | "Onboarding" | "Documents" | "Performance" | "Incidents";
 
@@ -622,6 +634,22 @@ export function TaskBoard() {
           </div>
         </section>
         <section className="tb-panel"><h3>Service instructions</h3><p>{selected.instructions || "No additional instructions recorded."}</p></section>
+        {!!selected.workItems?.length && (
+          <section className="tb-panel">
+            <h3>Work items</h3>
+            <ul className="divide-y">
+              {selected.workItems.map(item => (
+                <li key={item.id} className="flex flex-wrap items-start justify-between gap-2 py-3">
+                  <span className="min-w-0">
+                    <small className="block text-muted-foreground">{item.kind === "unit" ? "Unit " + item.unit : workItemLabels[item.kind]}</small>
+                    <span className="break-words">{item.description}</span>
+                  </span>
+                  {office && item.priceCents !== undefined && <span className="font-medium tabular-nums">{workItemPrice.format(item.priceCents / 100)}</span>}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
               <form
                 key={selected.id + ":" + selected.version}
                 onSubmit={(e) =>
@@ -2257,6 +2285,12 @@ function AssignmentForm({
   const [members, setMembers] = useState(job?.crew || []),
     [lead, setLead] = useState(job?.leadId || ""),
     [error, setError] = useState("");
+  const [workItems, setWorkItems] = useState<WorkItemDraft[]>(() => (job?.workItems ?? []).map(
+    ({ priceCents, ...item }) => ({ ...item, price: priceCents === undefined ? "" : (priceCents / 100).toFixed(2) }),
+  ));
+  function updateWorkItem(id: string, changes: Partial<WorkItemDraft>) {
+    setWorkItems(items => items.map(item => item.id === id ? { ...item, ...changes } : item));
+  }
   const [selectedCase, setSelectedCase] = useState<AssignmentCase | null>(null);
   const followId = useId();
   const linkedCase: AssignmentCase | null = job
@@ -2302,7 +2336,21 @@ function AssignmentForm({
           setError("Set a service date on the linked case or turn off Follow the case service date.");
           return;
         }
+        const items = [];
+        for (const item of workItems) {
+          const description = item.description.trim();
+          const unit = item.kind === "unit" ? item.unit.trim() : "";
+          if (!description || (item.kind === "unit" && !unit) ||
+              !/^\d{1,7}(?:\.\d{1,2})?$/.test(item.price) || Number(item.price) > 1000000) {
+            setError("Enter a description, a unit number when needed, and a price from $0 to $1,000,000 for every work item.");
+            return;
+          }
+          items.push({
+            id: item.id, kind: item.kind, unit, description, priceCents: Math.round(Number(item.price) * 100),
+          });
+        }
         const ok = await onSave({
+          workItems: items,
           caseId: linkedCase.id,
           title: label(d, "title"),
           date: scheduledDate,
@@ -2371,6 +2419,43 @@ function AssignmentForm({
         Instructions
         <textarea name="instructions" defaultValue={job?.instructions} />
       </label>
+      <fieldset className="min-w-0 space-y-3 rounded-xl border p-4">
+        <legend className="px-1 font-semibold">Work items</legend>
+        <p className="text-sm text-muted-foreground">Enter a separate description and price for each unit, grounds cleanup, or other item.</p>
+        {workItems.map((item, index) => (
+          <div key={item.id} className="grid gap-3 rounded-lg border p-3">
+            <div className="flex items-center justify-between gap-2">
+              <strong className="text-sm">Work item {index + 1}</strong>
+              <Button type="button" size="sm" variant="ghost" disabled={busy} aria-label={"Remove work item " + (index + 1)}
+                onClick={() => setWorkItems(items => items.filter(row => row.id !== item.id))}>Remove</Button>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label>Type
+                <select value={item.kind} onChange={e => updateWorkItem(item.id, { kind: e.target.value as WorkItem["kind"] })}>
+                  {Object.entries(workItemLabels).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+                </select>
+              </label>
+              {item.kind === "unit" && <label>Unit number
+                <input required maxLength={100} value={item.unit} onChange={e => updateWorkItem(item.id, { unit: e.target.value })} />
+              </label>}
+              <label>Price (USD)
+                <input required type="text" inputMode="decimal" maxLength={10} value={item.price}
+                  onChange={e => updateWorkItem(item.id, { price: e.target.value })} />
+              </label>
+            </div>
+            <label>Description
+              <textarea required maxLength={500} rows={2} value={item.description}
+                onChange={e => updateWorkItem(item.id, { description: e.target.value })} />
+            </label>
+          </div>
+        ))}
+        <Button type="button" variant="outline" disabled={busy || workItems.length >= 50}
+          onClick={() => setWorkItems(items => [...items, {
+            id: crypto.randomUUID(), kind: "unit", unit: "", description: "", price: "",
+          }])}>
+          <Plus size={15} /> Add work item
+        </Button>
+      </fieldset>
       <label>
         Apply a reusable crew group
         <select

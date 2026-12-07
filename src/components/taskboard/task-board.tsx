@@ -897,8 +897,8 @@ export function TaskBoard() {
       <header className="tb-heading">
         <div>
           <div className="tb-kicker">{page === "crew" && office ? "FIELD OPERATIONS / CREW DIRECTORY" : "LEGALFLOW / FIELD OPERATIONS"}</div>
-          <h1>{page === "insights" ? "Crew insights" : page === "time" ? "Time & Attendance" : page === "crew" ? (office ? "Crew directory" : "My profile") : me?.role === "crew" ? "My work" : "Task Board"}</h1>
-          <p>{page === "insights" ? "Review recorded field activity and supervisor adjustments." : page === "time" ? "Track shifts, review case hours, and reconcile daily totals." : page === "crew" && office ? "Browse crew members, groups, and onboarding progress." : "Case services, crew updates and reviewed working hours."}</p>
+          <h1>{page === "groups" ? "Crew groups" : page === "insights" ? "Crew insights" : page === "time" ? "Time & Attendance" : page === "crew" ? (office ? "Crew directory" : "My profile") : me?.role === "crew" ? "My work" : "Task Board"}</h1>
+          <p>{page === "groups" ? "Manage reusable teams for service assignments." : page === "insights" ? "Review recorded field activity and supervisor adjustments." : page === "time" ? "Track shifts, review case hours, and reconcile daily totals." : page === "crew" && office ? "Browse crew members, groups, and onboarding progress." : "Case services, crew updates and reviewed working hours."}</p>
         </div>
         <div className="tb-flex">{office && page==='board'&&<Button onClick={()=>setDialog('assignment')}><Plus size={16}/>Add service</Button>}
         <Button variant="outline" onClick={() => setUnreadOpen(open => !open)}
@@ -1331,19 +1331,63 @@ export function TaskBoard() {
       {page === "crew" && (
         <CrewDirectory data={data} office={office} today={localDate(new Date(now))} onOpen={setPerson} />
       )}
-      {page === "groups" && (
-        <>
-          <Button onClick={() => setDialog("group")}>Create crew group</Button>
-          <div className="tb-working-cards">
-            {data.groups.map((g) => (
-              <article className="tb-panel" key={g.id}>
-                <h3>{g.name}</h3>
-                <p>{g.members.map((id: string) => p(id)?.name).join(", ")}</p>
-                <small>Lead: {p(g.lead_id)?.name}</small>
-              </article>
-            ))}
+      {office && page === "groups" && (
+        <section className="grid gap-5" aria-label="Crew groups">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border bg-card p-5">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+                <Users size={20} aria-hidden="true" />
+              </span>
+              <div>
+                <h2 className="font-semibold">Reusable crews</h2>
+                <p className="mt-1 text-sm text-muted-foreground">Apply a crew group to a service, then adjust its members or lead for that assignment.</p>
+              </div>
+            </div>
+            {(me?.role === "owner" || can(me, "cases.edit")) && (
+              <Button type="button" className="shrink-0" onClick={() => setDialog("group")}>
+                <Plus size={16} aria-hidden="true" /> Create group
+              </Button>
+            )}
           </div>
-        </>
+          {!data.groups.length && <p className="rounded-2xl border bg-card p-6 text-sm text-muted-foreground">No crew groups yet.</p>}
+          <div className="grid gap-5 lg:grid-cols-2">
+            {data.groups.map(group => {
+              const lead = p(group.lead_id);
+              const members: string[] = group.members;
+              const roster = members.includes(group.lead_id)
+                ? [group.lead_id, ...members.filter(id => id !== group.lead_id)] : members;
+              return (
+                <article key={group.id} className="min-w-0 rounded-2xl border bg-card p-5 sm:p-6">
+                  <header>
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <h2 className="min-w-0 break-words text-lg font-semibold">{group.name}</h2>
+                      <span className="rounded-md bg-muted px-2 py-1 text-xs tabular-nums text-muted-foreground">
+                        {members.length} {members.length === 1 ? "member" : "members"}
+                      </span>
+                    </div>
+                    <p className="mt-3 text-sm text-muted-foreground">Lead · {lead?.name || "Unavailable"}</p>
+                  </header>
+                  <ul className="mt-4 divide-y border-t">
+                    {roster.map((id, index) => {
+                      const name = p(id)?.name || "Crew member unavailable";
+                      return (
+                        <li key={id} className="flex items-center gap-3 py-3">
+                          <span className={"tb-avatar shrink-0 tb-crew-colour-" + (index % 3)} aria-hidden="true">{initial(name)}</span>
+                          <div className="min-w-0">
+                            <p className="break-words text-sm font-medium">{name}</p>
+                            <p className="text-xs text-muted-foreground">{id === group.lead_id ? "Crew lead" : "Crew member"}</p>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {lead && <Button type="button" variant="outline" className="mt-4"
+                    onClick={() => setPerson(lead.id, "Assignments")}>View lead’s assignments</Button>}
+                </article>
+              );
+            })}
+          </div>
+        </section>
       )}
       {office && page === "insights" && (
         <CrewInsights data={data} people={data.people.filter(canProfile)} today={localDate(new Date(now))}

@@ -159,6 +159,7 @@ export function CasesTable() {
   const [selected, setSelected] = useState<string[]>([]);
   const [confirmDelete, setConfirmDelete] = useState<string[] | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [serviceBusy, setServiceBusy] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
   const [viewName, setViewName] = useState("");
@@ -452,6 +453,29 @@ export function CasesTable() {
       {!customer && selection.length > 0 && (
         <div className="mb-3 flex flex-wrap items-center gap-3 bg-accent px-3 py-2 text-sm">
           <span className="font-medium">{selection.length} selected</span>
+          {(me?.role === "owner" || (me?.role === "manager" && can(me, "cases.edit"))) && (
+            <Button type="button" size="sm" variant="outline" disabled={serviceBusy}
+              onClick={async () => {
+                setServiceBusy(true);
+                const now = new Date();
+                const fallbackDate = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+                try {
+                  const result = await api<{ created: number; existing: number; assignmentIds: string[] }>(
+                    "/taskboard/assignments/from-cases", { method: "POST", body: { caseIds: selection, fallbackDate } },
+                  );
+                  toast.success(`${result.created} created, ${result.existing} already on Task Board.`, {
+                    action: { label: "Open Task Board", onClick: () => {
+                      const first = result.assignmentIds[0];
+                      window.location.assign(first ? "/task-board?assignment=" + encodeURIComponent(first) : "/task-board");
+                    } },
+                  });
+                } catch (error) {
+                  toast.error((error as Error).message);
+                } finally {
+                  setServiceBusy(false);
+                }
+              }}>Create service assignments</Button>
+          )}
           <CaseTeam rows={cases.filter((c) => selection.includes(c.id))} />
           <SingleCaseReport rows={cases.filter((c) => selection.includes(c.id))} />
           <Button variant="outline" size="sm" onClick={() => setSelected(rows.map((c) => c.id))}>

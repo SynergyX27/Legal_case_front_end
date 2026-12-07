@@ -308,6 +308,9 @@ function Page() {
           </>
         }
       />
+      {(me?.role === "owner" || (me?.role === "manager" && can(me, "cases.details"))) && (
+        <ServiceInvoiceList caseId={searchParams.caseId} />
+      )}
       {searchParams.caseId && (
         <div className="mb-4 flex items-center justify-between rounded-lg border bg-accent/40 p-3 text-sm">
           <span>
@@ -700,5 +703,48 @@ function Page() {
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+type ServiceInvoiceRow = {
+  id: string; number: string; createdAt: string; customer: string;
+  caseNumber: string | null; totalCents: string;
+};
+
+function ServiceInvoiceList({ caseId }: { caseId?: string }) {
+  const [rows, setRows] = useState<ServiceInvoiceRow[] | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    setRows(null);
+    setError("");
+    const query = caseId ? "?" + new URLSearchParams({ caseId }) : "";
+    api<ServiceInvoiceRow[]>("/taskboard/service-invoices" + query)
+      .then(items => { if (active) setRows(items); })
+      .catch(error => { if (active) setError((error as Error).message); });
+    return () => { active = false; };
+  }, [caseId]);
+  return (
+    <section className="mb-5 rounded-xl border bg-card p-5" aria-label="Service invoices">
+      <h2 className="mb-3 font-semibold">Service invoices</h2>
+      {error ? <p role="alert" className="text-sm text-destructive">{error}</p> :
+        !rows ? <p role="status" className="text-sm text-muted-foreground">Loading service invoices…</p> :
+        !rows.length ? <p className="text-sm text-muted-foreground">No service invoices yet.</p> :
+        <ul className="divide-y">
+          {rows.map(row => (
+            <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+              <div>
+                <div className="text-sm font-medium">SV-{row.number} · {row.customer}</div>
+                <div className="text-xs text-muted-foreground">{fmtDate(row.createdAt.slice(0, 10))} · {row.caseNumber || "Standalone service"}</div>
+              </div>
+              <div className="flex items-center gap-3 text-sm">
+                <strong className="tabular-nums">{money(Number(row.totalCents) / 100)}</strong>
+                <Button size="sm" variant="outline" asChild><a target="_blank" rel="noopener noreferrer"
+                  href={"/api/taskboard/service-invoices/" + encodeURIComponent(row.id) + "/pdf"}>Open PDF</a></Button>
+              </div>
+            </li>
+          ))}
+        </ul>}
+    </section>
   );
 }

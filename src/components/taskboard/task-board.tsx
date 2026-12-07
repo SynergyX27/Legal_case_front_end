@@ -452,20 +452,29 @@ export function TaskBoard() {
     }
   }
 
-  const card = (j: Job) => (
+  function openProfileAssignment(id: string, chat = false) {
+    setPerson("");
+    if (chat) openAssignmentChat(id);
+    else {
+      setJob(id);
+      setDetailTab("Overview");
+    }
+  }
+
+  const assignmentCard = (j: Job, fromProfile: boolean) => (
     <article
       key={j.id}
       className={`tb-job ${jobId === j.id ? "tb-selected-assignment" : ""} ${j.status === "In Progress" ? "in-progress" : ""} ${active?.assignment_id === j.id ? "tb-current-work" : ""}`}
-      draggable={canManage(j)}
+      draggable={!fromProfile && canManage(j)}
       onDragStart={(e) => e.dataTransfer.setData("text/plain", j.id)}
     >
-      <button className="tb-job-main" aria-pressed={jobId === j.id} onClick={() => setJob(j.id)}>
+      <button className="tb-job-main" aria-pressed={jobId === j.id} onClick={() => fromProfile ? openProfileAssignment(j.id) : setJob(j.id)}>
         <div className="tb-job-top">
           <span>
             <Clock size={13} />
             {new Date(j.date + "T12:00").toLocaleDateString("en-US", { month: "numeric", day: "numeric" })} · {assignmentTime(j.time, use24HourTime)}
           </span>
-          {canManage(j) && <GripVertical size={14} />}
+          {!fromProfile && canManage(j) && <GripVertical size={14} />}
         </div>
         {active?.assignment_id === j.id && (
           <span className="tb-working-label">
@@ -512,7 +521,7 @@ export function TaskBoard() {
       <footer>
         <button
           className="tb-card-crew"
-          onClick={() => (office && p(j.leadId) ? setPerson(j.leadId) : setJob(j.id))}
+          onClick={() => fromProfile ? openProfileAssignment(j.id) : office && p(j.leadId) ? setPerson(j.leadId) : setJob(j.id)}
           aria-label={"View crew for " + c(j)?.number}
         >
           <span className="tb-avatar-stack">
@@ -531,20 +540,22 @@ export function TaskBoard() {
         {!!unreadChat[j.id] && (
           <button type="button" className="ml-auto inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-1 text-xs font-semibold text-primary"
             aria-label={unreadChat[j.id] + " unread messages for " + j.title}
-            onClick={() => openAssignmentChat(j.id)}>
+            onClick={() => fromProfile ? openProfileAssignment(j.id, true) : openAssignmentChat(j.id)}>
             <Bell size={14} aria-hidden="true" /> <span>{unreadChat[j.id]}</span>
           </button>
         )}
         <button
           className="tb-card-open"
           aria-label={"Open " + c(j)?.number}
-          onClick={() => setJob(j.id)}
+          onClick={() => fromProfile ? openProfileAssignment(j.id) : setJob(j.id)}
         >
           <Eye size={15} />
         </button>
       </footer>
     </article>
   );
+  const card = (j: Job) => assignmentCard(j, false);
+
   const files = (items: any[]) => (
     <>
       {uploadStatus && <p role="status">{uploadStatus}</p>}
@@ -1371,7 +1382,7 @@ export function TaskBoard() {
         </SheetContent>
       </Sheet>
       <Sheet open={!!person} onOpenChange={open => { if (!open) setPerson(""); }}>
-        <SheetContent className="tb-assignment-sheet tb-working-modal" aria-describedby="crew-profile-description">
+        <SheetContent className="tb-assignment-sheet h-dvh overscroll-contain [&>button]:z-20" aria-describedby="crew-profile-description">
           <SheetDescription id="crew-profile-description" className="sr-only">
             Crew member profile, assignments and onboarding records.
           </SheetDescription>
@@ -1399,7 +1410,7 @@ export function TaskBoard() {
               ["Service areas", person.data.area], ["Crew arrangement", arrangement],
             ];
             return (
-              <div className="tb-assignment-details">
+              <div className="tb-assignment-details tb-working-modal">
                 <div className="sticky top-0 z-10 bg-card">
                 <header className="flex items-center gap-4 px-6 pb-5 pt-7 pr-12">
                   <span className="grid size-14 shrink-0 place-items-center rounded-full bg-primary/10 font-semibold text-primary" aria-hidden="true">{initial(person.name)}</span>
@@ -1462,19 +1473,10 @@ export function TaskBoard() {
                     )}
                   </>}
                   {tab === "Assignments" && (
-                    <section className="grid gap-3" aria-label="Crew member assignments">
+                    <section className="tb-working grid gap-3 [&>.tb-job]:m-0" aria-label="Crew member assignments">
                       {!jobs.length && <p className="tb-info">No assignments found for this crew member.</p>}
-                      {[...jobs].sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time)).map(job => (
-                        <button key={job.id} type="button" className="rounded-xl border bg-card p-4 text-left hover:bg-muted/30"
-                          onClick={() => { setPerson(""); setJob(job.id); }}>
-                          <span className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-                            <span>{compactDate(job.date)} · {assignmentTime(job.time, use24HourTime)}</span>
-                            <span className={"tb-badge " + badgeClass(job.status)}>{job.status}</span>
-                          </span>
-                          <strong className="mt-2 block text-sm">{job.title}</strong>
-                          <span className="mt-1 block text-xs text-muted-foreground">{[c(job)?.number, c(job)?.tenant, c(job)?.address].filter(Boolean).join(" · ")}</span>
-                        </button>
-                      ))}
+                      {[...jobs].sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))
+                        .map(job => assignmentCard(job, true))}
                     </section>
                   )}
                   {tab === "Onboarding" && (

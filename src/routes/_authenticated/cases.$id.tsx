@@ -9,7 +9,9 @@ import { WorkspaceAssignment } from "@/components/lf/workspace-assignment";
 import { SingleCaseReport } from "@/components/lf/single-case-report";
 import { caseAmounts } from "@/lib/case-portfolio";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { api } from "@/lib/api";
+import { toast } from "sonner";
 import { PageHeader, StatusBadge } from "@/components/lf/ui-bits";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -171,6 +173,9 @@ function Page() {
       </div>
       <div className="grid gap-6 xl:grid-cols-[1fr_320px]">
         <div className="space-y-6">
+          {(me?.role === "owner" || (me?.role === "manager" && c.managerId === me.id && can(me, "cases.details"))) && (
+            <CaseServices key={id} caseId={id} canInvoice={can(me, "invoices.create") && can(me, "cases.edit")} />
+          )}
           <section
             className="case-details-panel rounded-xl border bg-card p-6"
             data-view-layout={viewLayout}
@@ -381,5 +386,64 @@ function Page() {
         </aside>
       </div>
     </>
+  );
+}
+
+type CaseService = {
+  id: string; title: string; date: string; time: string; status: string;
+  invoiceId?: string | null; invoiceNumber?: string | null;
+};
+
+function CaseServices({ caseId, canInvoice }: { caseId: string; canInvoice: boolean }) {
+  const [services, setServices] = useState<CaseService[] | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const url = "/taskboard/cases/" + encodeURIComponent(caseId) + "/services";
+  useEffect(() => {
+    let active = true;
+    api<CaseService[]>(url).then(rows => {
+      if (active) setServices(rows);
+    }).catch(error => {
+      if (active) setError((error as Error).message);
+    });
+    return () => { active = false; };
+  }, [url]);
+  const complete = services?.find(service => service.status === "Completed" && !service.invoiceId);
+
+  return (
+    <section className="rounded-xl border bg-card p-5" aria-label="Case service assignments">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-semibold">Service assignments</h2>
+        {canInvoice && complete && (
+          <Button type="button" size="sm" disabled={busy} onClick={async () => {
+            setBusy(true);
+            try {
+              await api("/taskboard/assignments/" + encodeURIComponent(complete.id) + "/service-invoice", { method: "POST" });
+              setServices(await api<CaseService[]>(url));
+              toast.success("Service invoice created.");
+            } catch (error) {
+              toast.error((error as Error).message);
+            } finally {
+              setBusy(false);
+            }
+          }}>Create service invoice</Button>
+        )}
+      </div>
+      {error ? <p role="alert" className="text-sm text-destructive">{error}</p> :
+        !services ? <p role="status" className="text-sm text-muted-foreground">Loading services…</p> :
+        !services.length ? <p className="text-sm text-muted-foreground">No services linked to this case yet.</p> :
+        <ul className="divide-y">
+          {services.map(service => (
+            <li key={service.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+              <div>
+                <a className="text-sm font-medium text-primary hover:underline" href={"/task-board?assignment=" + encodeURIComponent(service.id)}>{service.title}</a>
+                <p className="text-xs text-muted-foreground">{service.date} · {service.time} · {service.status}</p>
+              </div>
+              {service.invoiceId && <a target="_blank" rel="noopener noreferrer" className="text-sm text-primary hover:underline"
+                href={"/api/taskboard/service-invoices/" + encodeURIComponent(service.invoiceId) + "/pdf"}>Invoice SV-{service.invoiceNumber}</a>}
+            </li>
+          ))}
+        </ul>}
+    </section>
   );
 }

@@ -142,6 +142,7 @@ function formatClockHours(workedHours: number) {
 }
 
 export function TaskBoard() {
+  const [batch] = useState(() => new URLSearchParams(window.location.search).get("batch") || "");
   const me = useMe();
   const office = me?.role === "owner" || me?.role === "manager";
   const [data, setData] = useState<Data | null>(null),
@@ -275,7 +276,10 @@ export function TaskBoard() {
   const load = async () => {
     try {
       const requested = new URLSearchParams(window.location.search).get("assignment");
-      const next = await api<Data>("/taskboard/state" + (requested ? "?" + new URLSearchParams({ assignment: requested }) : ""));
+      const params = new URLSearchParams();
+      if (requested) params.set("assignment", requested);
+      if (batch) params.set("batch", batch);
+      const next = await api<Data>("/taskboard/state?" + params);
       setData(next);
       setError("");
     } catch (e) {
@@ -1309,7 +1313,16 @@ export function TaskBoard() {
             {pendingDays > 0 && <p className="mt-3 text-sm text-muted-foreground">Approve overlapping case hours before approving a working day.</p>}
           </section>
       )}
-      {page === "board" && (
+      {page === "board" && batch && (
+        <section className="grid gap-4" aria-label="Created service assignments">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2>Created service assignments</h2>
+            <Button variant="outline" asChild><a href="/task-board">Show full Task Board</a></Button>
+          </div>
+          <div className="tb-working-cards">{data.jobs.filter(job => batch.split(",").includes(job.id)).map(card)}</div>
+        </section>
+      )}
+      {page === "board" && !batch && (
         <>
           <div className="tb-detail-mode"><PanelRight size={16}/><label>Task details<select aria-label="Task details layout" value={detailMode} onChange={e => setDetailMode(e.target.value)}><option value="slide">Slide-out panel</option><option value="pinned">Panel beside board</option></select></label></div>
           {me?.role === "crew" ? (

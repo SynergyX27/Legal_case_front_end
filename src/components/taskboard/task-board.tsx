@@ -52,9 +52,13 @@ type WorkItemDraft = Omit<WorkItem, "priceCents"> & { price: string };
 const workItemLabels = { unit: "Apartment / unit", grounds: "Grounds", other: "Other" };
 const workItemPrice = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
+type ServiceLocation = { clientId: string; community: string; address: string; city: string; state: string; county: string; zip: string };
 type Job = {
   id: string;
-  caseId: string;
+  caseId: string | null;
+  managerId?: string;
+  location?: ServiceLocation;
+  serviceInvoiceId?: string;
   title: string;
   date: string;
   time: string;
@@ -77,6 +81,7 @@ type CrewProfileTab = "Overview" | "Assignments" | "Onboarding" | "Documents" | 
 type Data = {
   jobs: Job[];
   cases: any[];
+  customers?: { id: string; name: string }[];
   people: any[];
   times: any[];
   updates: any[];
@@ -159,7 +164,7 @@ export function TaskBoard() {
     [detailMode, setDetailMode] = useState("pinned"),
     [profileMode, setProfileMode] = useState<"slide" | "pinned">("slide"),
     [detailTab, setDetailTab] = useState("Overview"),
-    [jobId, setJob] = useState(""),
+    [jobId, setJob] = useState(() => new URLSearchParams(window.location.search).get("assignment") || ""),
     [personId, setPersonId] = useState(""),
     [profileTab, setProfileTab] = useState<CrewProfileTab>("Overview"),
     [dialog, setDialog] = useState(""),
@@ -269,7 +274,8 @@ export function TaskBoard() {
   }, [galleryTarget, data?.files[0]?.id]);
   const load = async () => {
     try {
-      const next = await api<Data>("/taskboard/state");
+      const requested = new URLSearchParams(window.location.search).get("assignment");
+      const next = await api<Data>("/taskboard/state" + (requested ? "?" + new URLSearchParams({ assignment: requested }) : ""));
       setData(next);
       setError("");
     } catch (e) {
@@ -311,7 +317,7 @@ export function TaskBoard() {
     e.preventDefault();
     if (await fn(new FormData(e.currentTarget))) setDialog("");
   }
-  const c = (j: Job) => data?.cases.find((c) => c.id === j.caseId),
+  const c = (j: Job) => j.caseId ? data?.cases.find(c => c.id === j.caseId) : j.location ? { ...j.location, managerId: j.managerId } : undefined,
     p = (id: string) => data?.people.find((p) => p.id === id),
     day = data?.times.find((t) => t.user_id === me?.id && !t.assignment_id && !t.ended_at),
     active = data?.times.find((t) => t.user_id === me?.id && t.assignment_id && !t.ended_at),
@@ -340,7 +346,7 @@ export function TaskBoard() {
   }
   async function upload(
     files: FileList | null,
-    target: { assignmentId?: string; profileId?: string },
+    target: { assignmentId?: string; profileId?: string; workItemId?: string; phase?: "before" | "after" },
   ) {
     if (!files) return;
     setBusy(true);
@@ -613,7 +619,7 @@ export function TaskBoard() {
         <div className="tb-kicker">{c(selected)?.number}{c(selected)?.ref && ` · ${c(selected)?.ref}`}</div>
         <h2>{selected.title}</h2>
         <p>{[c(selected)?.tenant, c(selected)?.community].filter(Boolean).join(" · ")}</p>
-        <div className="tb-detail-meta"><span className={"tb-badge " + badgeClass(selected.status)}>{selected.status}</span><span><CalendarDays size={14}/>{compactDate(selected.date)} · {assignmentTime(selected.time, use24HourTime)}</span>{office && <a href={"/cases/" + selected.caseId}><Folder size={14}/>Linked case file</a>}</div>
+        <div className="tb-detail-meta"><span className={"tb-badge " + badgeClass(selected.status)}>{selected.status}</span><span><CalendarDays size={14}/>{compactDate(selected.date)} · {assignmentTime(selected.time, use24HourTime)}</span>{office && selected.caseId && <a href={"/cases/" + encodeURIComponent(selected.caseId)}><Folder size={14}/>Linked case file</a>}</div>
       </header>
       <nav className="tb-detail-tabs" aria-label="Assignment sections">
         {["Overview", "Crew", "Activity", "Evidence", "Work hours", "Chat"].map(t => <button key={t} className={detailTab === t ? "active" : ""} aria-pressed={detailTab === t} onClick={() => setDetailTab(t)}>{t}{t === "Evidence" && <small>{galleryTotal}</small>}{t === "Chat" && !!unreadChat[selected.id] && <small>{unreadChat[selected.id]}</small>}</button>)}
@@ -635,6 +641,28 @@ export function TaskBoard() {
           </div>
         </section>
         <section className="tb-panel"><h3>Service instructions</h3><p>{selected.instructions || "No additional instructions recorded."}</p></section>
+        {!selected.caseId && <p className="tb-info">Standalone community service</p>}
+        {office && (selected.serviceInvoiceId || (canManage(selected) && can(me, "invoices.create") && can(me, "cases.edit") && selected.status === "Completed")) && (
+          <section className="tb-panel">
+            <h3>Service invoice</h3>
+            {selected.serviceInvoiceId ? (
+              <Button asChild variant="outline"><a href={"/api/taskboard/service-invoices/" + encodeURIComponent(selected.serviceInvoiceId) + "/pdf"} target="_blank" rel="noopener noreferrer">Open invoice PDF</a></Button>
+            ) : (
+              <Button disabled={busy} onClick={async () => {
+                setBusy(true);
+                try {
+                  await api("/taskboard/assignments/" + encodeURIComponent(selected.id) + "/service-invoice", { method: "POST" });
+                  await load();
+                  toast.success("Service invoice created.");
+                } catch (error) {
+                  toast.error((error as Error).message);
+                } finally {
+                  setBusy(false);
+                }
+              }}>Create service invoice</Button>
+            )}
+          </section>
+        )}
         {!!selected.workItems?.length && (
           <section className="tb-panel">
             <h3>Work items</h3>
@@ -770,7 +798,33 @@ export function TaskBoard() {
           </div>
         </section>
       )}
-      {detailTab === "Evidence" && <section>              <h3>Evidence</h3>
+      {detailTab === "Evidence" && <section className="space-y-4">
+              <h3>Evidence</h3>
+              {selected.workItems?.map(item => (
+                <article key={item.id} className="tb-panel space-y-3">
+                  <h4 className="font-medium">{item.kind === "unit" ? "Unit " + item.unit : workItemLabels[item.kind]} · {item.description}</h4>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {(["before", "after"] as const).map(phase => {
+                      const photos = gallery.filter(file => file.work_item_id === item.id && file.photo_phase === phase);
+                      return (
+                        <div key={phase} className="min-w-0 rounded-lg border p-3">
+                          <label>{phase === "before" ? "Before photos" : "After photos"}
+                            <input type="file" accept="image/*" multiple disabled={busy}
+                              onChange={e => {
+                                const input = e.currentTarget;
+                                void upload(input.files, { assignmentId: selected.id, workItemId: item.id, phase })
+                                  .finally(() => { input.value = ""; });
+                              }} />
+                          </label>
+                          {photos.map(photo => <button key={photo.id} type="button"
+                            className="mt-2 block w-full break-all text-left text-sm text-primary hover:underline"
+                            onClick={() => openFile(photo)}>{photo.name}</button>)}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </article>
+              ))}
               <label>
                 Upload photos, documents, audio or video (up to 25 MB each)
                 <input
@@ -2310,7 +2364,8 @@ function AssignmentForm({
   }
   const [selectedCase, setSelectedCase] = useState<AssignmentCase | null>(null);
   const followId = useId();
-  const linkedCase: AssignmentCase | null = job
+  const [standalone, setStandalone] = useState(!!job && !job.caseId);
+  const linkedCase: AssignmentCase | null = job?.caseId
     ? data.cases.find((c) => c.id === job.caseId) ?? {
         id: job.caseId,
         number: job.caseId,
@@ -2319,7 +2374,7 @@ function AssignmentForm({
       }
     : selectedCase;
   const [loadedCase, setLoadedCase] = useState<AssignmentCase | null>(null);
-  const needsCaseLookup = !!job && !data.cases.some((c) => c.id === job.caseId);
+  const needsCaseLookup = !!job?.caseId && !data.cases.some((c) => c.id === job.caseId);
   const editCaseId = job?.caseId;
   useEffect(() => {
     if (!needsCaseLookup || !editCaseId) return;
@@ -2337,19 +2392,20 @@ function AssignmentForm({
   const [followCase, setFollowCase] = useState(job?.followCase ?? false);
   const [date, setDate] = useState(job?.date || localDate(new Date()));
   const [time, setTime] = useState(job?.time || "09:00");
-  const scheduledDate = followCase ? currentCase?.date || "" : date;
-  const scheduledTime = followCase ? currentCase?.time || "09:00" : time;
+  const followsLinkedCase = !standalone && followCase;
+  const scheduledDate = followsLinkedCase ? currentCase?.date || "" : date;
+  const scheduledTime = followsLinkedCase ? currentCase?.time || "09:00" : time;
   return (
     <form
       onSubmit={async (e) => {
         e.preventDefault();
         setError("");
         const d = new FormData(e.currentTarget);
-        if (!linkedCase) {
+        if (!standalone && !linkedCase) {
           setError("Select a linked case before saving.");
           return;
         }
-        if (followCase && !scheduledDate) {
+        if (followsLinkedCase && !scheduledDate) {
           setError("Set a service date on the linked case or turn off Follow the case service date.");
           return;
         }
@@ -2368,13 +2424,19 @@ function AssignmentForm({
         }
         const ok = await onSave({
           workItems: items,
-          caseId: linkedCase.id,
+          caseId: standalone ? null : linkedCase!.id,
+          ...(standalone ? { location: {
+            clientId: job?.location?.clientId || label(d, "locationClient"),
+            community: label(d, "locationCommunity"), address: label(d, "locationAddress"),
+            city: label(d, "locationCity"), state: label(d, "locationState"),
+            county: label(d, "locationCounty"), zip: label(d, "locationZip"),
+          } } : {}),
           title: label(d, "title"),
           date: scheduledDate,
           time: scheduledTime,
           minutes: Number(d.get("minutes")),
           status: label(d, "status"),
-          followCase,
+          followCase: followsLinkedCase,
           instructions: label(d, "instructions"),
           crew: members,
           leadId: lead,
@@ -2393,7 +2455,31 @@ function AssignmentForm({
         }
       }}
     >
-      {job ? (
+      {!job && (
+        <label>Assignment type
+          <select value={standalone ? "standalone" : "linked"} onChange={e => setStandalone(e.target.value === "standalone")}>
+            <option value="linked">Link to a case file</option>
+            <option value="standalone">Create a standalone service</option>
+          </select>
+        </label>
+      )}
+      {standalone ? (
+        <fieldset className="grid min-w-0 gap-3 rounded-xl border p-4 sm:grid-cols-2">
+          <legend className="px-1 font-semibold">Customer and service location</legend>
+          <label>Bill-to customer
+            <select name="locationClient" disabled={!!job} required defaultValue={job?.location?.clientId || ""}>
+              <option value="">Select a customer</option>
+              {data.customers?.map(customer => <option key={customer.id} value={customer.id}>{customer.name}</option>)}
+            </select>
+          </label>
+          <label>Community<input name="locationCommunity" required maxLength={200} defaultValue={job?.location?.community} /></label>
+          <label>Street address<input name="locationAddress" required maxLength={200} defaultValue={job?.location?.address} /></label>
+          <label>City<input name="locationCity" required maxLength={200} defaultValue={job?.location?.city} /></label>
+          <label>State abbreviation<input name="locationState" required pattern="[A-Za-z]{2}" maxLength={2} defaultValue={job?.location?.state} /></label>
+          <label>County<input name="locationCounty" maxLength={100} defaultValue={job?.location?.county} /></label>
+          <label>ZIP code<input name="locationZip" maxLength={15} defaultValue={job?.location?.zip} /></label>
+        </fieldset>
+      ) : job ? (
         <label>
           Linked case
           <input value={[currentCase?.number ?? linkedCase?.number, currentCase?.tenant].filter(Boolean).join(" · ")} readOnly />
@@ -2403,6 +2489,7 @@ function AssignmentForm({
         Service title
         <input name="title" defaultValue={job?.title} required maxLength={200} />
       </label>
+      {!standalone && <>
       <div className="flex items-center gap-3">
         <Switch id={followId} type="button" checked={followCase} onCheckedChange={setFollowCase} />
         <label htmlFor={followId}>Follow the case service date</label>
@@ -2412,13 +2499,14 @@ function AssignmentForm({
         : "Choose a date and time for this assignment."}</small>
       {followCase && currentCase && !scheduledDate &&
         <small role="status">This case has no service date. Turn off the switch to schedule this assignment.</small>}
+      </>}
       <label>
         Date
-        <input name="date" type="date" required={!followCase} disabled={followCase} className="disabled:cursor-not-allowed disabled:opacity-60" value={scheduledDate} onChange={(e) => setDate(e.target.value)} />
+        <input name="date" type="date" required={!followsLinkedCase} disabled={followsLinkedCase} className="disabled:cursor-not-allowed disabled:opacity-60" value={scheduledDate} onChange={(e) => setDate(e.target.value)} />
       </label>
       <label>
         Time
-        <input name="time" type="time" required={!followCase} disabled={followCase} className="disabled:cursor-not-allowed disabled:opacity-60" value={scheduledTime} onChange={(e) => setTime(e.target.value)} />
+        <input name="time" type="time" required={!followsLinkedCase} disabled={followsLinkedCase} className="disabled:cursor-not-allowed disabled:opacity-60" value={scheduledTime} onChange={(e) => setTime(e.target.value)} />
       </label>
       <label>
         Planned minutes

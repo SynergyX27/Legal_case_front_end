@@ -3,10 +3,11 @@ import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
 // Retain the last rendered panel only for its exit transition. No business data is persisted.
-export function TaskDetailsDock({ open, children, onClose }: {
+export function TaskDetailsDock({ open, children, onClose, label = "Task details panel" }: {
   open: boolean;
   children: ReactNode;
   onClose: () => void;
+  label?: string;
 }) {
   const [present, setPresent] = useState(open);
   const content = useRef(children);
@@ -23,8 +24,8 @@ export function TaskDetailsDock({ open, children, onClose }: {
   if (!open && !present) return null;
   return createPortal(
     <aside className={"tb-shell-detail tb-working-modal tb-pinned-detail " + (open ? "is-open" : "is-closing")}
-      aria-label="Task details panel" aria-hidden={!open} inert={!open}>
-      <button className="tb-detail-clear" aria-label="Clear selected task" onClick={onClose}><X size={18}/></button>
+      aria-label={label} aria-hidden={!open} inert={!open}>
+      <button className="tb-detail-clear !z-20" aria-label={"Close " + label.toLowerCase()} onClick={onClose}><X size={18}/></button>
       {content.current}
     </aside>, document.body,
   );

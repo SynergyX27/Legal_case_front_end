@@ -60,6 +60,8 @@ type Job = {
   reviewState?: string;
   reviewFeedback?: string;
 };
+type CrewProfileTab = "Overview" | "Assignments" | "Onboarding" | "Documents" | "Performance" | "Incidents";
+
 type Data = {
   jobs: Job[];
   cases: any[];
@@ -145,7 +147,8 @@ export function TaskBoard() {
     [detailMode, setDetailMode] = useState("pinned"),
     [detailTab, setDetailTab] = useState("Overview"),
     [jobId, setJob] = useState(""),
-    [personId, setPerson] = useState(""),
+    [personId, setPersonId] = useState(""),
+    [profileTab, setProfileTab] = useState<CrewProfileTab>("Overview"),
     [dialog, setDialog] = useState(""),
     [now, setNow] = useState(Date.now()),
     [audit, setAudit] = useState<any[]>([]),
@@ -214,31 +217,42 @@ export function TaskBoard() {
     };
   }, [chatUserId]);
   const [uploadStatus, setUploadStatus] = useState("");
-  const [gallery, setGallery] = useState<any[]>([]),
-    [galleryNext, setGalleryNext] = useState<number | null>(null),
-    [galleryTotal, setGalleryTotal] = useState(0);
+  const [galleryResult, setGalleryResult] = useState<{
+    target: string; files: any[]; nextOffset: number | null; total: number;
+  } | null>(null);
+  const galleryRequest = useRef(0);
+  function setPerson(id: string, tab: CrewProfileTab = "Overview") {
+    setProfileTab(tab);
+    setPersonId(id);
+  }
   const galleryTarget = personId
     ? "profileId=" + encodeURIComponent(personId)
     : data?.jobs.some((j) => j.id === jobId)
       ? "assignmentId=" + encodeURIComponent(jobId)
       : "";
+  const activeGallery = galleryResult?.target === galleryTarget ? galleryResult : null;
+  const gallery = activeGallery?.files ?? [];
+  const galleryNext = activeGallery?.nextOffset ?? null;
+  const galleryTotal = activeGallery?.total ?? 0;
   async function galleryPage(offset = 0) {
+    const request = ++galleryRequest.current;
     try {
-      const v = await api<{ files: any[]; total: number; nextOffset: number | null }>(
+      const result = await api<{ files: any[]; total: number; nextOffset: number | null }>(
         "/taskboard/files?" + galleryTarget + "&offset=" + offset,
       );
-      setGallery((rows) => (offset ? [...rows, ...v.files] : v.files));
-      setGalleryTotal(v.total);
-      setGalleryNext(v.nextOffset);
+      if (request !== galleryRequest.current) return;
+      setGalleryResult(previous => ({
+        ...result,
+        target: galleryTarget,
+        files: offset && previous?.target === galleryTarget ? [...previous.files, ...result.files] : result.files,
+      }));
     } catch (e) {
-      toast.error((e as Error).message);
+      if (request === galleryRequest.current) toast.error((e as Error).message);
     }
   }
   useEffect(() => {
-    setGallery([]);
-    setGalleryNext(null);
-    setGalleryTotal(0);
     if (galleryTarget) void galleryPage();
+    return () => { galleryRequest.current++; };
   }, [galleryTarget, data?.files[0]?.id]);
   const load = async () => {
     try {
@@ -1322,7 +1336,7 @@ export function TaskBoard() {
       )}
       {office && page === "insights" && (
         <CrewInsights data={data} people={data.people.filter(canProfile)} today={localDate(new Date(now))}
-          onReview={setPerson} />
+          onReview={id => setPerson(id, "Performance")} />
       )}
       {page === "time" && (
         <TimeReport
@@ -1356,148 +1370,194 @@ export function TaskBoard() {
           {assignmentDetails}
         </SheetContent>
       </Sheet>
-      <Dialog open={!!person} onOpenChange={(v) => !v && setPerson("")}>
-        <DialogContent className="tb-dialog sm:max-w-[850px] tb-working-modal">
-          <DialogTitle>{person?.name}</DialogTitle>
-          <DialogDescription>Crew profile, onboarding and supporting records.</DialogDescription>
-          {person && (
-            <>
-              <p>
-                {person.email} · {person.username} · {person.status}
-              </p>
-              <form
-                key={person.id + JSON.stringify(person.data)}
-                onSubmit={(e) =>
-                  form(e, (d) =>
-                    mutate(
-                      "/crew/" + person.id,
-                      {
-                        phone: label(d, "phone"),
-                        area: label(d, "area"),
-                        onboarding: Object.fromEntries(
-                          data.onboardingQuestions.map((q, i) => [q, label(d, "q" + i)]),
-                        ),
-                        ...(canProfile(person)
-                          ? {
-                              name: label(d, "name"),
-                              status: label(d, "status"),
-                              performance: Number(d.get("performance")),
-                              reviewNote: label(d, "reviewNote"),
-                              ...(me?.role === "owner" ? { managerId: label(d, "managerId") } : {}),
-                            }
-                          : {}),
-                      },
-                      "PATCH",
-                    ),
-                  )
-                }
-              >
-                {canProfile(person) && (
-                  <>
-                    <label>
-                      Full name
-                      <input name="name" required defaultValue={person.name} />
-                    </label>
-                    <label>
-                      Account status
-                      <select name="status" defaultValue={person.status}>
-                        <option>Active</option>
-                        <option>Inactive</option>
-                      </select>
-                    </label>
-                    {me?.role === "owner" && (
-                      <label>
-                        Attendance manager
-                        <select name="managerId" defaultValue={person.manager_id}>
-                          {data.managers.map((m) => (
-                            <option key={m.id} value={m.id}>
-                              {m.name}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
+      <Sheet open={!!person} onOpenChange={open => { if (!open) setPerson(""); }}>
+        <SheetContent className="tb-assignment-sheet tb-working-modal" aria-describedby="crew-profile-description">
+          <SheetDescription id="crew-profile-description" className="sr-only">
+            Crew member profile, assignments and onboarding records.
+          </SheetDescription>
+          {person && (() => {
+            const supervisor = office && canProfile(person);
+            const self = person.id === me?.id;
+            const canEdit = (supervisor || self) && (me?.role !== "manager" || can(me, "cases.edit"));
+            const tabs: CrewProfileTab[] = ["Overview", "Assignments", "Onboarding", "Documents", "Performance", "Incidents"];
+            const allowedTabs = tabs.filter(tab =>
+              tab === "Performance" || tab === "Incidents" ? supervisor :
+                tab === "Documents" || tab === "Onboarding" ? supervisor || self : true);
+            const tab = allowedTabs.includes(profileTab) ? profileTab : "Overview";
+            const jobs = data.jobs.filter(job => job.crew.includes(person.id));
+            const groups = data.groups.filter(group => group.members.includes(person.id));
+            const arrangement = person.data.arrangement;
+            const lead = ["Own crew lead", "Office crew lead"].includes(arrangement) ||
+              jobs.some(job => job.leadId === person.id) || groups.some(group => group.lead_id === person.id);
+            const manager = data.managers.find(member => member.id === person.manager_id);
+            const answered = data.onboardingQuestions.filter(question => person.data.onboarding?.[question]?.trim()).length;
+            const adjustment = Number(person.data.performance) || 0;
+            const insight = supervisor ? crewInsights(data, person.id, localDate(new Date(now)), adjustment) : null;
+            const saveProfile = (body: Record<string, unknown>) => mutate("/crew/" + person.id, body, "PATCH");
+            const info = [
+              ["Email address", person.email], ["Phone number", person.phone],
+              ["Service areas", person.data.area], ["Crew arrangement", arrangement],
+            ];
+            return (
+              <div className="tb-assignment-details">
+                <div className="sticky top-0 z-10 bg-card">
+                <header className="flex items-center gap-4 px-6 pb-5 pt-7 pr-12">
+                  <span className="grid size-14 shrink-0 place-items-center rounded-full bg-primary/10 font-semibold text-primary" aria-hidden="true">{initial(person.name)}</span>
+                  <div className="min-w-0">
+                    <SheetTitle className="break-words text-2xl font-semibold">{person.name}</SheetTitle>
+                    <p className="mt-1 text-sm text-muted-foreground">{[lead ? "Crew lead" : "Crew member", ...groups.map(group => group.name)].join(" · ")}</p>
+                  </div>
+                </header>
+                <nav className="tb-detail-tabs" aria-label="Crew profile sections">
+                  {allowedTabs.map(item => (
+                    <button key={item} type="button" className={tab === item ? "active" : ""}
+                      aria-pressed={tab === item} onClick={e => {
+                        setProfileTab(item);
+                        e.currentTarget.closest('[role="dialog"]')?.scrollTo({ top: 0 });
+                      }}>{item}</button>
+                  ))}
+                </nav>
+                </div>
+                <div className="tb-detail-body" key={person.id + ":" + tab}>
+                  {tab === "Overview" && <>
+                    <dl className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
+                      {info.map(([label, value]) => <div key={label} className="min-w-0">
+                        <dt className="mb-1 text-xs text-muted-foreground">{label}</dt>
+                        <dd className="break-words text-sm font-medium">{value || "—"}</dd>
+                      </div>)}
+                    </dl>
+                    {manager && <p className="tb-info">Day attendance approver: <strong>{manager.name}</strong>. Case hours go to the responsible case manager.</p>}
+                    <dl className="flex flex-wrap justify-between gap-4 border-y py-4">
+                      <div><dt className="text-xs text-muted-foreground">Assignments</dt><dd className="text-lg font-semibold">{jobs.length}</dd></div>
+                      {(supervisor || self) && <div><dt className="text-xs text-muted-foreground">Onboarding</dt><dd className="text-lg font-semibold">{data.onboardingQuestions.length ? Math.round(answered / data.onboardingQuestions.length * 100) + "%" : "—"}</dd></div>}
+                      {insight && <div><dt className="text-xs text-muted-foreground">Activity score</dt><dd className="text-lg font-semibold">{insight.score === null ? "—" : insight.score + "%"}</dd></div>}
+                    </dl>
+                    {canEdit && (
+                      <section className="tb-panel">
+                        <h3>Profile information</h3>
+                        <form onSubmit={e => form(e, d => saveProfile({
+                          phone: label(d, "phone"),
+                          area: label(d, "area"),
+                          ...(supervisor ? { name: label(d, "name"), status: label(d, "status") } : {}),
+                          ...(me?.role === "owner" && label(d, "managerId") && label(d, "managerId") !== person.manager_id
+                            ? { managerId: label(d, "managerId") } : {}),
+                        }))}>
+                          {supervisor && <>
+                            <label>Full name<input name="name" required maxLength={200} defaultValue={person.name} /></label>
+                            <label>Account status<select name="status" defaultValue={person.status}><option>Active</option><option>Inactive</option></select></label>
+                          </>}
+                          {me?.role === "owner" && (
+                            <label>Attendance manager
+                              <select name="managerId" defaultValue={person.manager_id}>
+                                {!manager && <option value={person.manager_id}>Current attendance manager</option>}
+                                {data.managers.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}
+                              </select>
+                            </label>
+                          )}
+                          <label>Contact number<input name="phone" type="tel" maxLength={60} defaultValue={person.phone} /></label>
+                          <label>Service areas<input name="area" maxLength={500} defaultValue={person.data.area} /></label>
+                          <Button className="justify-self-start" disabled={busy}>Save changes</Button>
+                        </form>
+                      </section>
                     )}
-                  </>
-                )}
-                <label>
-                  Phone
-                  <input name="phone" defaultValue={person.phone} />
-                </label>
-                <label>
-                  Service areas
-                  <input name="area" defaultValue={person.data.area} />
-                </label>
-                <h3>Onboarding questionnaire</h3>
-                {data.onboardingQuestions.map((q, i) => (
-                  <label key={q}>
-                    {i + 1}. {q}
-                    <textarea name={"q" + i} defaultValue={person.data.onboarding?.[q]} />
-                  </label>
-                ))}
-                {canProfile(person) && (
-                  <>
-                    <label>
-                      Supervisor adjustment (-20 to 20)
-                      <input
-                        type="number"
-                        min={-20}
-                        max={20}
-                        name="performance"
-                        defaultValue={person.data.performance || 0}
-                      />
-                    </label>
-                    <label>
-                      Supervisor review notes
-                      <textarea name="reviewNote" defaultValue={person.data.reviewNote} />
-                    </label>
-                  </>
-                )}
-                <Button disabled={busy}>Save profile & answers</Button>
-              </form>
-              {(canProfile(person) || person.id === me?.id) && (
-                <>
-                  <h3>Profile documents</h3>
-                  <input
-                    disabled={busy}
-                    type="file"
-                    multiple
-                    onChange={(e) => upload(e.target.files, { profileId: person.id })}
-                  />
-                  {files(gallery)}
-                </>
-              )}
-              {canProfile(person) && (
-                <>
-                  <h3>Private incident reports</h3>
-                  {data.incidents
-                    .filter((i) => i.crew_id === person.id)
-                    .map((i) => (
-                      <p key={i.id}>
-                        {i.text} · {new Date(i.at).toLocaleString()}
-                      </p>
-                    ))}
-                  <form
-                    onSubmit={(e) =>
-                      form(e, (d) =>
-                        mutate("/incidents", { crewId: person.id, text: label(d, "incident") }),
-                      )
-                    }
-                  >
-                    <textarea
-                      name="incident"
-                      required
-                      minLength={3}
-                      maxLength={10000}
-                      placeholder="Record an incident"
-                    />
-                    <Button disabled={busy}>Save incident</Button>
-                  </form>
-                </>
-              )}
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
+                  </>}
+                  {tab === "Assignments" && (
+                    <section className="grid gap-3" aria-label="Crew member assignments">
+                      {!jobs.length && <p className="tb-info">No assignments found for this crew member.</p>}
+                      {[...jobs].sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time)).map(job => (
+                        <button key={job.id} type="button" className="rounded-xl border bg-card p-4 text-left hover:bg-muted/30"
+                          onClick={() => { setPerson(""); setJob(job.id); }}>
+                          <span className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                            <span>{compactDate(job.date)} · {assignmentTime(job.time, use24HourTime)}</span>
+                            <span className={"tb-badge " + badgeClass(job.status)}>{job.status}</span>
+                          </span>
+                          <strong className="mt-2 block text-sm">{job.title}</strong>
+                          <span className="mt-1 block text-xs text-muted-foreground">{[c(job)?.number, c(job)?.tenant, c(job)?.address].filter(Boolean).join(" · ")}</span>
+                        </button>
+                      ))}
+                    </section>
+                  )}
+                  {tab === "Onboarding" && (
+                    <section className="tb-panel">
+                      <h3>Onboarding questionnaire</h3>
+                      <p className="text-muted-foreground">{answered} of {data.onboardingQuestions.length} questions answered.</p>
+                      <form onSubmit={e => form(e, d => canEdit ? saveProfile({
+                        onboarding: Object.fromEntries(data.onboardingQuestions.map((q, i) => [q, label(d, "q" + i)])),
+                      }) : Promise.resolve(false))}>
+                        {data.onboardingQuestions.map((q, i) => (
+                          <label key={q}>{i + 1}. {q}
+                            <textarea name={"q" + i} readOnly={!canEdit} maxLength={3000} defaultValue={person.data.onboarding?.[q]} />
+                          </label>
+                        ))}
+                        {canEdit && <Button className="justify-self-start" disabled={busy}>Save onboarding</Button>}
+                      </form>
+                    </section>
+                  )}
+                  {tab === "Documents" && (
+                    <section className="space-y-4">
+                      <h3>Private onboarding documents</h3>
+                      {canEdit && <label className="tb-panel border-dashed">
+                        <span className="font-medium">Attach crew documents</span>
+                        <input disabled={busy} type="file" multiple onChange={e => {
+                          const input = e.currentTarget;
+                          void upload(input.files, { profileId: person.id }).finally(() => { input.value = ""; });
+                        }} />
+                      </label>}
+                      {gallery.length ? files(gallery) : <p className="tb-info">No documents attached.</p>}
+                    </section>
+                  )}
+                  {tab === "Performance" && insight && (
+                    <section className="space-y-4">
+                      <CrewScore {...insight} />
+                      <p className="tb-info">Available activity metrics are weighted equally, then adjusted by the supervisor’s points.</p>
+                      <form className="tb-panel" onSubmit={e => form(e, d => canEdit ? saveProfile({
+                        performance: Number(d.get("performance")), reviewNote: label(d, "reviewNote"),
+                      }) : Promise.resolve(false))}>
+                        <label>Supervisor point adjustment (−20 to +20)
+                          <input name="performance" type="number" min={-20} max={20} readOnly={!canEdit} defaultValue={adjustment} />
+                        </label>
+                        <label>Reason for adjustment
+                          <textarea name="reviewNote" maxLength={3000} readOnly={!canEdit} defaultValue={person.data.reviewNote} />
+                        </label>
+                        {canEdit && <Button className="justify-self-start" disabled={busy}>Save review</Button>}
+                      </form>
+                    </section>
+                  )}
+                  {tab === "Incidents" && (
+                    <section className="space-y-4">
+                      <h3>Private incident reports</h3>
+                      {canEdit && <form className="tb-panel" onSubmit={async e => {
+                        e.preventDefault();
+                        const element = e.currentTarget;
+                        const fields = new FormData(element);
+                        const text = label(fields, "incident").trim();
+                        if (text.length < 3) {
+                          toast.error("Enter at least three characters for the incident details.");
+                          return;
+                        }
+                        if (await mutate("/incidents", { crewId: person.id, text: label(fields, "category") + ": " + text })) element.reset();
+                      }}>
+                        <label>Incident category
+                          <select name="category"><option>Service quality</option><option>Attendance</option><option>Safety</option><option>Conduct</option><option>Other</option></select>
+                        </label>
+                        <label>Incident details<textarea name="incident" rows={4} required minLength={3} maxLength={9900} /></label>
+                        <Button className="justify-self-start" disabled={busy}>Record incident</Button>
+                      </form>}
+                      {data.incidents.filter(i => i.crew_id === person.id).map(i => (
+                        <article className="tb-panel" key={i.id}>
+                          <p className="whitespace-pre-wrap break-words">{i.text}</p>
+                          <small>{new Date(i.at).toLocaleString()}</small>
+                        </article>
+                      ))}
+                      {!data.incidents.some(i => i.crew_id === person.id) && <p className="tb-info">No incidents recorded.</p>}
+                    </section>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+        </SheetContent>
+      </Sheet>
       <Dialog open={!!dialog} onOpenChange={(v) => !v && setDialog("")}>
         <DialogContent className="tb-dialog sm:max-w-[800px] tb-working-modal">
           <DialogTitle>
@@ -1886,6 +1946,30 @@ function crewInsights(data: Data, userId: string, today: string, adjustment: num
   return { metrics, score };
 }
 
+function CrewScore({ score, metrics }: ReturnType<typeof crewInsights>) {
+  return (
+    <>
+    <div className="mx-auto my-7 grid size-40 place-items-center rounded-full p-3"
+      style={{ background: `conic-gradient(var(--primary) ${score ?? 0}%, var(--muted) 0)` }}>
+      <div className="grid size-full content-center rounded-full bg-card text-center">
+        <strong className="text-3xl font-semibold tabular-nums">{score === null ? "—" : score + "%"}</strong>
+        <span className="mt-1 text-xs text-muted-foreground">{score === null ? "No recorded data" : "Activity score"}</span>
+      </div>
+    </div>
+    <dl className="divide-y border-b">
+      {metrics.map(metric => (
+        <div key={metric.label} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+          <dt>{metric.label}</dt>
+          <dd className="font-medium tabular-nums" title={metric.total ? `${metric.count} of ${metric.total} records` : "No applicable records"}>
+            {metric.total ? Math.round(metric.count / metric.total * 100) + "%" : "—"}
+          </dd>
+        </div>
+      ))}
+    </dl>
+    </>
+  );
+}
+
 function CrewInsights({ data, people, today, onReview }: {
   data: Data;
   people: Data["people"];
@@ -1918,23 +2002,7 @@ function CrewInsights({ data, people, today, onReview }: {
                   <p className="text-xs text-muted-foreground">{lead ? "Crew lead" : "Crew member"}</p>
                 </div>
               </header>
-              <div className="mx-auto my-7 grid size-40 place-items-center rounded-full p-3"
-                style={{ background: `conic-gradient(var(--primary) ${score ?? 0}%, var(--muted) 0)` }}>
-                <div className="grid size-full content-center rounded-full bg-card text-center">
-                  <strong className="text-3xl font-semibold tabular-nums">{score === null ? "—" : score + "%"}</strong>
-                  <span className="mt-1 text-xs text-muted-foreground">{score === null ? "No recorded data" : "Activity score"}</span>
-                </div>
-              </div>
-              <dl className="divide-y border-b">
-                {metrics.map(metric => (
-                  <div key={metric.label} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-                    <dt>{metric.label}</dt>
-                    <dd className="font-medium tabular-nums" title={metric.total ? `${metric.count} of ${metric.total} records` : "No applicable records"}>
-                      {metric.total ? Math.round(metric.count / metric.total * 100) + "%" : "—"}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
+              <CrewScore score={score} metrics={metrics} />
               <footer className="mt-4">
                 <p className="mb-3 text-xs text-muted-foreground">Supervisor adjustment: {adjustment > 0 ? "+" : ""}{adjustment} points</p>
                 <Button type="button" variant="outline" size="sm" onClick={() => onReview(person.id)}>Review performance</Button>

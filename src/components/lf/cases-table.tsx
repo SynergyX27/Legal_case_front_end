@@ -10,7 +10,7 @@ import { CaseImportDialog } from "./case-import-dialog";
 import { CaseMoney, CaseStatusTiles, PortfolioFilters, CaseReportActions } from "./case-portfolio";
 import { can, canViewInvoices } from "@/lib/access";
 import { CreateCaseButton } from "./create-case-button";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { caseBilling } from "@/lib/billing";
 import { toast } from "sonner";
@@ -159,7 +159,7 @@ export function CasesTable() {
   const [selected, setSelected] = useState<string[]>([]);
   const [confirmDelete, setConfirmDelete] = useState<string[] | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
-  const [serviceBusy, setServiceBusy] = useState(false);
+  const [serviceCases, setServiceCases] = useState<string[] | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
   const [viewName, setViewName] = useState("");
@@ -450,31 +450,14 @@ export function CasesTable() {
           </Button>
         </div>
       )}
+      {serviceCases && <BulkServiceDialog caseIds={serviceCases} onClose={() => setServiceCases(null)} />}
       {!customer && selection.length > 0 && (
         <div className="mb-3 flex flex-wrap items-center gap-3 bg-accent px-3 py-2 text-sm">
           <span className="font-medium">{selection.length} selected</span>
           {(me?.role === "owner" || (me?.role === "manager" && can(me, "cases.edit"))) && (
-            <Button type="button" size="sm" variant="outline" disabled={serviceBusy}
-              onClick={async () => {
-                setServiceBusy(true);
-                const now = new Date();
-                const fallbackDate = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-                try {
-                  const result = await api<{ created: number; existing: number; assignmentIds: string[] }>(
-                    "/taskboard/assignments/from-cases", { method: "POST", body: { caseIds: selection, fallbackDate } },
-                  );
-                  toast.success(`${result.created} created, ${result.existing} already on Task Board.`, {
-                    action: { label: "Open Task Board", onClick: () => {
-                      const first = result.assignmentIds[0];
-                      window.location.assign(first ? "/task-board?assignment=" + encodeURIComponent(first) : "/task-board");
-                    } },
-                  });
-                } catch (error) {
-                  toast.error((error as Error).message);
-                } finally {
-                  setServiceBusy(false);
-                }
-              }}>Create service assignments</Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => setServiceCases(selection)}>
+              Create service assignments
+            </Button>
           )}
           <CaseTeam rows={cases.filter((c) => selection.includes(c.id))} />
           <SingleCaseReport rows={cases.filter((c) => selection.includes(c.id))} />
@@ -977,5 +960,189 @@ export function CasesTable() {
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+type ServiceSchedule = { date: string; time: string };
+type ServiceBatchPreview = {
+  cases: { id: string; number: string; address: string; date?: string; time: string; existing: boolean }[];
+  crew: { id: string; name: string }[];
+};
+type ServiceBatchResult = {
+  created: number;
+  existing: number;
+  assignments: { id: string; title: string; number: string; date: string; created: boolean }[];
+};
+
+function BulkServiceDialog({ caseIds, onClose }: { caseIds: string[]; onClose: () => void }) {
+  const [today] = useState(() => {
+    const now = new Date();
+    return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  });
+  const [preview, setPreview] = useState<ServiceBatchPreview>();
+  const [result, setResult] = useState<ServiceBatchResult>();
+  const [shared, setShared] = useState(false);
+  const [overrides, setOverrides] = useState<Record<string, ServiceSchedule>>({});
+  const [crew, setCrew] = useState<string[]>([]);
+  const [lead, setLead] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (caseIds.length > 100) {
+      setError("Select up to 100 cases at a time.");
+      return;
+    }
+    let active = true;
+    api<ServiceBatchPreview>("/taskboard/assignments/from-cases/preview", {
+      method: "POST", body: { caseIds, fallbackDate: today },
+    }).then(value => {
+      if (!active) return;
+      if (!Array.isArray(value.cases)) {
+        setError("The bulk review requires the latest backend deployment.");
+        return;
+      }
+      setPreview(value);
+    }).catch(error => { if (active) setError((error as Error).message); });
+    return () => { active = false; };
+  }, [caseIds, today]);
+
+  const newCases = preview?.cases.filter(row => !row.existing) ?? [];
+  const createdIds = result?.assignments.filter(row => row.created).map(row => row.id) ?? [];
+  return (
+    <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
+        <DialogHeader><DialogTitle>{result ? "Service assignment results" : "Review service assignments"}</DialogTitle></DialogHeader>
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        {!preview && !error && <p role="status">Checking selected cases…</p>}
+        {result ? (
+          <div className="grid gap-4">
+            <p role="status">{result.created} created · {result.existing} already on Task Board</p>
+            <ul className="divide-y rounded-xl border px-4">
+              {result.assignments.map(row => (
+                <li key={row.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+                  <span><strong>{row.number}</strong> · {row.title}<br />
+                    <span className="text-sm text-muted-foreground">{row.date} · {row.created ? "Created" : "Already on Task Board"}</span>
+                  </span>
+                  <Button variant="outline" size="sm" asChild><a href={"/task-board?assignment=" + encodeURIComponent(row.id)}>Open assignment</a></Button>
+                </li>
+              ))}
+            </ul>
+            <DialogFooter>
+              <Button variant="outline" onClick={onClose}>Done</Button>
+              {createdIds.length > 0 && <Button asChild><a href={"/task-board?" + new URLSearchParams({ batch: createdIds.join(",") })}>View created assignments</a></Button>}
+            </DialogFooter>
+          </div>
+        ) : preview && (
+          <form className="grid gap-4" onSubmit={async event => {
+            event.preventDefault();
+            const fields = new FormData(event.currentTarget);
+            const value = (name: string) => String(fields.get(name) ?? "").trim();
+            if (busy || !newCases.length) return;
+            setError("");
+            if (!shared && newCases.some(row => !row.date && !overrides[row.id])) {
+              setError("Set a date for every case without a service date.");
+              return;
+            }
+            setBusy(true);
+            try {
+              setResult(await api<ServiceBatchResult>("/taskboard/assignments/from-cases", {
+                method: "POST",
+                body: { caseIds, fallbackDate: today, details: {
+                  title: value("title"), minutes: Number(value("minutes")), status: value("status"),
+                  instructions: value("instructions"), crew, leadId: crew.length ? lead : "",
+                  schedule: shared ? { date: value("date"), time: value("time") } : undefined,
+                  overrides: Object.entries(overrides).map(([caseId, schedule]) => ({ caseId, ...schedule })),
+                } },
+              }));
+            } catch (error) {
+              setError((error as Error).message);
+            } finally {
+              setBusy(false);
+            }
+          }}>
+            <p className="text-sm text-muted-foreground">{newCases.length} to create · {preview.cases.length - newCases.length} already on Task Board</p>
+            {newCases.length > 0 && <fieldset disabled={busy} className="grid gap-3 rounded-xl border p-4">
+              <legend className="px-1 font-medium">Shared service details</legend>
+              <label className="grid gap-1">Service title<Input name="title" required maxLength={200} /></label>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="grid gap-1">Planned minutes<Input name="minutes" type="number" min={1} max={1440} defaultValue={60} required /></label>
+                <label className="grid gap-1">Status
+                  <select name="status" className="h-10 rounded-xl border bg-card px-3" defaultValue="Scheduled">
+                    {["Scheduled", "In Progress", "Completed", "Rescheduled", "Cancelled"].map(status => <option key={status}>{status}</option>)}
+                  </select>
+                </label>
+              </div>
+              <label className="grid gap-1">Instructions<textarea name="instructions" maxLength={10000} rows={3} className="rounded-xl border bg-card p-3" /></label>
+              <fieldset className="rounded-xl border p-3">
+                <legend className="px-1">Assigned crew</legend>
+                <div className="grid max-h-36 gap-2 overflow-auto sm:grid-cols-2">
+                  {preview.crew.map(member => <label key={member.id} className="flex items-center gap-2">
+                    <input type="checkbox" checked={crew.includes(member.id)} onChange={event => {
+                      const next = event.target.checked ? [...crew, member.id] : crew.filter(id => id !== member.id);
+                      setCrew(next);
+                      if (!next.includes(lead)) setLead(next[0] ?? "");
+                    }} />{member.name}
+                  </label>)}
+                  {!preview.crew.length && <p className="text-sm text-muted-foreground">No active crew available.</p>}
+                </div>
+                {crew.length > 0 && <label className="mt-3 grid gap-1">Crew lead
+                  <select value={lead} onChange={event => setLead(event.target.value)} className="h-10 rounded-xl border bg-card px-3">
+                    {preview.crew.filter(member => crew.includes(member.id)).map(member => <option key={member.id} value={member.id}>{member.name}</option>)}
+                  </select>
+                </label>}
+              </fieldset>
+              <label className="grid gap-1">Schedule
+                <select value={shared ? "shared" : "case"} onChange={event => setShared(event.target.value === "shared")} className="h-10 rounded-xl border bg-card px-3">
+                  <option value="case">Use each case’s service date</option>
+                  <option value="shared">Set one date and time for all</option>
+                </select>
+              </label>
+              {shared && <div className="grid gap-3 sm:grid-cols-2">
+                <label>Date<Input name="date" type="date" defaultValue={today} required /></label>
+                <label>Time<Input name="time" type="time" defaultValue="09:00" required /></label>
+              </div>}
+            </fieldset>}
+            <fieldset disabled={busy} className="divide-y rounded-xl border px-4">
+              <legend className="px-1 font-medium">Selected cases</legend>
+              {preview.cases.map(row => {
+                const override = overrides[row.id];
+                return <div key={row.id} className="grid gap-2 py-3">
+                  <strong>{row.number}</strong>
+                  <span className="text-sm text-muted-foreground">{row.address || "No address recorded"}</span>
+                  {row.existing ? <span className="text-sm">Already on Task Board · will be skipped</span> : <>
+                    <span className="text-sm">{shared ? "Uses the batch schedule unless overridden" : row.date ? row.date + " · " + row.time : "No case service date"}</span>
+                    <label className="flex items-center gap-2 text-sm">
+                      <input type="checkbox" checked={!!override} onChange={event => {
+                        const checked = event.target.checked;
+                        setOverrides(previous => {
+                          const next = { ...previous };
+                          if (checked) next[row.id] = { date: row.date || today, time: row.time };
+                          else delete next[row.id];
+                          return next;
+                        });
+                      }} />Set a different date and time
+                    </label>
+                    {override && <div className="grid gap-3 sm:grid-cols-2">
+                      <label>Date<Input type="date" required value={override.date} onChange={event => {
+                        const date = event.target.value;
+                        setOverrides(previous => ({ ...previous, [row.id]: { ...previous[row.id], date } }));
+                      }} /></label>
+                      <label>Time<Input type="time" required value={override.time} onChange={event => {
+                        const time = event.target.value;
+                        setOverrides(previous => ({ ...previous, [row.id]: { ...previous[row.id], time } }));
+                      }} /></label>
+                    </div>}
+                  </>}
+                </div>;
+              })}
+            </fieldset>
+            <DialogFooter>
+              <Button type="button" variant="outline" disabled={busy} onClick={onClose}>{newCases.length ? "Cancel" : "Done"}</Button>
+              {newCases.length > 0 && <Button disabled={busy}>{busy ? "Creating…" : `Create ${newCases.length} ${newCases.length === 1 ? "assignment" : "assignments"}`}</Button>}
+            </DialogFooter>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

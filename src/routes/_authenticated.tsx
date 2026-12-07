@@ -2,6 +2,7 @@ import { PaymentMode } from "@/components/lf/payment-mode";
 import { createFileRoute, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { AppShell } from "@/components/lf/app-shell";
+import { Logo } from "@/components/lf/ui-bits";
 import { useStore, useMe, canAccess } from "@/lib/store";
 import { useStoreHydrated } from "@/lib/use-hydrated-store";
 
@@ -21,8 +22,15 @@ function AuthLayout() {
   useEffect(()=>{if(ready && me?.role === "crew" && section !== "task-board") nav({to:"/task-board" as any});},[ready,me?.role,section,nav]);
   if (!ready || !session || me?.status !== "Active") {
     return (
-      <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">
-        Loading LegalFlow…
+      <div className="grid min-h-dvh place-items-center bg-background px-6">
+        <div role="status" className="flex flex-col items-center gap-4 text-center">
+          <div className="relative grid size-20 place-items-center" aria-hidden="true">
+            <div className="absolute inset-0 rounded-full border-2 border-primary/15" />
+            <div className="absolute inset-0 rounded-full border-2 border-transparent border-t-primary border-r-primary/50 motion-safe:animate-spin" />
+            <Logo compact />
+          </div>
+          <p className="text-sm font-medium text-muted-foreground">Loading LegalFlow…</p>
+        </div>
       </div>
     );
   }

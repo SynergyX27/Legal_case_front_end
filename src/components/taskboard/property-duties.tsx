@@ -13,7 +13,7 @@ export function PropertyDuties({job,user,manage,closed,busy,name,assign,upload,v
       const duty=job.duties?.[kind];
       if(!manage && duty?.member!==user)return null;
       return <div key={kind} className="space-y-2 border-t py-2"><b>{kind}</b>
-        {manage && <select aria-label={kind+" assigned crew"} disabled={closed||busy||!!duty?.submitted} value={duty?.member||""}
+        {manage && <select aria-label={kind+" assigned crew"} disabled={closed||busy} value={duty?.member||""}
           onChange={e=>assign(kind,e.target.value||null,duty?.member??null)}><option value="">Unassigned</option>
           {job.crew.map(member=><option key={member} value={member}>{name(member)}</option>)}</select>}
         {duty && <p>{duty.submitted?"Submitted "+new Date(duty.submitted).toLocaleString():"Awaiting photos"}{duty.lockCount!=null && " · "+duty.lockCount+" locks"}</p>}

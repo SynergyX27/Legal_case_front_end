@@ -964,6 +964,7 @@ export function CasesTable() {
 }
 
 type ServiceSchedule = { date: string; time: string };
+type ServiceWorkItemDraft = { id: string; kind: "unit" | "grounds" | "other"; unit: string; description: string; price: string };
 type ServiceBatchPreview = {
   cases: { id: string; number: string; address: string; date?: string; time: string; existing: boolean }[];
   crew: { id: string; name: string }[];
@@ -983,6 +984,7 @@ function BulkServiceDialog({ caseIds, onClose }: { caseIds: string[]; onClose: (
   const [result, setResult] = useState<ServiceBatchResult>();
   const [shared, setShared] = useState(false);
   const [overrides, setOverrides] = useState<Record<string, ServiceSchedule>>({});
+  const [workItems, setWorkItems] = useState<ServiceWorkItemDraft[]>([]);
   const [crew, setCrew] = useState<string[]>([]);
   const [lead, setLead] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1039,6 +1041,10 @@ function BulkServiceDialog({ caseIds, onClose }: { caseIds: string[]; onClose: (
             const value = (name: string) => String(fields.get(name) ?? "").trim();
             if (busy || !newCases.length) return;
             setError("");
+            if (!workItems.length || workItems.some(item => !item.description.trim() || !item.price || Number(item.price)<0 || (item.kind==="unit"&&!item.unit.trim()))) {
+              setError("Add a description and separate price for each unit, grounds, or other work item.");
+              return;
+            }
             if (!shared && newCases.some(row => !row.date && !overrides[row.id])) {
               setError("Set a date for every case without a service date.");
               return;
@@ -1050,6 +1056,7 @@ function BulkServiceDialog({ caseIds, onClose }: { caseIds: string[]; onClose: (
                 body: { caseIds, fallbackDate: today, details: {
                   title: value("title"), minutes: Number(value("minutes")), status: value("status"),
                   instructions: value("instructions"), crew, leadId: crew.length ? lead : "",
+                  workItems: workItems.map(item=>({id:crypto.randomUUID(),kind:item.kind,unit:item.unit.trim(),description:item.description.trim(),priceCents:Math.round(Number(item.price)*100)})),
                   schedule: shared ? { date: value("date"), time: value("time") } : undefined,
                   overrides: Object.entries(overrides).map(([caseId, schedule]) => ({ caseId, ...schedule })),
                 } },
@@ -1073,6 +1080,18 @@ function BulkServiceDialog({ caseIds, onClose }: { caseIds: string[]; onClose: (
                 </label>
               </div>
               <label className="grid gap-1">Instructions<textarea name="instructions" maxLength={10000} rows={3} className="rounded-xl border bg-card p-3" /></label>
+              <fieldset className="grid gap-3 rounded-xl border p-4">
+                <legend className="px-1 font-medium">Separately priced work</legend>
+                <p className="text-sm text-muted-foreground">Add one line per apartment/unit or grounds item. Each line becomes a separate invoice charge for every new selected case.</p>
+                {workItems.map((item,index)=><div key={item.id} className="grid gap-2 rounded-lg border p-3 sm:grid-cols-2">
+                  <label className="grid gap-1">Work area<select className="h-10 rounded-xl border bg-card px-3" value={item.kind} onChange={e=>setWorkItems(rows=>rows.map((row,i)=>i===index?{...row,kind:e.target.value as ServiceWorkItemDraft["kind"]}:row))}><option value="unit">Apartment / unit</option><option value="grounds">Grounds</option><option value="other">Other</option></select></label>
+                  {item.kind==="unit"&&<label className="grid gap-1">Unit number<input className="h-10 rounded-xl border bg-card px-3" value={item.unit} onChange={e=>setWorkItems(rows=>rows.map((row,i)=>i===index?{...row,unit:e.target.value}:row))} required /></label>}
+                  <label className="grid gap-1">Description<input className="h-10 rounded-xl border bg-card px-3" value={item.description} onChange={e=>setWorkItems(rows=>rows.map((row,i)=>i===index?{...row,description:e.target.value}:row))} required maxLength={500} /></label>
+                  <label className="grid gap-1">Price ($)<input className="h-10 rounded-xl border bg-card px-3" type="number" min="0" step="0.01" value={item.price} onChange={e=>setWorkItems(rows=>rows.map((row,i)=>i===index?{...row,price:e.target.value}:row))} required /></label>
+                  <Button type="button" size="sm" variant="outline" className="justify-self-start" onClick={()=>setWorkItems(rows=>rows.filter((_,i)=>i!==index))}>Remove line</Button>
+                </div>)}
+                <Button type="button" variant="outline" className="justify-self-start" disabled={workItems.length>=50} onClick={()=>setWorkItems(rows=>[...rows,{id:crypto.randomUUID(),kind:"unit",unit:"",description:"",price:""}])}>Add unit / work item</Button>
+              </fieldset>
               <fieldset className="rounded-xl border p-3">
                 <legend className="px-1">Assigned crew</legend>
                 <div className="grid max-h-36 gap-2 overflow-auto sm:grid-cols-2">

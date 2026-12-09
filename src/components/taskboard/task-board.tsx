@@ -186,6 +186,8 @@ export function TaskBoard() {
     [dialog, setDialog] = useState(""),
     [now, setNow] = useState(Date.now()),
     [audit, setAudit] = useState<any[]>([]),
+    [selectedDutyJobs, setSelectedDutyJobs] = useState<string[]>([]),
+    [dutyDrafts, setDutyDrafts] = useState<Record<string,Record<string,string>>>({}),
     [preview, setPreview] = useState<{
       url: string;
       mime: string;
@@ -331,6 +333,22 @@ export function TaskBoard() {
     } finally {
       setBusy(false);
     }
+  }
+  async function savePropertyDutyBatch() {
+    if (!data || !selectedDutyJobs.length || busy) return;
+    const assignments=selectedDutyJobs.flatMap(assignmentId=>{
+      const job=data.jobs.find(item=>item.id===assignmentId);if(!job)return[];
+      const duties=dutyNames.flatMap(kind=>{
+        const member=dutyDrafts[assignmentId]?.[kind];if(member===undefined || member===(job.duties?.[kind]?.member||""))return[];
+        return[{kind,member:member||null,expected:job.duties?.[kind]?.member??null}];
+      });
+      return duties.length?[{assignmentId,duties}]:[];
+    });
+    if(!assignments.length){toast.message("Choose a different crew member for at least one selected property.");return;}
+    setBusy(true);
+    try{await api("/taskboard/assignments/duties/bulk",{method:"POST",body:{assignments}});await load();setSelectedDutyJobs([]);setDutyDrafts({});toast.success(`Duties saved for ${assignments.length} properties.`);}
+    catch(e){toast.error((e as Error).message);}
+    finally{setBusy(false);}
   }
   async function form(e: React.FormEvent<HTMLFormElement>, fn: (d: FormData) => Promise<boolean>) {
     e.preventDefault();
@@ -1159,7 +1177,7 @@ export function TaskBoard() {
           {tab === "Performance" && insight && (
             <section className="space-y-4">
               <CrewScore {...insight} />
-              <p className="tb-info">Available activity metrics are weighted equally, then adjusted by the supervisor’s points.</p>
+              <p className="tb-info">Provisional equal-weight score from communication updates, approved work reviews, onsite duration, and mobile milestones. It does not affect pay; supervisors can add an adjustment and reason.</p>
               <form className="tb-panel" onSubmit={e => form(e, d => canEdit ? saveProfile({
                 performance: Number(d.get("performance")), reviewNote: label(d, "reviewNote"),
               }) : Promise.resolve(false))}>
@@ -1364,17 +1382,27 @@ export function TaskBoard() {
             {pendingDays > 0 && <p className="mt-3 text-sm text-muted-foreground">Approve overlapping case hours before approving a working day.</p>}
           </section>
       )}
-      {page==="clock" && me && <FieldReport people={office?data.people.filter(person=>canProfile(person)):data.people.filter(person=>person.id===me.id)} groups={office?data.groups:[]} edit={office && (me.role==="owner" || can(me,"cases.edit"))}/>}
+      {page==="clock" && me && <FieldReport people={office?Array.from(new Map([...data.people.filter(person=>canProfile(person)),...data.managers].map(person=>[person.id,person])).values()):data.people.filter(person=>person.id===me.id)} groups={office?data.groups:[]} edit={office && (me.role==="owner" || can(me,"cases.edit"))}/>}
       {page==="inbox" && me && <AssignmentChat userId={me.id} canSend={me.role!=="manager" || can(me,"cases.edit")}/>}
-      {page==="duties" && <section className="tb-panel space-y-3"><h2>Property assignments</h2>
-        <label>Find property<input value={query} onChange={e=>setQuery(e.target.value)}/></label>
-        {data.jobs.filter(j=>(office||j.leadId===me?.id) && [j.title,c(j)?.address,j.date].join(" ").toLowerCase().includes(query.toLowerCase())).map(j=><fieldset key={j.id} className="rounded-lg border p-3">
-          <legend>{c(j)?.address || j.title} · {j.date}</legend><div className="grid gap-2 md:grid-cols-5">
-          {dutyNames.map(kind=><label key={kind}>{kind}<select value={j.duties?.[kind]?.member||""}
-          disabled={busy || !!j.duties?.[kind]?.submitted || assignmentLocked(j)||j.status==="Cancelled"|| (me?.role==="manager" && !can(me,"cases.edit"))}
-          onChange={e=>void mutate("/assignments/"+encodeURIComponent(j.id)+"/duty",{kind,member:e.target.value||null,expected:j.duties?.[kind]?.member??null})}>
-          <option value="">Unassigned</option>{j.crew.map(id=><option key={id} value={id}>{p(id)?.name||j.crewNames?.[id]||id}</option>)}</select></label>)}</div>
-        </fieldset>)}</section>}
+      {page==="duties" && <section className="tb-panel space-y-4" aria-label="Multi-property duty assignment">
+        <header className="flex flex-wrap items-end justify-between gap-3"><div><h2>Assign duties across properties</h2><p className="text-sm text-muted-foreground">Select several services, then choose a different crew member for each duty at each property. SET-1 and SET-2 must go to different people.</p></div>
+          <Button disabled={busy||!selectedDutyJobs.length} onClick={()=>void savePropertyDutyBatch()}>Save selected properties ({selectedDutyJobs.length})</Button></header>
+        <label>Find property, service, crew, or date<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search properties and assignments"/></label>
+        <div className="overflow-x-auto rounded-xl border"><table className="min-w-[1080px] w-full text-sm"><thead><tr className="border-b bg-muted/40 text-left"><th className="p-3">Select</th><th className="p-3">Property / service</th>{dutyNames.map(kind=><th className="p-3" key={kind}>{kind}</th>)}</tr></thead><tbody>
+          {data.jobs.filter(j=>(office||j.leadId===me?.id) && [j.title,c(j)?.address,j.date,j.crew.map(id=>p(id)?.name||j.crewNames?.[id]||id).join(" ")].join(" ").toLowerCase().includes(query.toLowerCase())).map(j=>{
+            const locked=busy||assignmentLocked(j)||j.status==="Cancelled";
+            const picked=selectedDutyJobs.includes(j.id);
+            return <tr key={j.id} className="border-b last:border-0"><td className="p-3"><input aria-label={`Select ${c(j)?.address||j.title}`} type="checkbox" checked={picked} disabled={locked} onChange={e=>setSelectedDutyJobs(ids=>e.target.checked?[...ids,j.id]:ids.filter(id=>id!==j.id))}/></td>
+              <td className="p-3"><strong>{c(j)?.address||j.title}</strong><div className="text-xs text-muted-foreground">{j.title} · {j.date} {j.time} · {j.status}</div></td>
+              {dutyNames.map(kind=><td className="p-2" key={kind}><select aria-label={`${kind} crew at ${c(j)?.address||j.title}`} value={dutyDrafts[j.id]?.[kind]??j.duties?.[kind]?.member??""} disabled={!picked||locked} className="h-10 min-w-36 rounded-lg border bg-background px-2" onChange={e=>setDutyDrafts(current=>({...current,[j.id]:{...current[j.id],[kind]:e.target.value}}))}>
+                <option value="">Unassigned</option>{j.crew.map(id=><option key={id} value={id}>{p(id)?.name||j.crewNames?.[id]||id}{j.duties?.[kind]?.submitted&&id===j.duties[kind]?.member?" · submitted": ""}</option>)}
+              </select></td>)}
+            </tr>;
+          })}
+          {!data.jobs.some(j=>(office||j.leadId===me?.id) && [j.title,c(j)?.address,j.date].join(" ").toLowerCase().includes(query.toLowerCase()))&&<tr><td colSpan={7} className="p-5 text-center text-muted-foreground">No property assignments match this search.</td></tr>}
+        </tbody></table></div>
+        <p className="text-xs text-muted-foreground">Changes are saved together. A completed assignment remains editable until its configured deadline; an owner can reopen it after the deadline.</p>
+      </section>}
       {page === "board" && batch && (
         <section className="grid gap-4" aria-label="Created service assignments">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -2149,14 +2177,23 @@ function crewInsights(data: Data, userId: string, today: string, adjustment: num
     job.crew.includes(userId) && job.date <= today && job.status !== "Cancelled");
   const updates = new Set(data.updates.filter(update => update.user_id === userId)
     .map(update => update.assignment_id));
-  const ended = data.times.filter(entry => entry.user_id === userId && entry.ended_at);
-  const finished = new Set(ended.filter(entry => entry.assignment_id).map(entry => entry.assignment_id));
-  const shifts = ended.filter(entry => !entry.assignment_id);
+  const communications=jobs.filter(job=>(job.eta&&job.etaBy===userId)||updates.has(job.id)).length;
+  const reviewed=jobs.filter(job=>job.reviewState==="Accepted"||job.reviewState==="Changes requested");
+  const accepted=reviewed.filter(job=>job.reviewState==="Accepted").length;
+  const submissions=jobs.flatMap(job=>Object.values(job.duties??{}).filter(duty=>duty.member===userId&&duty.submitted&&job.onsiteTimes?.[userId]?.end).map(duty=>Math.max(0,Date.parse(duty.submitted!)-Date.parse(job.onsiteTimes![userId].end!))));
+  const submissionScore=submissions.length?submissions.reduce((sum,delay)=>sum+Math.max(0,100-delay/14400000*100),0)/submissions.length:null;
+  const mobileStamps=jobs.flatMap(job=>["arrival","start","end","departure"].map(action=>job.onsiteTimes?.[userId]?.[action as OnsiteMilestone]));
+  const timed=jobs.flatMap(job=>{
+    const start=job.onsiteTimes?.[userId]?.start,end=job.onsiteTimes?.[userId]?.end;
+    if(!start||!end||Date.parse(end)<=Date.parse(start)||!job.minutes)return[];
+    return[Math.min(100,job.minutes*60000/(Date.parse(end)-Date.parse(start))*100)];
+  });
   const metrics = [
-    { label: "ETA updates", count: jobs.filter(job => job.eta && job.etaBy === userId).length, total: jobs.length },
-    { label: "Work finish records", count: jobs.filter(job => finished.has(job.id)).length, total: jobs.length },
-    { label: "Break reporting", count: shifts.filter(entry => entry.breaks?.length).length, total: shifts.length },
-    { label: "Office updates", count: jobs.filter(job => updates.has(job.id)).length, total: jobs.length },
+    { label: "Communication updates", count: communications, total: jobs.length },
+    ...(reviewed.length?[{label:"Work quality approval",count:accepted,total:reviewed.length}]:[]),
+    ...(timed.length?[{label:"Time efficiency",count:timed.reduce((a,b)=>a+b,0)/timed.length,total:100}]:[]),
+    ...(submissionScore!==null?[{label:"Submission turnaround",count:submissionScore,total:100}]:[]),
+    ...(mobileStamps.length?[{label:"Mobile milestone tracking",count:mobileStamps.filter(Boolean).length,total:mobileStamps.length}]:[]),
   ];
   const measured = metrics.filter(metric => metric.total > 0);
   const score = measured.length
@@ -2201,8 +2238,8 @@ function CrewInsights({ data, people, today, onReview }: {
       <div className="flex items-start gap-3 rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">
         <TrendingUp size={18} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
         <div>
-          <p>Available metrics from visible assignments and finished shifts are weighted equally. Supervisor adjustments add or subtract points.</p>
-          <p className="mt-1 text-xs">Break reporting shows finished shifts with a recorded break. These scores are for review and don’t affect pay.</p>
+          <p>Communication updates, approved work reviews, recorded time efficiency, submission turnaround, and mobile milestone activity are averaged equally when data is available. Supervisor adjustments add or subtract points.</p>
+          <p className="mt-1 text-xs">This provisional score is for review only and does not affect pay. Submission turnaround scores down to zero over four hours; there is no separate image-quality rubric yet.</p>
         </div>
       </div>
       {!people.length && <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">No crew profiles are available to review.</p>}

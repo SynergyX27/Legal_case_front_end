@@ -390,6 +390,7 @@ function Page() {
 }
 
 type CaseService = {
+  evidence?:{kind:string;id:string}[];
   id: string; title: string; date: string; time: string; status: string;
   invoiceId?: string | null; invoiceNumber?: string | null;
 };
@@ -439,6 +440,7 @@ function CaseServices({ caseId, canInvoice }: { caseId: string; canInvoice: bool
                 <a className="text-sm font-medium text-primary hover:underline" href={"/task-board?assignment=" + encodeURIComponent(service.id)}>{service.title}</a>
                 <p className="text-xs text-muted-foreground">{service.date} · {service.time} · {service.status}</p>
               </div>
+              {!!service.evidence?.length && <div className="flex flex-wrap gap-3">{service.evidence.map((f,i)=><a key={f.id} href={"/api/taskboard/files/"+encodeURIComponent(f.id)} className="text-xs underline">{f.kind} photo {i+1}</a>)}</div>}
               {service.invoiceId && <a target="_blank" rel="noopener noreferrer" className="text-sm text-primary hover:underline"
                 href={"/api/taskboard/service-invoices/" + encodeURIComponent(service.invoiceId) + "/pdf"}>Invoice SV-{service.invoiceNumber}</a>}
             </li>

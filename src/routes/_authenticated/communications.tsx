@@ -1,3 +1,4 @@
+import {AssignmentChat} from "@/components/taskboard/assignment-chat";
 import { createFileRoute } from "@tanstack/react-router";
 import { MessageCircle } from "lucide-react";
 import { PageHeader } from "@/components/lf/ui-bits";
@@ -27,6 +28,7 @@ function Page() {
           </Button>
         }
       />
+      {me && ["owner","manager","crew"].includes(me.role) && <AssignmentChat userId={me.id} canSend={me.role!=="manager" || !!me.permissions?.["cases.edit"]}/>}
       <div className="messaging-workspace">
         <MessengerPanel initialPerson={person} key={me?.id} />
       </div>

@@ -1,3 +1,4 @@
+import {FieldReport} from "./field-report";
 import {PropertyDuties,dutyNames,type Duties} from "./property-duties";
 import { useEffect, useId, useRef, useState } from "react";
 import { Switch } from "@/components/ui/switch";
@@ -62,6 +63,7 @@ type OnsiteTimes = Partial<Record<OnsiteMilestone, string>>;
 
 type Job = {
   duties?: Duties;
+  chatGrants?:Record<string,string[]>;
   onsiteTimes?: Record<string, OnsiteTimes>;
   editWindowHours?: number;
   editUntil?: string | null;
@@ -165,6 +167,7 @@ export function TaskBoard() {
     [assignmentMap, setAssignmentMap] = useState<AssignmentMapSelection | null>(null),
     [selectedDay, setSelectedDay] = useState(() => localDate(new Date())),
     [use24HourTime, setUse24HourTime] = useState(false),
+    [breakMinutes,setBreakMinutes]=useState(15),
     [query, setQuery] = useState(""),
     [filter, setFilter] = useState("All"),
     [crewFilter, setCrewFilter] = useState(""),
@@ -344,7 +347,7 @@ export function TaskBoard() {
     j.status === "Completed" && !!j.editUntil && new Date(j.editUntil).getTime() <= now;
   const canProfile = (p: any) => me?.role === "owner" || p.manager_id === me?.id;
   const clock = (action: string, assignmentId?: string, confirm = false) =>
-    mutate("/clock", { action, assignmentId, confirm });
+    mutate("/clock", { action, assignmentId, confirm,...(action==="break"?{breakMinutes}:{}) });
   async function openFile(f: any) {
     setBusy(true);
     try {
@@ -736,6 +739,7 @@ export function TaskBoard() {
       {detailTab==="Crew" && me && <PropertyDuties key={selected.id} job={selected} user={me.id}
         manage={(canManage(selected) && (me.role==="owner" || can(me,"cases.edit"))) || selected.leadId===me.id} closed={assignmentLocked(selected)||selected.status==="Cancelled"} busy={busy}
         name={id=>p(id)?.name || id} assign={(kind,member,expected)=>void mutate("/assignments/"+encodeURIComponent(selected.id)+"/duty",{kind,member,expected})}
+        release={office ? (kind,file,enable)=>void mutate("/assignments/"+encodeURIComponent(selected.id)+"/release",{kind,file,enable}) : undefined}
         view={id=>void openFile({id,name:"Property task photo",mime:"image/jpeg"})}
         upload={(kind,files,count)=>void upload(files,{assignmentId:selected.id,dutyKind:kind,...(count!==undefined?{lockCount:count}:{})})}/>}
       {detailTab === "Crew" && (
@@ -756,6 +760,7 @@ export function TaskBoard() {
                   <span className="tb-avatar small" aria-hidden="true">{initial(p(id)?.name || "Crew")}</span>
                   <span className="min-w-0 text-sm">
                     <b className="block">{p(id)?.name || "Crew member"}</b>
+                    {office && selected.leadId && id!==selected.leadId && <label><input type="checkbox" disabled={busy} checked={(selected.chatGrants?.[selected.leadId]??[]).includes(id)} onChange={e=>void mutate("/assignments/"+selected.id+"/chat-access",{member:id,enable:e.target.checked})}/>Give lead access to conversation</label>}
                     <small className="block text-muted-foreground">{id === selected.leadId ? "Crew lead" : "Crew member"}</small>
                   </span>
                 </li>
@@ -1244,7 +1249,7 @@ export function TaskBoard() {
         {[
           ["board", office ? "Task Board" : "My assignments"],
           ["crew", office ? "Crew directory" : "My profile"],
-          ["time", "Time & Attendance"],
+          ["time", "Time & Attendance"],["inbox","Property inbox"],["clock","Clock"],
           ...(office || data.jobs.some(j=>j.leadId===me?.id)?[["duties","Property assignments"]]:[]),
           ...(office
             ? [
@@ -1300,6 +1305,7 @@ export function TaskBoard() {
                 </Button>
               ) : (
                 <>
+                  {!day.break_started_at && <label>Break duration<select value={breakMinutes} onChange={e=>setBreakMinutes(Number(e.target.value))}>{[15,30,45,60].map(m=><option key={m} value={m}>{m} min</option>)}</select></label>}
                   <Button className="min-h-11 flex-1 rounded-xl sm:flex-none" variant={day.break_started_at ? "default" : "outline"}
                     disabled={busy} onClick={() => clock(day.break_started_at ? "resume" : "break")}>
                     {day.break_started_at ? <Play size={16} /> : <Pause size={16} />}
@@ -1352,6 +1358,8 @@ export function TaskBoard() {
             {pendingDays > 0 && <p className="mt-3 text-sm text-muted-foreground">Approve overlapping case hours before approving a working day.</p>}
           </section>
       )}
+      {page==="clock" && me && <FieldReport people={office?data.people.filter(person=>canProfile(person)):data.people.filter(person=>person.id===me.id)} groups={office?data.groups:[]} edit={office && (me.role==="owner" || can(me,"cases.edit"))}/>}
+      {page==="inbox" && me && <AssignmentChat userId={me.id} canSend={me.role!=="manager" || can(me,"cases.edit")}/>}
       {page==="duties" && <section className="tb-panel space-y-3"><h2>Property assignments</h2>
         <label>Find property<input value={query} onChange={e=>setQuery(e.target.value)}/></label>
         {data.jobs.filter(j=>(office||j.leadId===me?.id) && [j.title,c(j)?.address,j.date].join(" ").toLowerCase().includes(query.toLowerCase())).map(j=><fieldset key={j.id} className="rounded-lg border p-3">

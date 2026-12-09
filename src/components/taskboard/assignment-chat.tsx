@@ -11,12 +11,13 @@ function mergeMessages(existing: Message[], incoming: Message[]) {
   return [...byId.values()].sort((a, b) => a.id.length - b.id.length || a.id.localeCompare(b.id));
 }
 
-export function AssignmentChat({ assignmentId, userId, canSend }: {
+function PrivateThread({ assignmentId, member,userId, canSend }: {
+  member:string;
   assignmentId: string;
   userId: string;
   canSend: boolean;
 }) {
-  const url = "/taskboard/assignments/" + encodeURIComponent(assignmentId) + "/messages";
+  const url = "/taskboard/assignments/" + encodeURIComponent(assignmentId) + "/private/"+encodeURIComponent(member)+"/messages";
   const [messages, setMessages] = useState<Message[]>([]);
   const [older, setOlder] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -133,7 +134,7 @@ export function AssignmentChat({ assignmentId, userId, canSend }: {
     <section className="tb-panel space-y-4" aria-label="Assignment chat">
       <div>
         <h3>Assignment chat</h3>
-        <p className="text-muted-foreground">Shared with the assigned crew, case manager, and owner.</p>
+        <p className="text-muted-foreground">Private property conversation with the office and authorized participants.</p>
       </div>
       {older && <Button type="button" variant="outline" size="sm" disabled={paging} onClick={loadOlder}>
         {paging ? "Loading…" : "Load older messages"}
@@ -171,4 +172,16 @@ export function AssignmentChat({ assignmentId, userId, canSend }: {
       {actionError && <p role="alert" className="text-destructive">{actionError}</p>}
     </section>
   );
+}
+
+type Row={assignment:string;member:string;name:string;title:string;address:string;unread:number};
+export function AssignmentChat({assignmentId,userId,canSend}:{assignmentId?:string;userId:string;canSend:boolean}){
+ const [q,search]=useState(""),[rows,list]=useState<Row[]>([]),[key,choose]=useState(""),[error,fail]=useState("");
+ useEffect(()=>{let active=true,rev=0;async function load(){const n=++rev;try{const r=await api<Row[]>("/taskboard/inbox?"+new URLSearchParams({q,...(assignmentId?{assignment:assignmentId}:{})}));if(active&&n===rev){list(r);fail("");}}catch(e){if(active&&n===rev){list([]);fail((e as Error).message);}}}
+ const initial=setTimeout(load,100),timer=setInterval(()=>{if(!document.hidden)void load()},5000);
+ window.addEventListener("legalflow-assignment-chat",load);return()=>{active=false;clearInterval(timer);clearTimeout(initial);window.removeEventListener("legalflow-assignment-chat",load);};},[q,userId,assignmentId]);
+ const thread=rows.find(r=>JSON.stringify([r.assignment,r.member])===key) || (assignmentId && rows.length===1?rows[0]:undefined);
+ return <section className="tb-panel space-y-3"><h3>Property inbox</h3><label>Find crew, address or message<input value={q} maxLength={200} onChange={e=>search(e.target.value)}/></label>
+ {error && <p role="alert">{error}</p>}<div className="max-h-56 overflow-y-auto">{rows.map(r=><Button variant="outline" key={JSON.stringify([r.assignment,r.member])} onClick={()=>choose(JSON.stringify([r.assignment,r.member]))}>{r.name} · {r.address||r.title}{r.unread>0 && " · "+r.unread+" unread"}</Button>)}</div>
+ {thread && <PrivateThread key={JSON.stringify([thread.assignment,thread.member])} assignmentId={thread.assignment} member={thread.member} userId={userId} canSend={canSend}/>}</section>;
 }

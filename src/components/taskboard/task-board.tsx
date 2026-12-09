@@ -53,7 +53,16 @@ const workItemLabels = { unit: "Apartment / unit", grounds: "Grounds", other: "O
 const workItemPrice = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
 type ServiceLocation = { clientId: string; community: string; address: string; city: string; state: string; county: string; zip: string };
+const onsiteMilestones = [
+  ["arrival", "Arrival"], ["start", "Start"], ["end", "End"], ["departure", "Departure"],
+] as const;
+type OnsiteMilestone = typeof onsiteMilestones[number][0];
+type OnsiteTimes = Partial<Record<OnsiteMilestone, string>>;
+
 type Job = {
+  onsiteTimes?: Record<string, OnsiteTimes>;
+  editWindowHours?: number;
+  editUntil?: string | null;
   id: string;
   caseId: string | null;
   managerId?: string;
@@ -329,6 +338,8 @@ export function TaskBoard() {
     person = data?.people.find((p) => p.id === personId);
   const canManage = (j: Job) =>
     me?.role === "owner" || (me?.role === "manager" && c(j)?.managerId === me.id);
+  const assignmentLocked = (j: Job) =>
+    j.status === "Completed" && !!j.editUntil && new Date(j.editUntil).getTime() <= now;
   const canProfile = (p: any) => me?.role === "owner" || p.manager_id === me?.id;
   const clock = (action: string, assignmentId?: string, confirm = false) =>
     mutate("/clock", { action, assignmentId, confirm });
@@ -488,7 +499,7 @@ export function TaskBoard() {
     <article
       key={j.id}
       className={`tb-job ${jobId === j.id ? "tb-selected-assignment" : ""} ${j.status === "In Progress" ? "in-progress" : ""} ${active?.assignment_id === j.id ? "tb-current-work" : ""}`}
-      draggable={!fromProfile && canManage(j)}
+      draggable={!fromProfile && canManage(j) && !assignmentLocked(j)}
       onDragStart={(e) => e.dataTransfer.setData("text/plain", j.id)}
     >
       <button className="tb-job-main" aria-pressed={jobId === j.id} onClick={() => fromProfile ? openProfileAssignment(j.id) : setJob(j.id)}>
@@ -497,7 +508,7 @@ export function TaskBoard() {
             <Clock size={13} />
             {new Date(j.date + "T12:00").toLocaleDateString("en-US", { month: "numeric", day: "numeric" })} · {assignmentTime(j.time, use24HourTime)}
           </span>
-          {!fromProfile && canManage(j) && <GripVertical size={14} />}
+          {!fromProfile && canManage(j) && !assignmentLocked(j) && <GripVertical size={14} />}
         </div>
         {active?.assignment_id === j.id && (
           <span className="tb-working-label">
@@ -725,7 +736,7 @@ export function TaskBoard() {
           <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
             <h3 className="!mb-0">Assigned crew</h3>
             {canManage(selected) && (
-              <Button type="button" variant="outline" size="sm" disabled={busy}
+              <Button type="button" variant="outline" size="sm" disabled={busy || assignmentLocked(selected)}
                 onClick={() => setDialog("edit")}>
                 <Users size={15} aria-hidden="true" /> Manage assigned crew
               </Button>
@@ -850,6 +861,18 @@ export function TaskBoard() {
 </section>}
       {detailTab === "Work hours" && <>
         {me?.role === "crew" && selected.crew.includes(me.id) && (
+          <OnsiteMilestones
+            times={selected.onsiteTimes?.[me.id]}
+            canRecord={action => selected.status !== "Cancelled" &&
+              (selected.status !== "Completed" || (action === "departure" && !assignmentLocked(selected)))}
+            disabled={busy}
+            onRecord={action => void mutate("/assignments/" + encodeURIComponent(selected.id) + "/onsite-time", { action })}
+          />
+        )}
+        {office && Object.entries(selected.onsiteTimes ?? {}).map(([member, times]) => (
+          <OnsiteMilestones key={member} times={times} name={p(member)?.name || "Crew member"} />
+        ))}
+        {me?.role === "crew" && selected.crew.includes(me.id) && (
           <section className="tb-panel space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
@@ -945,7 +968,15 @@ export function TaskBoard() {
               {canManage(selected) && (
                 <>
                   {detailTab !== "Crew" && (
-                    <Button variant="outline" onClick={() => setDialog("edit")}>
+                    assignmentLocked(selected) ? (
+                      <div className="grid gap-2">
+                        <p className="text-sm text-muted-foreground">The assignment edit window has closed.</p>
+                        {me?.role === "owner" && <Button type="button" variant="outline" disabled={busy}
+                          onClick={() => void mutate("/assignments/" + encodeURIComponent(selected.id) + "/reopen-editing", {})}>
+                          Reopen editing
+                        </Button>}
+                      </div>
+                    ) : <Button variant="outline" onClick={() => setDialog("edit")}>
                       Edit date, status & crew
                     </Button>
                   )}
@@ -1509,7 +1540,7 @@ export function TaskBoard() {
                           const j = data.jobs.find(
                             (j) => j.id === e.dataTransfer.getData("text/plain"),
                           );
-                          if (j && canManage(j)) void saveJob(j, { date, followCase: false });
+                          if (j && canManage(j) && !assignmentLocked(j)) void saveJob(j, { date, followCase: false });
                         }}
                       >
                         <header className="relative">
@@ -1568,7 +1599,7 @@ export function TaskBoard() {
                   onDrop={(e) => {
                     e.preventDefault();
                     const j = data.jobs.find((j) => j.id === e.dataTransfer.getData("text/plain"));
-                    if (j && canManage(j)) void saveJob(j, { status });
+                    if (j && canManage(j) && !assignmentLocked(j)) void saveJob(j, { status });
                   }}
                 >
                   <header>
@@ -2355,6 +2386,39 @@ function AssignmentCasePicker({ selected, onSelect }: {
   );
 }
 
+function OnsiteMilestones({
+  times = {}, name, canRecord, disabled, onRecord,
+}: {
+  times?: OnsiteTimes;
+  name?: string;
+  canRecord?: (action: OnsiteMilestone) => boolean;
+  disabled?: boolean;
+  onRecord?: (action: OnsiteMilestone) => void;
+}) {
+  return (
+    <section className="tb-panel space-y-3">
+      <h3>{name ? name + " · Onsite times" : "Your onsite times"}</h3>
+      <div className="grid grid-cols-2 gap-2">
+        {onsiteMilestones.map(([action, label], index) => {
+          const value = times[action];
+          const ready = index === 0 || !!times[onsiteMilestones[index - 1][0]];
+          return (
+            <div key={action} className="rounded-lg border p-3">
+              <strong>{label}</strong>
+              {value ? <time className="block text-sm tabular-nums" dateTime={value}>
+                {new Date(value).toLocaleString()}
+              </time> : onRecord ? <Button type="button" className="mt-2 w-full" variant="outline"
+                disabled={disabled || !ready || !canRecord?.(action)} onClick={() => onRecord(action)}>
+                Record {label.toLowerCase()}
+              </Button> : <p className="text-sm text-muted-foreground">Pending</p>}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 function AssignmentForm({
   data,
   job,
@@ -2448,6 +2512,7 @@ function AssignmentForm({
           date: scheduledDate,
           time: scheduledTime,
           minutes: Number(d.get("minutes")),
+          editWindowHours: Number(d.get("editWindowHours")),
           status: label(d, "status"),
           followCase: followsLinkedCase,
           instructions: label(d, "instructions"),
@@ -2520,6 +2585,12 @@ function AssignmentForm({
       <label>
         Time
         <input name="time" type="time" required={!followsLinkedCase} disabled={followsLinkedCase} className="disabled:cursor-not-allowed disabled:opacity-60" value={scheduledTime} onChange={(e) => setTime(e.target.value)} />
+      </label>
+      <label>
+        Edit window after completion
+        <select name="editWindowHours" defaultValue={job?.editWindowHours ?? 4}>
+          {[4, 6, 8, 10, 12].map(hours => <option key={hours} value={hours}>{hours} hours</option>)}
+        </select>
       </label>
       <label>
         Planned minutes

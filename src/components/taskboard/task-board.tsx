@@ -1,3 +1,4 @@
+import {PropertyDuties,dutyNames,type Duties} from "./property-duties";
 import { useEffect, useId, useRef, useState } from "react";
 import { Switch } from "@/components/ui/switch";
 import { AssignmentChat } from "./assignment-chat";
@@ -60,6 +61,7 @@ type OnsiteMilestone = typeof onsiteMilestones[number][0];
 type OnsiteTimes = Partial<Record<OnsiteMilestone, string>>;
 
 type Job = {
+  duties?: Duties;
   onsiteTimes?: Record<string, OnsiteTimes>;
   editWindowHours?: number;
   editUntil?: string | null;
@@ -361,7 +363,7 @@ export function TaskBoard() {
   }
   async function upload(
     files: FileList | null,
-    target: { assignmentId?: string; profileId?: string; workItemId?: string; phase?: "before" | "after" },
+    target: { dutyKind?:string; lockCount?:string; assignmentId?: string; profileId?: string; workItemId?: string; phase?: "before" | "after" },
   ) {
     if (!files) return;
     setBusy(true);
@@ -731,6 +733,11 @@ export function TaskBoard() {
                 <Button disabled={busy}>Save case update</Button>
               </form>
       </>}
+      {detailTab==="Crew" && me && <PropertyDuties key={selected.id} job={selected} user={me.id}
+        manage={(canManage(selected) && (me.role==="owner" || can(me,"cases.edit"))) || selected.leadId===me.id} closed={assignmentLocked(selected)||selected.status==="Cancelled"} busy={busy}
+        name={id=>p(id)?.name || id} assign={(kind,member,expected)=>void mutate("/assignments/"+encodeURIComponent(selected.id)+"/duty",{kind,member,expected})}
+        view={id=>void openFile({id,name:"Property task photo",mime:"image/jpeg"})}
+        upload={(kind,files,count)=>void upload(files,{assignmentId:selected.id,dutyKind:kind,...(count!==undefined?{lockCount:count}:{})})}/>}
       {detailTab === "Crew" && (
         <section className="tb-panel">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
@@ -1238,6 +1245,7 @@ export function TaskBoard() {
           ["board", office ? "Task Board" : "My assignments"],
           ["crew", office ? "Crew directory" : "My profile"],
           ["time", "Time & Attendance"],
+          ...(office || data.jobs.some(j=>j.leadId===me?.id)?[["duties","Property assignments"]]:[]),
           ...(office
             ? [
                 ["groups", "Crew groups"],
@@ -1344,6 +1352,15 @@ export function TaskBoard() {
             {pendingDays > 0 && <p className="mt-3 text-sm text-muted-foreground">Approve overlapping case hours before approving a working day.</p>}
           </section>
       )}
+      {page==="duties" && <section className="tb-panel space-y-3"><h2>Property assignments</h2>
+        <label>Find property<input value={query} onChange={e=>setQuery(e.target.value)}/></label>
+        {data.jobs.filter(j=>(office||j.leadId===me?.id) && [j.title,c(j)?.address,j.date].join(" ").toLowerCase().includes(query.toLowerCase())).map(j=><fieldset key={j.id} className="rounded-lg border p-3">
+          <legend>{c(j)?.address || j.title} · {j.date}</legend><div className="grid gap-2 md:grid-cols-5">
+          {dutyNames.map(kind=><label key={kind}>{kind}<select value={j.duties?.[kind]?.member||""}
+          disabled={busy || !!j.duties?.[kind]?.submitted || assignmentLocked(j)||j.status==="Cancelled"|| (me?.role==="manager" && !can(me,"cases.edit"))}
+          onChange={e=>void mutate("/assignments/"+encodeURIComponent(j.id)+"/duty",{kind,member:e.target.value||null,expected:j.duties?.[kind]?.member??null})}>
+          <option value="">Unassigned</option>{j.crew.map(id=><option key={id} value={id}>{p(id)?.name||id}</option>)}</select></label>)}</div>
+        </fieldset>)}</section>}
       {page === "board" && batch && (
         <section className="grid gap-4" aria-label="Created service assignments">
           <div className="flex flex-wrap items-center justify-between gap-3">

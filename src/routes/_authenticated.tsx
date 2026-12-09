@@ -19,7 +19,7 @@ function AuthLayout() {
   useEffect(() => {
     if (ready && (!session || me?.status !== "Active")) nav({ to: "/" });
   }, [ready, session, me?.status, nav]);
-  useEffect(()=>{if(ready && me?.role === "crew" && section !== "task-board") nav({to:"/task-board" as any});},[ready,me?.role,section,nav]);
+  useEffect(()=>{if(ready && me?.role === "crew" && section !== "task-board" && section !== "communications") nav({to:"/task-board" as any});},[ready,me?.role,section,nav]);
   if (!ready || !session || me?.status !== "Active") {
     return (
       <div className="grid min-h-dvh place-items-center bg-background px-6">
@@ -34,16 +34,20 @@ function AuthLayout() {
       </div>
     );
   }
+  const content = canAccess(me, section === "ai-insights" ? "ai" : section) ? (
+    <Outlet />
+  ) : (
+    <p className="rounded-lg border bg-card p-8">
+      This section is not available for your role.
+    </p>
+  );
+  if (section === "communications") {
+    return <div className="h-dvh min-h-0 overflow-hidden bg-background">{content}</div>;
+  }
   return (
     <AppShell>
       {me.role !== "crew" && <PaymentMode />}
-      {canAccess(me, section === "ai-insights" ? "ai" : section) ? (
-        <Outlet />
-      ) : (
-        <p className="rounded-lg border bg-card p-8">
-          This section is not available for your role.
-        </p>
-      )}
+      {content}
     </AppShell>
   );
 }

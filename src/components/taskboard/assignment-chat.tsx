@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Send } from "lucide-react";
+import { ArrowLeft, MessageSquare, Search, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 
@@ -11,11 +11,14 @@ function mergeMessages(existing: Message[], incoming: Message[]) {
   return [...byId.values()].sort((a, b) => a.id.length - b.id.length || a.id.localeCompare(b.id));
 }
 
-function PrivateThread({ assignmentId, member,userId, canSend }: {
+function PrivateThread({ assignmentId, member,userId, canSend, fullScreen = false, conversation, onBack }: {
   member:string;
   assignmentId: string;
   userId: string;
   canSend: boolean;
+  fullScreen?: boolean;
+  conversation?: Row;
+  onBack?: () => void;
 }) {
   const url = "/taskboard/assignments/" + encodeURIComponent(assignmentId) + "/private/"+encodeURIComponent(member)+"/messages";
   const [messages, setMessages] = useState<Message[]>([]);
@@ -131,57 +134,87 @@ function PrivateThread({ assignmentId, member,userId, canSend }: {
   }
 
   return (
-    <section className="tb-panel space-y-4" aria-label="Assignment chat">
-      <div>
-        <h3>Assignment chat</h3>
-        <p className="text-muted-foreground">Private property conversation with the office and authorized participants.</p>
-      </div>
-      {older && <Button type="button" variant="outline" size="sm" disabled={paging} onClick={loadOlder}>
-        {paging ? "Loading…" : "Load older messages"}
-      </Button>}
-      {loadError && <p role="alert" className="text-destructive">{loadError}</p>}
-      <div ref={log} aria-label="Messages" tabIndex={0}
-        className="max-h-80 min-h-24 space-y-3 overflow-y-auto rounded-xl bg-muted/30 p-3"
-        onScroll={event => {
-          const el = event.currentTarget;
-          stickToBottom.current = el.scrollHeight - el.clientHeight - el.scrollTop < 32;
-        }}>
-        {loading && <p role="status">Loading messages…</p>}
-        {!loading && !loadError && !messages.length && <p className="text-muted-foreground">No messages yet.</p>}
-        {messages.map(message => (
-          <article key={message.id} className={`w-fit max-w-[90%] rounded-xl border px-3 py-2 ${message.authorId === userId ? "ml-auto bg-primary/10" : "bg-card"}`}>
-            <div className="flex flex-wrap items-baseline gap-x-2 text-xs">
-              <strong>{message.authorId === userId ? "You" : message.authorName}</strong>
-              <time dateTime={message.sentAt} className="text-muted-foreground">{new Date(message.sentAt).toLocaleString()}</time>
-            </div>
-            <p className="whitespace-pre-wrap break-words">{message.body}</p>
-          </article>
-        ))}
-      </div>
-      {canSend && (
-        <form onSubmit={event => { event.preventDefault(); void send(); }}>
-          <label>Message
-            <textarea rows={3} value={draft} maxLength={4000} disabled={sending}
-              onChange={event => setDraft(event.target.value)} />
-          </label>
-          <Button disabled={!draft.trim() || sending || !!loadError}>
-            <Send size={15} /> {sending ? "Sending…" : "Send message"}
-          </Button>
-        </form>
+    <section className={fullScreen ? "flex h-full min-h-0 flex-col bg-background" : "tb-panel space-y-4"} aria-label="Assignment chat">
+      {fullScreen ? (
+        <header className="flex min-h-[76px] items-center gap-3 border-b px-4 sm:px-6">
+          {onBack && <Button type="button" variant="ghost" size="icon" className="md:hidden" onClick={onBack} aria-label="Back to conversations"><ArrowLeft /></Button>}
+          <div className="grid size-11 shrink-0 place-items-center rounded-full bg-primary/10 font-semibold text-primary">{conversation?.name.split(/\s+/).map(part=>part[0]).slice(0,2).join("").toUpperCase() || "LF"}</div>
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-base font-semibold">{conversation?.name || "Assignment conversation"}</h2>
+            <p className="truncate text-sm text-muted-foreground">{conversation?.address || conversation?.title || "Private property conversation"}</p>
+          </div>
+          <span className="hidden rounded-full bg-muted px-3 py-1 text-xs text-muted-foreground sm:inline-flex">Assignment chat</span>
+        </header>
+      ) : (
+        <div><h3>Assignment chat</h3><p className="text-muted-foreground">Private property conversation with the office and authorized participants.</p></div>
       )}
-      {actionError && <p role="alert" className="text-destructive">{actionError}</p>}
+      <div className={fullScreen ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "space-y-4"}>
+        <div className={fullScreen ? "flex min-h-0 flex-1 flex-col bg-muted/20" : "space-y-3"}>
+          {older && <div className={fullScreen ? "border-b px-4 py-2 text-center" : ""}><Button type="button" variant="outline" size="sm" disabled={paging} onClick={loadOlder}>{paging ? "Loading…" : "Load older messages"}</Button></div>}
+          {loadError && <p role="alert" className="px-4 py-2 text-sm text-destructive">{loadError}</p>}
+          <div ref={log} aria-label="Messages" tabIndex={0}
+            className={fullScreen ? "flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-5 sm:px-8" : "max-h-80 min-h-24 space-y-3 overflow-y-auto rounded-xl bg-muted/30 p-3"}
+            onScroll={event => { const el = event.currentTarget; stickToBottom.current = el.scrollHeight - el.clientHeight - el.scrollTop < 32; }}>
+            {loading && <p role="status" className="m-auto text-sm text-muted-foreground">Loading messages…</p>}
+            {!loading && !loadError && !messages.length && <p className="m-auto text-sm text-muted-foreground">No messages yet. Start the conversation below.</p>}
+            {messages.map(message => (
+              <article key={message.id} className={`w-fit max-w-[88%] rounded-2xl px-4 py-2.5 shadow-sm ${message.authorId === userId ? "ml-auto rounded-br-md bg-primary text-primary-foreground" : "rounded-bl-md border bg-card"}`}>
+                <div className={`mb-1 flex flex-wrap items-baseline gap-x-2 text-xs ${message.authorId === userId ? "text-primary-foreground/75" : "text-muted-foreground"}`}>
+                  <strong className={message.authorId === userId ? "text-primary-foreground" : "text-foreground"}>{message.authorId === userId ? "You" : message.authorName}</strong>
+                  <time dateTime={message.sentAt}>{new Date(message.sentAt).toLocaleString([], {dateStyle:"medium",timeStyle:"short"})}</time>
+                </div>
+                <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{message.body}</p>
+              </article>
+            ))}
+          </div>
+        </div>
+        {canSend && (
+          <form className={fullScreen ? "border-t bg-background p-3 sm:px-6 sm:py-4" : "space-y-2"} onSubmit={event => { event.preventDefault(); void send(); }}>
+            <div className="flex items-end gap-2">
+              <label className="sr-only" htmlFor={fullScreen ? "full-message-draft" : "assignment-message-draft"}>Message</label>
+              <textarea id={fullScreen ? "full-message-draft" : "assignment-message-draft"} rows={fullScreen ? 2 : 3} value={draft} maxLength={4000} disabled={sending}
+                placeholder="Write a message…" className={fullScreen ? "min-h-12 flex-1 resize-none rounded-2xl border bg-muted/30 px-4 py-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" : "w-full"}
+                onChange={event => setDraft(event.target.value)} />
+              <Button className={fullScreen ? "h-11 rounded-full px-4" : ""} disabled={!draft.trim() || sending || !!loadError} aria-label="Send message">
+                <Send size={16} /> <span className={fullScreen ? "hidden sm:inline" : ""}>{sending ? "Sending…" : fullScreen ? "Send" : "Send message"}</span>
+              </Button>
+            </div>
+            {actionError && <p role="alert" className="pt-2 text-sm text-destructive">{actionError}</p>}
+          </form>
+        )}
+      </div>
     </section>
   );
 }
 
-type Row={assignment:string;member:string;name:string;title:string;address:string;unread:number};
-export function AssignmentChat({assignmentId,userId,canSend}:{assignmentId?:string;userId:string;canSend:boolean}){
+type Row={assignment:string;member:string;name:string;title:string;address:string;unread:number;preview?:string|null;lastAt?:string|null};
+function shortTime(value?:string|null){if(!value)return "";const date=new Date(value);if(Number.isNaN(date.getTime()))return "";const now=new Date();return date.toDateString()===now.toDateString()?date.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):date.toLocaleDateString([],{month:"short",day:"numeric"});}
+export function AssignmentChat({assignmentId,userId,canSend,fullScreen=false}:{assignmentId?:string;userId:string;canSend:boolean;fullScreen?:boolean}){
  const [q,search]=useState(""),[rows,list]=useState<Row[]>([]),[key,choose]=useState(""),[error,fail]=useState("");
  useEffect(()=>{let active=true,rev=0;async function load(){const n=++rev;try{const r=await api<Row[]>("/taskboard/inbox?"+new URLSearchParams({q,...(assignmentId?{assignment:assignmentId}:{})}));if(active&&n===rev){list(r);fail("");}}catch(e){if(active&&n===rev){list([]);fail((e as Error).message);}}}
  const initial=setTimeout(load,100),timer=setInterval(()=>{if(!document.hidden)void load()},5000);
  window.addEventListener("legalflow-assignment-chat",load);return()=>{active=false;clearInterval(timer);clearTimeout(initial);window.removeEventListener("legalflow-assignment-chat",load);};},[q,userId,assignmentId]);
  const thread=rows.find(r=>JSON.stringify([r.assignment,r.member])===key) || (assignmentId && rows.length===1?rows[0]:undefined);
+ if(fullScreen) return <section className="flex min-h-0 flex-1 overflow-hidden bg-card" aria-label="Messages inbox">
+   <aside className={`${thread ? "hidden md:flex" : "flex"} w-full shrink-0 flex-col border-r md:w-[340px] lg:w-[390px]`}>
+     <div className="border-b px-4 pb-4 pt-5 sm:px-5"><div className="mb-4 flex items-center justify-between"><div><h2 className="text-lg font-semibold">Inbox</h2><p className="text-xs text-muted-foreground">Property and crew conversations</p></div><span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium">{rows.length}</span></div>
+       <label className="relative block"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"/><span className="sr-only">Search crew, address or message</span><input className="h-10 w-full rounded-full border bg-muted/40 pl-9 pr-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" placeholder="Search crew, address or message" value={q} maxLength={200} onChange={e=>search(e.target.value)}/></label>
+     </div>
+     {error && <p role="alert" className="px-4 py-3 text-sm text-destructive">{error}</p>}
+     <div className="min-h-0 flex-1 overflow-y-auto">
+       {!rows.length && !error && <div className="px-6 py-14 text-center"><MessageSquare className="mx-auto mb-3 size-8 text-muted-foreground/60"/><p className="font-medium">No conversations found</p><p className="mt-1 text-sm text-muted-foreground">Try a different name, address, or keyword.</p></div>}
+       {rows.map(r=>{const id=JSON.stringify([r.assignment,r.member]),active=id===key;return <button type="button" key={id} onClick={()=>choose(id)} className={`flex w-full items-start gap-3 border-b px-4 py-4 text-left transition-colors hover:bg-muted/50 ${active?"bg-primary/5":""}`}>
+         <span className="grid size-11 shrink-0 place-items-center rounded-full bg-primary/10 text-sm font-semibold text-primary">{r.name.split(/\s+/).map(part=>part[0]).slice(0,2).join("").toUpperCase()}</span>
+         <span className="min-w-0 flex-1"><span className="flex items-center justify-between gap-2"><strong className="truncate text-sm">{r.name}</strong><time className="shrink-0 text-[11px] text-muted-foreground">{shortTime(r.lastAt)}</time></span><span className="mt-0.5 block truncate text-xs text-muted-foreground">{r.address||r.title}</span><span className="mt-1 flex items-center justify-between gap-2"><span className="truncate text-xs text-muted-foreground">{r.preview||r.title||"Assignment conversation"}</span>{r.unread>0&&<span className="grid min-h-5 min-w-5 shrink-0 place-items-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">{r.unread}</span>}</span></span>
+       </button>})}
+     </div>
+   </aside>
+   <div className={`${thread ? "flex" : "hidden md:flex"} min-w-0 flex-1 flex-col`}>
+     {thread?<PrivateThread key={JSON.stringify([thread.assignment,thread.member])} assignmentId={thread.assignment} member={thread.member} userId={userId} canSend={canSend} fullScreen conversation={thread} onBack={()=>choose("")}/>:<div className="m-auto hidden max-w-sm px-8 text-center md:block"><span className="mx-auto mb-4 grid size-16 place-items-center rounded-full bg-primary/10 text-primary"><MessageSquare className="size-7"/></span><h2 className="text-lg font-semibold">Your messages</h2><p className="mt-2 text-sm text-muted-foreground">Choose a conversation to see the full thread and reply.</p></div>}
+   </div>
+ </section>;
  return <section className="tb-panel space-y-3"><h3>Property inbox</h3><label>Find crew, address or message<input value={q} maxLength={200} onChange={e=>search(e.target.value)}/></label>
  {error && <p role="alert">{error}</p>}<div className="max-h-56 overflow-y-auto">{rows.map(r=><Button variant="outline" key={JSON.stringify([r.assignment,r.member])} onClick={()=>choose(JSON.stringify([r.assignment,r.member]))}>{r.name} · {r.address||r.title}{r.unread>0 && " · "+r.unread+" unread"}</Button>)}</div>
- {thread && <PrivateThread key={JSON.stringify([thread.assignment,thread.member])} assignmentId={thread.assignment} member={thread.member} userId={userId} canSend={canSend}/>}</section>;
+ {thread && <PrivateThread key={JSON.stringify([thread.assignment,thread.member])} assignmentId={thread.assignment} member={thread.member} userId={userId} canSend={canSend}/>}
+ </section>;
 }

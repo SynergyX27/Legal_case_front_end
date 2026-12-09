@@ -498,7 +498,7 @@ export const canAccess = (subject: string | User | null | undefined, section: st
     if (keys[section]) return can(subject, keys[section]);
   }
 
-  if (role === "crew") return ["task-board","notifications"].includes(section);
+  if (role === "crew") return ["task-board","notifications","communications"].includes(section);
   if (section === "task-board") {
     if(typeof subject==='string')return role==='owner'||role==='manager';
     return role==='owner'?(!subject?.roleProfile||subject.roleProfile==='super_admin'):role==='manager'&&(!subject?.roleProfile||can(subject,'cases.details'));

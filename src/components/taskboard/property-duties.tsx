@@ -1,7 +1,7 @@
 import {useState} from "react";
 import {Button} from "@/components/ui/button";
 export const dutyNames=["SET-1","SET-2","TRA","VAL","LOC"] as const;
-export type Duties=Record<string,{member:string;submitted?:string;files?:string[];lockCount?:number}>;
+export type Duties=Record<string,{member:string;submitted?:string;lastEditedAt?:string;files?:string[];lockCount?:number}>;
 type Props={job:{id:string;crew:string[];duties?:Duties};user:string;manage:boolean;closed:boolean;busy:boolean;
   release?:(kind:string,file:string,enable:boolean)=>void;
   name:(id:string)=>string;assign:(kind:string,member:string|null,expected:string|null)=>void;

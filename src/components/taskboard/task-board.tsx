@@ -1007,7 +1007,7 @@ export function TaskBoard() {
                     assignmentLocked(selected) ? (
                       <div className="grid gap-2">
                         <p className="text-sm text-muted-foreground">The assignment edit window has closed.</p>
-                        {me?.role === "owner" && <Button type="button" variant="outline" disabled={busy}
+                        {(me?.role === "owner" || can(me, "cases.edit")) && <Button type="button" variant="outline" disabled={busy}
                           onClick={() => void mutate("/assignments/" + encodeURIComponent(selected.id) + "/reopen-editing", {})}>
                           Reopen editing
                         </Button>}
@@ -2182,6 +2182,11 @@ function crewInsights(data: Data, userId: string, today: string, adjustment: num
   const accepted=reviewed.filter(job=>job.reviewState==="Accepted").length;
   const submissions=jobs.flatMap(job=>Object.values(job.duties??{}).filter(duty=>duty.member===userId&&duty.submitted&&job.onsiteTimes?.[userId]?.end).map(duty=>Math.max(0,Date.parse(duty.submitted!)-Date.parse(job.onsiteTimes![userId].end!))));
   const submissionScore=submissions.length?submissions.reduce((sum,delay)=>sum+Math.max(0,100-delay/14400000*100),0)/submissions.length:null;
+  const lateDutyEdits=jobs.flatMap(job=>Object.values(job.duties??{}).filter(duty=>duty.member===userId&&duty.lastEditedAt&&job.editUntil).map(duty=>{
+    const windowHours=job.editWindowHours||4,completion=Date.parse(job.editUntil!)-windowHours*3600000;
+    return Math.max(0,100*(1-Math.max(0,Date.parse(duty.lastEditedAt!)-completion)/(windowHours*3600000)));
+  }));
+  const lateEditScore=lateDutyEdits.length?lateDutyEdits.reduce((sum,score)=>sum+score,0)/lateDutyEdits.length:null;
   const mobileStamps=jobs.flatMap(job=>["arrival","start","end","departure"].map(action=>job.onsiteTimes?.[userId]?.[action as OnsiteMilestone]));
   const timed=jobs.flatMap(job=>{
     const start=job.onsiteTimes?.[userId]?.start,end=job.onsiteTimes?.[userId]?.end;
@@ -2193,6 +2198,7 @@ function crewInsights(data: Data, userId: string, today: string, adjustment: num
     ...(reviewed.length?[{label:"Work quality approval",count:accepted,total:reviewed.length}]:[]),
     ...(timed.length?[{label:"Time efficiency",count:timed.reduce((a,b)=>a+b,0)/timed.length,total:100}]:[]),
     ...(submissionScore!==null?[{label:"Submission turnaround",count:submissionScore,total:100}]:[]),
+    ...(lateEditScore!==null?[{label:"On-time duty edits",count:lateEditScore,total:100}]:[]),
     ...(mobileStamps.length?[{label:"Mobile milestone tracking",count:mobileStamps.filter(Boolean).length,total:mobileStamps.length}]:[]),
   ];
   const measured = metrics.filter(metric => metric.total > 0);
@@ -2238,8 +2244,8 @@ function CrewInsights({ data, people, today, onReview }: {
       <div className="flex items-start gap-3 rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">
         <TrendingUp size={18} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
         <div>
-          <p>Communication updates, approved work reviews, recorded time efficiency, submission turnaround, and mobile milestone activity are averaged equally when data is available. Supervisor adjustments add or subtract points.</p>
-          <p className="mt-1 text-xs">This provisional score is for review only and does not affect pay. Submission turnaround scores down to zero over four hours; there is no separate image-quality rubric yet.</p>
+          <p>Communication updates, approved work reviews, recorded time efficiency, submission turnaround, on-time duty edits, and mobile milestone activity are averaged equally when data is available. Supervisor adjustments add or subtract points.</p>
+          <p className="mt-1 text-xs">This provisional score is for review only and does not affect pay. Submission turnaround scores down to zero over four hours; duty edits score against the assignment’s edit window. Photo review uses office approval until the client supplies a detailed image-quality rubric.</p>
         </div>
       </div>
       {!people.length && <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">No crew profiles are available to review.</p>}
@@ -2657,8 +2663,9 @@ function AssignmentForm({
       <label>
         Edit window after completion
         <select name="editWindowHours" defaultValue={job?.editWindowHours ?? 4}>
-          {[4, 6, 8, 10, 12].map(hours => <option key={hours} value={hours}>{hours} hours</option>)}
+          {[2, 4, 6, 8, 10, 12].map(hours => <option key={hours} value={hours}>{hours} hours</option>)}
         </select>
+        <small>The default is 4 hours. Longer edit windows can lower the crew KPI when work is changed or submitted late.</small>
       </label>
       <label>
         Planned minutes

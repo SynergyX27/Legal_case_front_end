@@ -18,8 +18,9 @@ type Maps = {
 };
 
 type MapsWindow = Window & { google?: { maps?: Maps }; legalFlowMapsReady?: () => void };
-const mapsKey = import.meta.env["VITE_GOOGLE_MAPS_BROWSER_KEY"]?.trim();
-const mapId = import.meta.env["VITE_GOOGLE_MAPS_MAP_ID"]?.trim() || "DEMO_MAP_ID";
+// Use static property access so Vite substitutes these build-time variables.
+const mapsKey = import.meta.env.VITE_GOOGLE_MAPS_BROWSER_KEY?.trim();
+const mapId = import.meta.env.VITE_GOOGLE_MAPS_MAP_ID?.trim() || "DEMO_MAP_ID";
 let loadingMaps: Promise<Maps> | undefined;
 
 function getMaps() {

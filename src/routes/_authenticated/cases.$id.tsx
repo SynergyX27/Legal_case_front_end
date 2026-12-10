@@ -6,6 +6,7 @@ import { useCaseViewLayout } from "@/lib/case-view-layout";
 import "@/styles/case-view-layout.css";
 import { Download, FileText, ImageIcon, Paperclip } from "lucide-react";
 import { WorkspaceAssignment } from "@/components/lf/workspace-assignment";
+import { ServiceInvoiceReview } from "@/components/taskboard/service-invoice-review";
 import { SingleCaseReport } from "@/components/lf/single-case-report";
 import { caseAmounts } from "@/lib/case-portfolio";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -398,7 +399,7 @@ type CaseService = {
 function CaseServices({ caseId, canInvoice }: { caseId: string; canInvoice: boolean }) {
   const [services, setServices] = useState<CaseService[] | null>(null);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [invoiceReviewId, setInvoiceReviewId] = useState("");
   const url = "/taskboard/cases/" + encodeURIComponent(caseId) + "/services";
   useEffect(() => {
     let active = true;
@@ -412,22 +413,12 @@ function CaseServices({ caseId, canInvoice }: { caseId: string; canInvoice: bool
   const complete = services?.find(service => service.status === "Completed" && !service.invoiceId);
 
   return (
+    <>
     <section className="rounded-xl border bg-card p-5" aria-label="Case service assignments">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-semibold">Service assignments</h2>
         {canInvoice && complete && (
-          <Button type="button" size="sm" disabled={busy} onClick={async () => {
-            setBusy(true);
-            try {
-              await api("/taskboard/assignments/" + encodeURIComponent(complete.id) + "/service-invoice", { method: "POST" });
-              setServices(await api<CaseService[]>(url));
-              toast.success("Service invoice created.");
-            } catch (error) {
-              toast.error((error as Error).message);
-            } finally {
-              setBusy(false);
-            }
-          }}>Create service invoice</Button>
+          <Button type="button" size="sm" onClick={() => setInvoiceReviewId(complete.id)}>Review service invoice</Button>
         )}
       </div>
       {error ? <p role="alert" className="text-sm text-destructive">{error}</p> :
@@ -447,5 +438,12 @@ function CaseServices({ caseId, canInvoice }: { caseId: string; canInvoice: bool
           ))}
         </ul>}
     </section>
+    <ServiceInvoiceReview
+      assignmentId={invoiceReviewId}
+      open={!!invoiceReviewId}
+      onOpenChange={open => !open && setInvoiceReviewId("")}
+      onCreated={async () => setServices(await api<CaseService[]>(url))}
+    />
+    </>
   );
 }

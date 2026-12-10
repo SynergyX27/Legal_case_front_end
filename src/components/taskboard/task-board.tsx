@@ -6,6 +6,7 @@ import { AssignmentChat } from "./assignment-chat";
 import { AssignmentMap, type AssignmentMapSelection } from "./assignment-map";
 import { can } from "@/lib/access";
 import { TaskDetailsDock } from "./task-details-dock";
+import { ServiceInvoiceReview } from "./service-invoice-review";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/store";
 import { Button } from "@/components/ui/button";
@@ -185,6 +186,7 @@ export function TaskBoard() {
     [personId, setPersonId] = useState(""),
     [profileTab, setProfileTab] = useState<CrewProfileTab>("Overview"),
     [dialog, setDialog] = useState(""),
+    [invoiceReviewId, setInvoiceReviewId] = useState(""),
     [caseToLink, setCaseToLink] = useState<AssignmentCase | null>(null),
     [now, setNow] = useState(Date.now()),
     [audit, setAudit] = useState<any[]>([]),
@@ -704,18 +706,7 @@ export function TaskBoard() {
             {selected.serviceInvoiceId ? (
               <Button asChild variant="outline"><a href={"/api/taskboard/service-invoices/" + encodeURIComponent(selected.serviceInvoiceId) + "/pdf"} target="_blank" rel="noopener noreferrer">Open invoice PDF</a></Button>
             ) : (
-              <Button disabled={busy} onClick={async () => {
-                setBusy(true);
-                try {
-                  await api("/taskboard/assignments/" + encodeURIComponent(selected.id) + "/service-invoice", { method: "POST" });
-                  await load();
-                  toast.success("Service invoice created.");
-                } catch (error) {
-                  toast.error((error as Error).message);
-                } finally {
-                  setBusy(false);
-                }
-              }}>Create service invoice</Button>
+              <Button disabled={busy} onClick={() => setInvoiceReviewId(selected.id)}>Review service invoice</Button>
             )}
           </section>
         )}
@@ -2079,6 +2070,12 @@ export function TaskBoard() {
             })()}
         </DialogContent>
       </Dialog>
+      <ServiceInvoiceReview
+        assignmentId={invoiceReviewId}
+        open={!!invoiceReviewId}
+        onOpenChange={open => !open && setInvoiceReviewId("")}
+        onCreated={load}
+      />
       {assignmentMap && <AssignmentMap selection={assignmentMap} onClose={() => setAssignmentMap(null)} />}
       <Dialog open={!!preview} onOpenChange={(v) => !v && setPreview(null)}>
         <DialogContent className="tb-dialog sm:max-w-[900px]">

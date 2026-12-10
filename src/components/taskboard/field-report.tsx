@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
+import { DriveMapPoint, LiveDriveMap } from "@/components/taskboard/live-drive-map";
 
 type Report = {
   locationOnly?: boolean;
@@ -72,6 +73,8 @@ export function FieldReport({
   const [group, setGroup] = useState("");
   const [period, setPeriod] = useState("day");
   const [viewers, setViewers] = useState<string[]>([]);
+  const [viewerSearch, setViewerSearch] = useState("");
+  const [savingAccess, setSavingAccess] = useState(false);
   const [choices, setChoices] = useState(people);
   const [day, setDay] = useState(() => {
     const today = new Date();
@@ -205,26 +208,38 @@ export function FieldReport({
     let active = true;
     setPoints([]);
     setVisits([]);
-    if (trip) {
-      void api<Visit[]>("/taskboard/drive/" + trip + "/visits")
+    if (!trip) return () => { active = false; };
+    const loadPoints = () =>
+      void api<DriveMapPoint[]>("/taskboard/drive/" + encodeURIComponent(trip) + "/points")
+        .then((result) => { if (active) setPoints(result); })
+        .catch((reason) => { if (active) fail((reason as Error).message); });
+    void api<Visit[]>("/taskboard/drive/" + encodeURIComponent(trip) + "/visits")
         .then((result) => {
           if (active) setVisits(result);
         })
         .catch((reason) => {
           if (active) fail((reason as Error).message);
         });
-      void api<Point[]>("/taskboard/drive/" + trip + "/points")
-        .then((result) => {
-          if (active) setPoints(result);
-        })
-        .catch((reason) => {
-          if (active) fail((reason as Error).message);
-        });
-    }
+    loadPoints();
+    const selected = trips.find((item) => item.id === trip);
+    const timer = selected && !selected.ended_at
+      ? window.setInterval(() => {
+          loadPoints();
+          void api<Trip[]>("/taskboard/drive")
+            .then((result) => {
+              if (!active) return;
+              setTrips(result
+                .filter((item) => item.user_id === member)
+                .sort((a, b) => b.started_at.localeCompare(a.started_at)));
+            })
+            .catch(() => {});
+        }, 10000)
+      : undefined;
     return () => {
       active = false;
+      if (timer) window.clearInterval(timer);
     };
-  }, [trip]);
+  }, [trip, member, trips.find((item) => item.id === trip)?.ended_at]);
 
   async function put(url: string, body: object) {
     try {
@@ -236,6 +251,7 @@ export function FieldReport({
   }
 
   async function saveGpsAccess() {
+    setSavingAccess(true);
     try {
       const result = await api<{ viewers: string[] }>(
         "/taskboard/field-clock/" + encodeURIComponent(member) + "/access",
@@ -245,6 +261,8 @@ export function FieldReport({
       refresh((value) => value + 1);
     } catch (reason) {
       fail((reason as Error).message);
+    } finally {
+      setSavingAccess(false);
     }
   }
 
@@ -258,6 +276,9 @@ export function FieldReport({
     return `${segmentColors[index % segmentColors.length]} ${startAngle}deg ${angle}deg`;
   });
   const selectedTrip = trips.find((item) => item.id === trip);
+  const additionalViewers = people
+    .filter((person) => person.id !== member)
+    .filter((person) => person.name.toLowerCase().includes(viewerSearch.trim().toLowerCase()));
   const categoryLabel = (key: string) => {
     const normalized = key.toLowerCase();
     if (normalized.includes("drive")) return "Drive time";
@@ -595,18 +616,22 @@ export function FieldReport({
                 {points.length} GPS {points.length === 1 ? "point" : "points"}
               </span>
             </div>
-            {points.length > 1 ? (
-              <div className="mt-4 rounded-xl border bg-background p-3">
-                <RouteTrace points={points} />
-                <div className="mt-2 flex justify-between text-xs text-muted-foreground">
-                  <span>Drive start</span><span>Latest position</span>
-                </div>
+            {points.length > 0 ? (
+              <div className="mt-4">
+                <LiveDriveMap
+                  points={points}
+                  live={!selectedTrip.ended_at}
+                  driveTitle={selectedTrip.title || "Crew drive"}
+                />
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Latest GPS update: {new Date(points[points.length - 1].at).toLocaleString()}
+                </p>
               </div>
             ) : (
               <p className="mt-4 rounded-lg bg-background p-3 text-sm text-muted-foreground">
                 {selectedTrip.ended_at
                   ? "This drive has no route points to display."
-                  : "Waiting for GPS points. Keep the crew app running with drive tracking enabled, then refresh this report."}
+                  : "Waiting for the crew device to send its first GPS point. The map will appear as soon as location sharing starts."}
               </p>
             )}
             {visits.length > 0 && (
@@ -657,19 +682,44 @@ export function FieldReport({
 
       {edit && (
         <details className={panel}>
-          <summary className="cursor-pointer list-none font-semibold">
-            <span>GPS visibility access</span>
+          <summary className="cursor-pointer list-none font-semibold marker:hidden">
+            <span className="flex items-center justify-between gap-3">
+              <span>GPS visibility access</span>
+              <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">
+                {viewers.length} additional {viewers.length === 1 ? "viewer" : "viewers"}
+              </span>
+            </span>
             <span className="mt-1 block text-sm font-normal text-muted-foreground">
-              Choose additional people who may view this crew member’s routes.
+              Manage who can review {choices.find((person) => person.id === member)?.name || "this crew member"}’s live and recorded routes.
             </span>
           </summary>
-          <p className="mt-4 rounded-lg bg-muted/40 p-3 text-sm text-muted-foreground">
-            Owners and assigned managers already have access. Use this list only to grant extra access.
-          </p>
+          <div className="mt-4 flex flex-wrap items-start justify-between gap-3 rounded-xl bg-muted/40 p-4">
+            <div>
+              <p className="text-sm font-medium">Who already has access?</p>
+              <p className="mt-1 max-w-2xl text-xs text-muted-foreground">
+                Owners and assigned managers retain access automatically. Select extra active team members below. This grants route visibility only.
+              </p>
+            </div>
+            <span className="shrink-0 rounded-full border bg-background px-3 py-1.5 text-xs font-medium">{viewers.length} selected</span>
+          </div>
+          <label className="mt-4 block text-sm font-medium">
+            Find a team member
+            <input
+              className={fieldInput}
+              type="search"
+              value={viewerSearch}
+              onChange={(event) => setViewerSearch(event.target.value)}
+              placeholder="Search by name"
+            />
+          </label>
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
-            {people.filter((person) => person.id !== member).map((person) => (
-              <label key={person.id} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border px-3 text-sm">
+            {additionalViewers.map((person) => {
+              const isSelected = viewers.includes(person.id);
+              const initials = person.name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
+              return (
+              <label key={person.id} className={`group flex min-h-[68px] cursor-pointer items-center gap-3 rounded-xl border p-3 transition-colors ${isSelected ? "border-primary bg-primary/5 ring-1 ring-primary/15" : "hover:bg-muted/40"}`}>
                 <input
+                  className="peer sr-only"
                   type="checkbox"
                   checked={viewers.includes(person.id)}
                   onChange={(event) =>
@@ -678,13 +728,27 @@ export function FieldReport({
                       : current.filter((id) => id !== person.id))
                   }
                 />
-                {person.name}
+                <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold text-muted-foreground">{initials || "?"}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium">{person.name}</span>
+                  <span className="mt-0.5 block text-xs text-muted-foreground">Can view live and saved GPS routes</span>
+                </span>
+                <span aria-hidden="true" className={`grid size-5 shrink-0 place-items-center rounded-md border text-xs font-bold transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-ring ${isSelected ? "border-primary bg-primary text-primary-foreground" : "bg-background text-transparent group-hover:border-primary/50"}`}>✓</span>
               </label>
-            ))}
+              );
+            })}
+            {!additionalViewers.length && (
+              <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground sm:col-span-2">
+                {people.length <= 1 ? "No other team members are available to grant access." : "No team members match that search."}
+              </p>
+            )}
           </div>
-          <Button type="button" className="mt-4" onClick={() => void saveGpsAccess()}>
-            Save GPS access
-          </Button>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <Button type="button" onClick={() => void saveGpsAccess()} disabled={savingAccess}>
+              {savingAccess ? "Saving access…" : "Save GPS access"}
+            </Button>
+            <span className="text-xs text-muted-foreground">Changes take effect after saving.</span>
+          </div>
         </details>
       )}
 
@@ -762,44 +826,3 @@ function Metric({
   );
 }
 
-function RouteTrace({ points }: { points: Point[] }) {
-  const xs = points.map((point) => point.lng * Math.cos((points[0].lat * Math.PI) / 180));
-  const ys = points.map((point) => -point.lat);
-  const bounds = (values: number[]) =>
-    values.reduce<[number, number]>(
-      ([min, max], value) => [Math.min(min, value), Math.max(max, value)],
-      [Infinity, -Infinity],
-    );
-  const [minX, maxX] = bounds(xs);
-  const [minY, maxY] = bounds(ys);
-  const scale = Math.min(
-    460 / Math.max(0.00001, maxX - minX),
-    180 / Math.max(0.00001, maxY - minY),
-  );
-  const coordinates = points.map((_, index) => ({
-    x: 10 + (xs[index] - minX) * scale,
-    y: 10 + (ys[index] - minY) * scale,
-  }));
-  const first = coordinates[0];
-  const last = coordinates[coordinates.length - 1];
-
-  return (
-    <svg
-      viewBox="0 0 480 200"
-      role="img"
-      aria-label="Recorded drive route from start to latest position"
-      className="max-h-64 w-full rounded-lg bg-muted/50 text-primary"
-    >
-      <polyline
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        points={coordinates.map((point) => `${point.x},${point.y}`).join(" ")}
-      />
-      {first && <circle cx={first.x} cy={first.y} r="6" fill="#16834a" />}
-      {last && <circle cx={last.x} cy={last.y} r="6" fill="#286e94" />}
-    </svg>
-  );
-}

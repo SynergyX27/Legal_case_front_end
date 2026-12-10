@@ -46,13 +46,6 @@ type Trip = {
 type Point = { at: string; lat: number; lng: number };
 type Visit = { title: string; at: string };
 type Person = { id: string; name: string };
-type Group = { id: string; name: string };
-type Costs = {
-  estimated: number | null;
-  margin: number | null;
-  costs: { revenue: number; supplies: number; other: number } | null;
-};
-
 const cash = (value: number | null) =>
   value == null ? "Not set" : "$" + Number(value).toFixed(2);
 const duration = (hours: number) => `${Number(hours || 0).toFixed(2)} h`;
@@ -62,15 +55,12 @@ const panel = "rounded-2xl border bg-card p-5 shadow-sm";
 
 export function FieldReport({
   people,
-  groups,
   edit,
 }: {
   people: Person[];
-  groups: Group[];
   edit: boolean;
 }) {
   const [member, choose] = useState(people[0]?.id || "");
-  const [group, setGroup] = useState("");
   const [period, setPeriod] = useState("day");
   const [viewers, setViewers] = useState<string[]>([]);
   const [viewerSearch, setViewerSearch] = useState("");
@@ -84,7 +74,6 @@ export function FieldReport({
   });
   const [data, setData] = useState<Report>();
   const [last, setLast] = useState<Report>();
-  const [costs, setCosts] = useState<Costs>();
   const [trips, setTrips] = useState<Trip[]>([]);
   const [trip, selectTrip] = useState("");
   const [points, setPoints] = useState<Point[]>([]);
@@ -136,7 +125,6 @@ export function FieldReport({
     let active = true;
     setData(undefined);
     setLast(undefined);
-    setCosts(undefined);
     setTrips([]);
     selectTrip("");
     fail("");
@@ -181,28 +169,10 @@ export function FieldReport({
         if (active) fail((reason as Error).message);
       });
 
-    if (group && period === "day") {
-      void api<Costs>(
-        "/taskboard/field-costs/" +
-          encodeURIComponent(group) +
-          "?" +
-          new URLSearchParams({
-            day,
-            start: start.toISOString(),
-            end: shift(start, 1).toISOString(),
-          }),
-      )
-        .then((result) => {
-          if (active) setCosts(result);
-        })
-        .catch((reason) => {
-          if (active) fail((reason as Error).message);
-        });
-    }
     return () => {
       active = false;
     };
-  }, [day, period, member, group, revision]);
+  }, [day, period, member, revision]);
 
   useEffect(() => {
     let active = true;
@@ -517,62 +487,6 @@ export function FieldReport({
             </p>
           </section>
         </>
-      )}
-
-      {groups.length > 0 && period === "day" && edit && (
-        <section className={panel} aria-label="Group cost estimate">
-          <div className="mb-4">
-            <h3 className="font-semibold">Daily group costs</h3>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Optional office figures for comparing estimated crew costs with revenue and supplies.
-            </p>
-          </div>
-          <label className="block max-w-sm text-sm font-medium">
-            Crew group
-            <select className={fieldInput} value={group} onChange={(event) => setGroup(event.target.value)}>
-              <option value="">Select a group</option>
-              {groups.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-            </select>
-          </label>
-          {costs && group && (
-            <>
-              <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                <Metric label="Estimated crew cost" value={cash(costs.estimated)} compact />
-                <Metric label="Estimated margin" value={cash(costs.margin)} compact />
-              </div>
-              <form
-                className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
-                key={group + day + revision}
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  const form = new FormData(event.currentTarget);
-                  void put("/taskboard/field-costs/" + group, {
-                    day,
-                    revenue: Number(form.get("revenue")),
-                    supplies: Number(form.get("supplies")),
-                    other: Number(form.get("other")),
-                  });
-                }}
-              >
-                {(["revenue", "supplies", "other"] as const).map((key) => (
-                  <label key={key} className="text-sm font-medium capitalize">
-                    {key} ($)
-                    <input
-                      className={fieldInput}
-                      name={key}
-                      required
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      defaultValue={costs.costs?.[key]}
-                    />
-                  </label>
-                ))}
-                <div className="self-end"><Button>Save daily costs</Button></div>
-              </form>
-            </>
-          )}
-        </section>
       )}
 
       <section className={panel} aria-label="Recorded GPS drives">

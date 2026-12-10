@@ -1,4 +1,5 @@
 import { OverviewAnalytics } from "@/components/lf/overview-analytics";
+import { OfficeProfitability } from "@/components/lf/office-profitability";
 import { PendingFileReviews } from "@/components/lf/pending-file-reviews";
 import { CaseMoney, CaseStatusTiles } from "@/components/lf/case-portfolio";
 import { CreateCaseButton } from "@/components/lf/create-case-button";
@@ -22,6 +23,7 @@ import { useUI } from "@/lib/ui-store";
 import { iso, STATUSES } from "@/lib/domain";
 import { summarizeCases } from "@/lib/case-management";
 import { caseBilling } from "@/lib/billing";
+import { can } from "@/lib/access";
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({ meta: [{ title: "Overview – LegalFlow" }] }),
   component: Page,
@@ -164,6 +166,9 @@ function Page() {
         </div>
       </section>
       <OverviewAnalytics cases={cases} invoices={s.invoices} />
+      {(me?.role === "owner" || (me?.role === "manager" && can(me, "cases.details"))) && (
+        <OfficeProfitability editable={can(me, "cases.edit")} />
+      )}
       <CaseStatusTiles cases={cases} />
       <CaseMoney cases={cases} />
       <div className="mb-6 grid grid-cols-2 gap-3 xl:grid-cols-4">

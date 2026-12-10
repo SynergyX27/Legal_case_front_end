@@ -216,3 +216,23 @@
 .tb-shell-detail.tb-pinned-detail.is-closing{transform:translateX(100%);opacity:0;pointer-events:none}
 @starting-style{.tb-shell-detail.tb-pinned-detail.is-open{transform:translateX(100%);opacity:0}}
 @media(prefers-reduced-motion:reduce){.workspace-app:has(.tb-working)>div.min-w-0.flex-1,.tb-shell-detail.tb-pinned-detail{transition:none;animation:none}}
+
+/* High-use Task Board selectors: make the active view and filters easy to scan. */
+.tb-working .tb-view-switcher{display:flex;align-items:center;gap:10px;margin-left:auto}
+.tb-working .tb-control-eyebrow{color:var(--muted-foreground);font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap}
+.tb-working .tb-reference-toolbar .tb-segment{gap:3px;padding:4px;border:1px solid var(--border);border-radius:12px;background:color-mix(in srgb,var(--muted) 74%,var(--card));box-shadow:inset 0 1px 2px #00000008}
+.tb-working .tb-reference-toolbar .tb-segment button{min-height:40px;padding:8px 12px;border:1px solid transparent;border-radius:9px;font-size:12px;font-weight:600;white-space:nowrap;transition:background-color .16s ease,color .16s ease,border-color .16s ease,box-shadow .16s ease}
+.tb-working .tb-reference-toolbar .tb-segment button:hover{background:var(--background);color:var(--foreground)}
+.tb-working .tb-reference-toolbar .tb-segment button.active{background:var(--primary);border-color:var(--primary);color:var(--primary-foreground);box-shadow:0 2px 5px color-mix(in srgb,var(--primary) 22%,transparent)}
+.tb-working .tb-reference-toolbar .tb-segment button:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.tb-working .tb-filterbar{display:grid;grid-template-columns:minmax(220px,1fr) minmax(145px,.58fr) minmax(165px,.7fr) minmax(125px,.5fr) auto;align-items:end;gap:10px;padding:12px;border:1px solid var(--border);border-radius:16px;background:var(--card);box-shadow:0 2px 8px #0f172a08}
+.tb-working .tb-filterbar .tb-search{min-height:64px;align-self:end;border-color:var(--border);border-radius:12px;background:var(--background);box-shadow:inset 0 1px 2px #00000005}
+.tb-working .tb-filterbar .tb-search:focus-within{border-color:var(--primary);box-shadow:0 0 0 3px color-mix(in srgb,var(--primary) 12%,transparent)}
+.tb-working .tb-filter-control{display:grid;min-width:0;gap:6px;color:var(--muted-foreground);font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.tb-working .tb-filter-control .tb-modern-select{min-height:42px;border-radius:10px;background:var(--background);color:var(--foreground);font-size:12px;font-weight:500;letter-spacing:normal;text-transform:none}
+.tb-working .tb-result{display:grid;min-width:84px;justify-items:center;gap:1px;padding:8px 10px;color:var(--muted-foreground);font-size:10px;line-height:1.25;text-align:center}
+.tb-working .tb-result strong{color:var(--foreground);font-size:17px;font-variant-numeric:tabular-nums}
+.tb-working .tb-detail-mode{gap:8px;padding:5px 8px 5px 12px;border:1px solid var(--border);border-radius:12px;background:var(--card);font-size:12px}
+.tb-working .tb-detail-mode .tb-modern-select{width:185px;min-height:36px;border-radius:8px;background:var(--background);font-size:11px}
+@container taskboard (max-width:900px){.tb-working .tb-filterbar{grid-template-columns:minmax(0,1fr) repeat(2,minmax(145px,.55fr))}.tb-working .tb-filterbar .tb-search{grid-column:1/-1}.tb-working .tb-time-filter{grid-column:1}.tb-working .tb-result{grid-column:3;grid-row:2}}
+@container taskboard (max-width:600px){.tb-working .tb-view-switcher{width:100%;margin-left:0;align-items:flex-start;flex-direction:column;gap:6px}.tb-working .tb-reference-toolbar .tb-segment{width:100%;overflow-x:auto}.tb-working .tb-reference-toolbar .tb-segment button{flex:1;justify-content:center;padding-inline:6px;font-size:11px}.tb-working .tb-filterbar{grid-template-columns:repeat(2,minmax(0,1fr));padding:10px}.tb-working .tb-filterbar .tb-search{grid-column:1/-1;min-width:0;flex-basis:auto}.tb-working .tb-filter-control{grid-column:auto}.tb-working .tb-time-filter{grid-column:1}.tb-working .tb-result{grid-column:2;grid-row:auto;justify-self:end}.tb-working .tb-detail-mode{justify-content:space-between}.tb-working .tb-detail-mode .tb-modern-select{width:min(56vw,190px)}}

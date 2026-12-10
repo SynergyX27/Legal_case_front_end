@@ -1232,8 +1232,8 @@ export function TaskBoard() {
       <header className="tb-heading">
         <div>
           <div className="tb-kicker">{page === "crew" && office ? "FIELD OPERATIONS / CREW DIRECTORY" : "LEGALFLOW / FIELD OPERATIONS"}</div>
-          <h1>{page === "groups" ? "Crew groups" : page === "insights" ? "Crew insights" : page === "time" ? "Time & Attendance" : page === "crew" ? (office ? "Crew directory" : "My profile") : me?.role === "crew" ? "My work" : "Task Board"}</h1>
-          <p>{page === "groups" ? "Manage reusable teams for service assignments." : page === "insights" ? "Review recorded field activity and supervisor adjustments." : page === "time" ? "Track shifts, review case hours, and reconcile daily totals." : page === "crew" && office ? "Browse crew members, groups, and onboarding progress." : "Case services, crew updates and reviewed working hours."}</p>
+          <h1>{page === "groups" ? "Crew groups" : page === "insights" ? "Crew insights" : page === "time" ? "Time & Attendance" : page === "clock" && me?.role === "crew" ? "Clock summary" : page === "crew" ? (office ? "Crew directory" : "My profile") : me?.role === "crew" ? "My work" : "Task Board"}</h1>
+          <p>{page === "groups" ? "Manage reusable teams for service assignments." : page === "insights" ? "Review recorded field activity and supervisor adjustments." : page === "time" ? "Track shifts, review case hours, and reconcile daily totals." : page === "clock" && me?.role === "crew" ? "Review your work, drive, break, and shift hours." : page === "crew" && office ? "Browse crew members, groups, and onboarding progress." : "Case services, crew updates and reviewed working hours."}</p>
         </div>
         <div className="tb-flex">{office && page==='board'&&<Button onClick={()=>setDialog('assignment')}><Plus size={16}/>Add service</Button>}
         <Button variant="outline" onClick={() => setUnreadOpen(open => !open)}
@@ -1269,7 +1269,7 @@ export function TaskBoard() {
           {error}
         </div>
       )}
-      <nav className="tb-subnav">
+      {!(page === "clock" && me?.role === "crew") && <nav className="tb-subnav">
         {[
           ["board", office ? "Task Board" : "My assignments"],
           ["crew", office ? "Crew directory" : "My profile"],
@@ -1289,8 +1289,8 @@ export function TaskBoard() {
             {id === "review" && pendingServices.length > 0 && <small className="ml-1 rounded-full bg-amber-100 px-1.5 text-amber-900">{pendingServices.length}</small>}
           </button>
         ))}
-      </nav>
-      {me?.role === "crew" && (
+      </nav>}
+      {me?.role === "crew" && page !== "clock" && (
         <section className="mb-5 overflow-hidden rounded-2xl border bg-card" aria-label="Shift time clock">
           <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-5 p-4 sm:p-5">
             <div className="flex min-w-0 items-start gap-3">
@@ -1382,7 +1382,8 @@ export function TaskBoard() {
             {pendingDays > 0 && <p className="mt-3 text-sm text-muted-foreground">Approve overlapping case hours before approving a working day.</p>}
           </section>
       )}
-      {page==="clock" && me && <FieldReport people={office?Array.from(new Map([...data.people.filter(person=>canProfile(person)),...data.managers].map(person=>[person.id,person])).values()):data.people.filter(person=>person.id===me.id)} groups={office?data.groups:[]} edit={office && (me.role==="owner" || can(me,"cases.edit"))}/>}
+      {page === "clock" && me?.role === "crew" && <CrewClockSummary userId={me.id} onBack={() => setPage("board")} />}
+      {page === "clock" && office && me && <FieldReport people={Array.from(new Map([...data.people.filter(person=>canProfile(person)),...data.managers].map(person=>[person.id,person])).values())} groups={data.groups} edit={me.role==="owner" || can(me,"cases.edit")}/>}
       {page==="inbox" && me && <AssignmentChat userId={me.id} canSend={me.role!=="manager" || can(me,"cases.edit")}/>}
       {page==="duties" && <section className="tb-panel space-y-4" aria-label="Multi-property duty assignment">
         <header className="flex flex-wrap items-end justify-between gap-3"><div><h2>Assign duties across properties</h2><p className="text-sm text-muted-foreground">Select several services, then choose a different crew member for each duty at each property. SET-1 and SET-2 must go to different people.</p></div>
@@ -1416,8 +1417,8 @@ export function TaskBoard() {
         <>
           <div className="tb-detail-mode"><PanelRight size={16}/><label>Task details<select aria-label="Task details layout" value={detailMode} onChange={e => setDetailMode(e.target.value)}><option value="slide">Slide-out panel</option><option value="pinned">Panel beside board</option></select></label></div>
           {me?.role === "crew" ? (
-            <CrewWorkSummary data={data} week={week} now={now} userId={me.id}
-              activeId={active?.assignment_id} onOpen={setJob} />
+            <CrewWorkSummary data={data} week={week} now={now} userId={me.id} person={me}
+              activeId={active?.assignment_id} onOpen={setJob} onClockSummary={() => setPage("clock")} />
           ) : <div className="tb-metrics">
             {[
               {
@@ -2290,13 +2291,15 @@ function hoursInWindow(entry: Data["times"][number], from: number, to: number, n
   return Math.max(0, end - start - breaks) / 3600000;
 }
 
-function CrewWorkSummary({ data, week, now, userId, activeId, onOpen }: {
+function CrewWorkSummary({ data, week, now, userId, person, activeId, onOpen, onClockSummary }: {
   data: Data;
   week: string;
   now: number;
   userId: string;
+  person: { name?: string };
   activeId?: string;
   onOpen: (id: string) => void;
+  onClockSummary: () => void;
 }) {
   const shifts = data.times.filter(t => t.user_id === userId && !t.assignment_id);
   const assignments = data.jobs.filter(j => j.crew.includes(userId) && j.status !== "Cancelled");
@@ -2314,58 +2317,171 @@ function CrewWorkSummary({ data, week, now, userId, activeId, onOpen }: {
   const maximum = Math.max(1, ...days.map(d => d.hours));
   const active = assignments.find(j => j.id === activeId);
   const today = localDate(new Date(now));
+  const todayJobs = assignments.filter(j => j.date === today).sort((a, b) => a.time.localeCompare(b.time));
   const next = active ?? assignments.filter(j => j.date >= today && j.status !== "Completed" &&
     j.reviewState !== "Pending review")
     .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))[0];
+  const todayShift = shifts.find(t => localDate(new Date(t.started_at)) === today && !t.ended_at);
+  const todayHours = shifts.reduce((sum, entry) => sum + hoursInWindow(entry,
+    new Date(today + "T00:00:00").getTime(), new Date(today + "T23:59:59").getTime(), now), 0);
+  const statusStyle = (status: string) => status === "Completed" ? "bg-emerald-500/10 text-emerald-700" : status === "In Progress" ? "bg-blue-500/10 text-blue-700" : "bg-muted text-muted-foreground";
   return (
-    <section className="mb-6 grid gap-4" aria-label="My work summary">
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card p-5">
-        <div>
-          <h2 className="font-semibold">{active ? "Active assignment" : "Next assignment"}</h2>
-          {next ? <>
-            <p className="mt-1 font-medium">{next.title}</p>
-            <p className="text-sm text-muted-foreground">
-              {new Date(next.date + "T12:00").toLocaleDateString(undefined, {
-                weekday: "short", month: "short", day: "numeric",
-              })} · {next.time}
-            </p>
-          </> : <p className="text-sm text-muted-foreground">No upcoming assignments.</p>}
-        </div>
-        {next && <Button variant="outline" onClick={() => onOpen(next.id)}>Open assignment <ChevronRight size={15} /></Button>}
-      </section>
-      <p className="text-sm font-medium text-muted-foreground">Selected week · {new Date(week + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric" })}</p>
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-4">
-        <figure className="rounded-2xl border bg-card p-5">
-          <figcaption className="flex flex-wrap items-baseline justify-between gap-2">
-            <span className="font-semibold">Hours by day</span>
-            <span className="font-semibold tabular-nums">{days.reduce((sum, date) => sum + date.hours, 0).toFixed(1)} h total</span>
-          </figcaption>
-          <div className="mt-4 grid h-24 grid-cols-7 gap-2 border-b" aria-hidden="true">
-            {days.map(d => (
-              <div key={d.date} className="flex items-end justify-center">
-                <span className="w-full max-w-8 rounded-t bg-primary"
-                  style={{ height: d.hours ? Math.max(4, d.hours / maximum * 100) + "%" : 0 }} />
-              </div>
-            ))}
+    <section className="mb-6 grid gap-5" aria-label="My work dashboard">
+      <section className="relative isolate overflow-hidden rounded-3xl bg-gradient-to-br from-slate-950 via-slate-900 to-teal-950 p-6 text-white shadow-sm sm:p-8">
+        <div aria-hidden="true" className="absolute -right-12 -top-20 -z-10 size-64 rounded-full border-[36px] border-white/5" />
+        <div className="flex flex-wrap items-end justify-between gap-6">
+          <div className="max-w-2xl">
+            <p className="text-sm font-medium text-teal-200">{new Date(today + "T12:00").toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</p>
+            <h2 className="mt-2 text-3xl font-semibold tracking-tight">Good {new Date(now).getHours() < 12 ? "morning" : new Date(now).getHours() < 18 ? "afternoon" : "evening"}{person.name ? `, ${person.name.split(" ")[0]}` : ""}</h2>
+            <p className="mt-2 max-w-xl text-sm leading-6 text-slate-300">Your field schedule, shift status and work summary are ready here.</p>
           </div>
-          <ul className="mt-2 grid grid-cols-7 gap-1 text-center text-[11px] text-muted-foreground">
-            {days.map(d => <li key={d.date}>{d.label}<span className="block tabular-nums">{d.hours.toFixed(1)} h</span></li>)}
-          </ul>
-        </figure>
-        <section className="rounded-2xl border bg-card p-5">
-          <h2 className="font-semibold">Assignment progress</h2>
-          <p className="mt-3 text-xl font-semibold tabular-nums">{completed} of {scheduled.length} completed</p>
-          <meter className="mt-3 h-4 w-full" aria-label="Assignments completed"
-            min={0} max={Math.max(1, scheduled.length)} value={completed} />
-          <dl className="mt-3 grid gap-2 text-sm">
-            <div className="flex justify-between gap-2"><dt>Awaiting review</dt><dd>{pending}</dd></div>
-            <div className="flex justify-between gap-2"><dt>Remaining work</dt><dd>{scheduled.length - completed - pending}</dd></div>
-          </dl>
+          <div className="flex flex-wrap gap-3">
+            <div className="min-w-40 rounded-2xl border border-white/10 bg-white/10 px-4 py-3 backdrop-blur">
+              <div className="flex items-center gap-2 text-sm text-slate-200"><span className={`size-2 rounded-full ${todayShift?.break_started_at ? "bg-amber-300" : todayShift ? "bg-emerald-300" : "bg-slate-400"}`} />{todayShift?.break_started_at ? "On break" : todayShift ? "Shift in progress" : "Clocked out"}</div>
+              <strong className="mt-1 block text-xl tabular-nums">{todayHours.toFixed(1)} <small className="text-sm font-medium text-slate-300">hours today</small></strong>
+            </div>
+            <Button className="min-h-12 rounded-xl bg-white px-5 text-slate-900 hover:bg-slate-100" onClick={onClockSummary}><Clock size={17} /> Clock summary <ChevronRight size={16} /></Button>
+          </div>
+        </div>
+      </section>
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {[
+          { label: "Today's assignments", value: todayJobs.length, note: todayJobs.length ? "Scheduled for today" : "No visits scheduled today", icon: CalendarDays },
+          { label: "Completed this week", value: `${completed} / ${scheduled.length}`, note: "Assignments completed", icon: CheckCircle2 },
+          { label: "Hours this week", value: `${days.reduce((sum, date) => sum + date.hours, 0).toFixed(1)} h`, note: "Recorded shift hours", icon: Clock },
+          { label: "Awaiting review", value: pending, note: "Submitted work", icon: ShieldCheck },
+        ].map(({ label: title, value, note, icon: Icon }) => <article key={title} className="rounded-2xl border bg-card p-4 shadow-sm">
+          <div className="flex items-start justify-between gap-3"><span className="text-sm text-muted-foreground">{title}</span><span className="grid size-9 place-items-center rounded-xl bg-primary/10 text-primary"><Icon size={17} /></span></div>
+          <strong className="mt-3 block text-2xl font-semibold tabular-nums">{value}</strong><p className="mt-1 text-xs text-muted-foreground">{note}</p>
+        </article>)}
+      </div>
+
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(18rem,.85fr)]">
+        <section className="rounded-2xl border bg-card p-5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-semibold">Today's assignments</h2><p className="mt-1 text-sm text-muted-foreground">Open a service to see its instructions and submit updates.</p></div><span className="rounded-full bg-muted px-3 py-1 text-xs font-medium">{todayJobs.length} {todayJobs.length === 1 ? "service" : "services"}</span></div>
+          {todayJobs.length ? <ul className="mt-4 divide-y">{todayJobs.map(job => <li key={job.id}>
+            <button type="button" className="flex w-full flex-wrap items-center gap-3 py-4 text-left hover:bg-muted/40 sm:px-2" onClick={() => onOpen(job.id)}>
+              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><BriefcaseBusiness size={19} /></span>
+              <span className="min-w-0 flex-1"><span className="block truncate font-semibold">{job.title}</span><span className="mt-1 flex flex-wrap items-center gap-1 text-sm text-muted-foreground"><Clock size={13} />{job.time}{c(job)?.address && <><span>·</span><MapPin size={13} />{c(job)?.address}</>}</span></span>
+              <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusStyle(job.status)}`}>{job.status}</span><ChevronRight size={17} className="text-muted-foreground" />
+            </button>
+          </li>)}</ul> : <div className="mt-4 rounded-xl border border-dashed bg-muted/20 p-6 text-center"><CalendarDays size={22} className="mx-auto text-muted-foreground"/><p className="mt-2 font-medium">Nothing scheduled for today</p><p className="mt-1 text-sm text-muted-foreground">Your upcoming services will appear here.</p></div>}
+          {next && <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-primary/5 p-4"><div><p className="text-xs font-semibold uppercase tracking-wide text-primary">{active ? "In progress" : "Coming up"}</p><p className="mt-1 font-medium">{next.title}</p><p className="text-sm text-muted-foreground">{new Date(next.date + "T12:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })} · {next.time}</p></div><Button variant="outline" onClick={() => onOpen(next.id)}>Open service <ChevronRight size={15} /></Button></div>}
         </section>
+
+        <div className="grid gap-5">
+          <figure className="rounded-2xl border bg-card p-5 shadow-sm">
+            <figcaption className="flex flex-wrap items-baseline justify-between gap-2"><span className="font-semibold">Hours by day</span><span className="font-semibold tabular-nums">{days.reduce((sum, date) => sum + date.hours, 0).toFixed(1)} h this week</span></figcaption>
+            <div className="mt-5 grid h-24 grid-cols-7 gap-2 border-b" aria-hidden="true">{days.map(d => <div key={d.date} className="flex items-end justify-center"><span className="w-full max-w-8 rounded-t-md bg-primary" style={{ height: d.hours ? Math.max(4, d.hours / maximum * 100) + "%" : 0 }} /></div>)}</div>
+            <ul className="mt-2 grid grid-cols-7 gap-1 text-center text-[11px] text-muted-foreground">{days.map(d => <li key={d.date}>{d.label}<span className="block tabular-nums">{d.hours.toFixed(1)} h</span></li>)}</ul>
+          </figure>
+          <section className="rounded-2xl border bg-card p-5 shadow-sm">
+            <div className="flex items-center justify-between gap-3"><div><h2 className="font-semibold">Weekly progress</h2><p className="mt-1 text-sm text-muted-foreground">Week of {new Date(week + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric" })}</p></div><span className="grid size-10 place-items-center rounded-xl bg-emerald-500/10 text-emerald-700"><TrendingUp size={18}/></span></div>
+            <div className="mt-4 flex items-end justify-between gap-3"><strong className="text-3xl tabular-nums">{completed}<span className="text-lg font-normal text-muted-foreground"> / {scheduled.length}</span></strong><span className="text-sm text-muted-foreground">completed</span></div>
+            <div className="mt-3 h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{ width: `${scheduled.length ? Math.min(100, completed / scheduled.length * 100) : 0}%` }} /></div>
+            <dl className="mt-4 grid grid-cols-2 gap-3 text-sm"><div className="rounded-xl bg-muted/40 p-3"><dt className="text-muted-foreground">Waiting for review</dt><dd className="mt-1 font-semibold tabular-nums">{pending}</dd></div><div className="rounded-xl bg-muted/40 p-3"><dt className="text-muted-foreground">Remaining</dt><dd className="mt-1 font-semibold tabular-nums">{Math.max(0, scheduled.length - completed - pending)}</dd></div></dl>
+          </section>
+        </div>
       </div>
     </section>
   );
 }
+
+type CrewClockReport = {
+  locationOnly?: boolean;
+  hours: Record<string, number>;
+  assignmentTotal: number;
+  submissionCount: number;
+  meanSubmissionMinutes: number | null;
+  miles: number;
+  efficiency: number | null;
+  kpi?: { score: number | null; efficiency: number | null; quality: number | null; communications: number | null; mobile: number | null; submission: number | null; lateEdits: number | null; weighting: string };
+  pay: number | null;
+  reimbursement: number | null;
+  fuel: number | null;
+  sites: number;
+  rates: null | { vehicle: string; hourly: number; mpg: number; mileage: number; gallon: number; paid_break: boolean; paid_drive: boolean };
+};
+
+function CrewClockSummary({ userId, onBack }: { userId: string; onBack: () => void }) {
+  const [period, setPeriod] = useState<"day" | "week" | "month">("day");
+  const [day, setDay] = useState(() => localDate(new Date()));
+  const [report, setReport] = useState<CrewClockReport>();
+  const [previous, setPrevious] = useState<CrewClockReport>();
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [reload, setReload] = useState(0);
+  useEffect(() => {
+    let live = true;
+    const start = new Date(day + "T00:00:00");
+    if (period === "week") start.setDate(start.getDate() - start.getDay());
+    if (period === "month") start.setDate(1);
+    const shift = (source: Date, amount: number) => {
+      const result = new Date(source);
+      if (period === "month") result.setMonth(result.getMonth() + amount);
+      else result.setDate(result.getDate() + amount * (period === "week" ? 7 : 1));
+      return result;
+    };
+    const end = shift(start, 1);
+    const prior = shift(start, -1);
+    const url = (from: Date, to: Date) => "/taskboard/field-clock/" + encodeURIComponent(userId) + "?" + new URLSearchParams({ start: from.toISOString(), end: to.toISOString() });
+    setLoading(true); setError(""); setReport(undefined); setPrevious(undefined);
+    void Promise.all([api<CrewClockReport>(url(start, end)), api<CrewClockReport>(url(prior, start))]).then(([current, priorReport]) => {
+      if (live) { setReport(current); setPrevious(priorReport); }
+    }).catch(reason => { if (live) setError((reason as Error).message || "Clock details could not be loaded."); })
+      .finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
+  }, [day, period, userId, reload]);
+  const move = (amount: number) => {
+    const date = new Date(day + "T12:00:00");
+    if (period === "month") date.setMonth(date.getMonth() + amount);
+    else date.setDate(date.getDate() + amount * (period === "week" ? 7 : 1));
+    setDay(localDate(date));
+  };
+  const hours = report?.hours ?? {};
+  const types = [{ key: "work", label: "Work", color: "#0f766e" }, { key: "drive", label: "Drive", color: "#3b82f6" }, { key: "break", label: "Break", color: "#f59e0b" }, { key: "unknown", label: "Unaccounted", color: "#94a3b8" }];
+  const total = types.reduce((sum, item) => sum + (Number(hours[item.key]) || 0), 0);
+  let angle = 0;
+  const stops = types.map(item => { const from = angle; angle += total ? (Number(hours[item.key]) || 0) / total * 360 : 0; return `${item.color} ${from}deg ${angle}deg`; });
+  const money = (value: number | null | undefined) => value == null ? "—" : "$" + Number(value).toFixed(2);
+  const spanLabel = period === "day" ? new Date(day + "T12:00").toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" }) : period === "week" ? `Week of ${new Date(day + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric" })}` : new Date(day + "T12:00").toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  return <section className="mx-auto grid w-full max-w-6xl gap-5 pb-8" aria-label="Crew clock summary">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card p-4 shadow-sm sm:p-5">
+      <div className="flex items-center gap-3"><Button type="button" variant="outline" className="rounded-xl" onClick={onBack}><ArrowLeftIcon />Back to My Work</Button><div className="hidden h-9 w-px bg-border sm:block"/><div><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Clock summary</p><h2 className="font-semibold">Your time and activity</h2></div></div>
+      <div className="inline-flex rounded-xl border bg-muted/40 p-1" aria-label="Summary period">{(["day", "week", "month"] as const).map(item => <button type="button" key={item} aria-pressed={period === item} onClick={() => setPeriod(item)} className={`rounded-lg px-3 py-2 text-sm font-medium capitalize ${period === item ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>{item}</button>)}</div>
+    </div>
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card px-4 py-3">
+      <div className="flex items-center gap-3"><Button type="button" variant="outline" size="icon" aria-label="Previous period" onClick={() => move(-1)}><ChevronLeft size={17}/></Button><strong>{spanLabel}</strong><Button type="button" variant="outline" size="icon" aria-label="Next period" onClick={() => move(1)}><ChevronRight size={17}/></Button></div>
+      <label className="flex items-center gap-2 text-sm text-muted-foreground">Choose date<input type="date" value={day} onChange={event => event.target.value && setDay(event.target.value)} className="h-10 rounded-lg border bg-background px-3 text-foreground" /></label>
+    </div>
+    {loading && <div className="rounded-2xl border bg-card p-8 text-center text-sm text-muted-foreground">Loading your clock summary…</div>}
+    {error && <div role="alert" className="rounded-2xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">{error}<Button type="button" variant="outline" className="ml-3" onClick={() => setReload(value => value + 1)}>Retry</Button></div>}
+    {report && (report.locationOnly ? <div className="rounded-2xl border bg-card p-5 text-sm text-muted-foreground">Clock summary details are not available for this account. Please contact your manager if you think you should have access.</div> : <>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {[
+          { label: "Recorded hours", value: `${total.toFixed(1)} h`, note: "Work, drive, break and unaccounted" },
+          { label: "Assignments", value: report.assignmentTotal, note: `${report.submissionCount} duty submissions` },
+          { label: "Distance", value: `${report.miles.toFixed(1)} mi`, note: `${report.sites} properties visited` },
+          { label: "Efficiency", value: report.efficiency == null ? "—" : `${report.efficiency}%`, note: `Previous ${previous?.efficiency == null ? "—" : `${previous.efficiency}%`}` },
+        ].map(item => <article key={item.label} className="rounded-2xl border bg-card p-4 shadow-sm"><p className="text-sm text-muted-foreground">{item.label}</p><strong className="mt-2 block text-2xl font-semibold tabular-nums">{item.value}</strong><p className="mt-1 text-xs text-muted-foreground">{item.note}</p></article>)}
+      </div>
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,1fr)]">
+        <section className="rounded-2xl border bg-card p-5 shadow-sm sm:p-6"><div><h3 className="text-lg font-semibold">Where your time went</h3><p className="mt-1 text-sm text-muted-foreground">Recorded hours for the selected period</p></div>
+          <div className="mt-5 flex flex-col items-center gap-6 sm:flex-row"><div className="relative grid size-48 shrink-0 place-items-center rounded-full" role="img" aria-label={`Total tracked time ${total.toFixed(1)} hours`} style={{ background: total ? `conic-gradient(${stops.join(",")})` : "var(--muted)" }}><div className="grid size-36 place-content-center rounded-full bg-card text-center"><strong className="text-3xl tabular-nums">{total.toFixed(1)}h</strong><span className="text-xs text-muted-foreground">total tracked</span></div></div>
+            <dl className="grid w-full grid-cols-2 gap-3">{types.map(item => <div key={item.key} className="rounded-xl border bg-background p-3"><dt className="flex items-center gap-2 text-sm text-muted-foreground"><span className="size-2.5 rounded-full" style={{ backgroundColor: item.color }} />{item.label}</dt><dd className="mt-2 text-lg font-semibold tabular-nums">{(Number(hours[item.key]) || 0).toFixed(1)} h</dd></div>)}</dl>
+          </div>
+        </section>
+        <section className="rounded-2xl border bg-card p-5 shadow-sm sm:p-6"><div><h3 className="text-lg font-semibold">Pay and travel estimate</h3><p className="mt-1 text-sm text-muted-foreground">Based on your saved work and vehicle settings</p></div>
+          <dl className="mt-5 divide-y">{[["Estimated pay", money(report.pay)], ["Mileage reimbursement", money(report.reimbursement)], ["Estimated fuel cost", money(report.fuel)], ["Vehicle", report.rates?.vehicle || "Not configured"], ["Time to submit after work", report.meanSubmissionMinutes == null ? "—" : `${Math.round(report.meanSubmissionMinutes)} min average`]].map(([label, value]) => <div key={label} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm"><dt className="text-muted-foreground">{label}</dt><dd className="font-semibold tabular-nums">{value}</dd></div>)}</dl>
+        </section>
+      </div>
+      {report.kpi && <section className="rounded-2xl border bg-card p-5 shadow-sm sm:p-6"><div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-lg font-semibold">Performance snapshot</h3><p className="mt-1 text-sm text-muted-foreground">Provisional activity indicators for this period</p></div><div className="grid size-20 place-content-center rounded-full border-[6px] border-primary/20 text-center"><strong className="text-xl tabular-nums">{report.kpi.score == null ? "—" : `${report.kpi.score}%`}</strong></div></div><div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{[["Efficiency",report.kpi.efficiency],["Photo review",report.kpi.quality],["Communication",report.kpi.communications],["Mobile milestones",report.kpi.mobile],["Submission",report.kpi.submission],["On-time edits",report.kpi.lateEdits]].map(([label,value])=><div key={String(label)} className="flex items-center justify-between rounded-xl bg-muted/40 px-4 py-3 text-sm"><span>{label}</span><strong className="tabular-nums">{value == null ? "—" : `${value}%`}</strong></div>)}</div><p className="mt-4 text-xs text-muted-foreground">{report.kpi.weighting}. This is a review metric and does not change pay.</p></section>}
+    </>)}
+  </section>;
+}
+
+function ArrowLeftIcon() { return <ChevronLeft size={16} aria-hidden="true" />; }
 
 type AssignmentCase = {
   id: string;

@@ -185,6 +185,7 @@ export function TaskBoard() {
     [personId, setPersonId] = useState(""),
     [profileTab, setProfileTab] = useState<CrewProfileTab>("Overview"),
     [dialog, setDialog] = useState(""),
+    [caseToLink, setCaseToLink] = useState<AssignmentCase | null>(null),
     [now, setNow] = useState(Date.now()),
     [audit, setAudit] = useState<any[]>([]),
     [selectedDutyJobs, setSelectedDutyJobs] = useState<string[]>([]),
@@ -681,7 +682,22 @@ export function TaskBoard() {
           </div>
         </section>
         <section className="tb-panel"><h3>Service instructions</h3><p>{selected.instructions || "No additional instructions recorded."}</p></section>
-        {!selected.caseId && <p className="tb-info">Standalone community service</p>}
+        {!selected.caseId && (
+          <section className="tb-panel flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h3>Standalone service</h3>
+              <p className="text-sm text-muted-foreground">This service is not attached to a case file.</p>
+            </div>
+            {office && canManage(selected) && can(me, "cases.edit") && selected.location?.clientId && !selected.serviceInvoiceId && selected.status !== "Cancelled" && (
+              <Button type="button" variant="outline" disabled={busy} onClick={() => {
+                setCaseToLink(null);
+                setDialog("link-case");
+              }}>
+                <Folder size={15} aria-hidden="true" /> Link to a case file
+              </Button>
+            )}
+          </section>
+        )}
         {office && (selected.serviceInvoiceId || (canManage(selected) && can(me, "invoices.create") && can(me, "cases.edit") && selected.status === "Completed")) && (
           <section className="tb-panel">
             <h3>Service invoice</h3>
@@ -1832,6 +1848,7 @@ export function TaskBoard() {
                 clockout: "Finish your working day?",
                 correction: "Correct time record",
                 audit: "Review history",
+                "link-case": "Link service to a case file",
               } as any
             )[dialog] || "Task Board"}
           </DialogTitle>
@@ -1917,6 +1934,29 @@ export function TaskBoard() {
                 )
               }
             />
+          )}
+          {dialog === "link-case" && selected && (
+            <div className="space-y-4">
+              <p className="text-sm text-muted-foreground">
+                Attach this service to the case for its customer. The service’s schedule, crew, evidence, and completion status will remain as they are.
+              </p>
+              <AssignmentCasePicker clientId={selected.location?.clientId} selected={caseToLink} onSelect={setCaseToLink} />
+              {caseToLink && (
+                <p className="rounded-lg border bg-muted/30 p-3 text-sm">
+                  Service <strong>{selected.title}</strong> will be linked to <strong>{caseToLink.number}</strong>.
+                </p>
+              )}
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" disabled={busy} onClick={() => setDialog("")}>Cancel</Button>
+                <Button type="button" disabled={busy || !caseToLink} onClick={async () => {
+                  if (!caseToLink) return;
+                  if (await mutate("/assignments/" + encodeURIComponent(selected.id) + "/link-case", { caseId: caseToLink.id })) {
+                    setDialog("");
+                    setCaseToLink(null);
+                  }
+                }}>{busy ? "Linking…" : "Link case file"}</Button>
+              </div>
+            </div>
           )}
           {dialog === "group" && (
             <form
@@ -2502,6 +2542,7 @@ function ArrowLeftIcon() { return <ChevronLeft size={16} aria-hidden="true" />; 
 type AssignmentCase = {
   id: string;
   number: string;
+  clientId?: string | null;
   tenant?: string | null;
   address?: string | null;
   ref?: string | null;
@@ -2509,9 +2550,10 @@ type AssignmentCase = {
   time?: string | null;
 };
 
-function AssignmentCasePicker({ selected, onSelect }: {
+function AssignmentCasePicker({ selected, onSelect, clientId }: {
   selected: AssignmentCase | null;
   onSelect: (selected: AssignmentCase | null) => void;
+  clientId?: string;
 }) {
   const inputId = useId();
   const [query, setQuery] = useState("");
@@ -2528,7 +2570,7 @@ function AssignmentCasePicker({ selected, onSelect }: {
     const timer = window.setTimeout(async () => {
       try {
         const response = await api<{ cases: AssignmentCase[]; hasMore: boolean }>(
-          "/taskboard/case-search?" + new URLSearchParams({ q: search }),
+          "/taskboard/case-search?" + new URLSearchParams({ q: search, ...(clientId ? { clientId } : {}) }),
         );
         if (active) setResult({ query: search, ...response });
       } catch (error) {
@@ -2544,7 +2586,7 @@ function AssignmentCasePicker({ selected, onSelect }: {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [search, selected]);
+  }, [search, selected, clientId]);
 
   if (selected) {
     return (

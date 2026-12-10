@@ -2324,6 +2324,9 @@ function CrewWorkSummary({ data, week, now, userId, person, activeId, onOpen, on
   const todayShift = shifts.find(t => localDate(new Date(t.started_at)) === today && !t.ended_at);
   const todayHours = shifts.reduce((sum, entry) => sum + hoursInWindow(entry,
     new Date(today + "T00:00:00").getTime(), new Date(today + "T23:59:59").getTime(), now), 0);
+  const addressFor = (job: Job) => job.caseId
+    ? data.cases.find((caseFile: any) => caseFile.id === job.caseId)?.address
+    : job.location?.address;
   const statusStyle = (status: string) => status === "Completed" ? "bg-emerald-500/10 text-emerald-700" : status === "In Progress" ? "bg-blue-500/10 text-blue-700" : "bg-muted text-muted-foreground";
   return (
     <section className="mb-6 grid gap-5" aria-label="My work dashboard">
@@ -2363,7 +2366,7 @@ function CrewWorkSummary({ data, week, now, userId, person, activeId, onOpen, on
           {todayJobs.length ? <ul className="mt-4 divide-y">{todayJobs.map(job => <li key={job.id}>
             <button type="button" className="flex w-full flex-wrap items-center gap-3 py-4 text-left hover:bg-muted/40 sm:px-2" onClick={() => onOpen(job.id)}>
               <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><BriefcaseBusiness size={19} /></span>
-              <span className="min-w-0 flex-1"><span className="block truncate font-semibold">{job.title}</span><span className="mt-1 flex flex-wrap items-center gap-1 text-sm text-muted-foreground"><Clock size={13} />{job.time}{c(job)?.address && <><span>·</span><MapPin size={13} />{c(job)?.address}</>}</span></span>
+              <span className="min-w-0 flex-1"><span className="block truncate font-semibold">{job.title}</span><span className="mt-1 flex flex-wrap items-center gap-1 text-sm text-muted-foreground"><Clock size={13} />{job.time}{addressFor(job) && <><span>·</span><MapPin size={13} />{addressFor(job)}</>}</span></span>
               <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusStyle(job.status)}`}>{job.status}</span><ChevronRight size={17} className="text-muted-foreground" />
             </button>
           </li>)}</ul> : <div className="mt-4 rounded-xl border border-dashed bg-muted/20 p-6 text-center"><CalendarDays size={22} className="mx-auto text-muted-foreground"/><p className="mt-2 font-medium">Nothing scheduled for today</p><p className="mt-1 text-sm text-muted-foreground">Your upcoming services will appear here.</p></div>}

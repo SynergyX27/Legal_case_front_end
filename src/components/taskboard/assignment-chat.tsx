@@ -197,7 +197,7 @@ export function AssignmentChat({assignmentId,userId,canSend,fullScreen=false}:{a
  const offset=useRef(0),loadMoreRef=useRef<(()=>void)|null>(null);
  useEffect(()=>{let active=true,rev=0,moreInFlight=false;offset.current=0;list([]);choose("");setLoading(true);setLoadingMore(false);setHasMore(false);fail("");
   async function load(append=false){if(moreInFlight)return;if(append)moreInFlight=true;const n=++rev,requestedOffset=append?offset.current:0;if(append)setLoadingMore(true);else setLoading(true);
-   try{const params=new URLSearchParams({q,limit:String(inboxPageSize),offset:String(requestedOffset),...(assignmentId?{assignment:assignmentId}:{})});const page=await api<InboxPage>("/taskboard/inbox?"+params);if(!active||n!==rev)return;
+   try{const params=new URLSearchParams({q,limit:String(inboxPageSize),offset:String(requestedOffset),...(assignmentId?{assignment:assignmentId}:{})});const response=await api<InboxPage|Row[]>("/taskboard/inbox?"+params);const page:InboxPage=Array.isArray(response)?{items:response,hasMore:false,nextOffset:response.length}:response;if(!active||n!==rev)return;
     if(append){offset.current=page.nextOffset;list(current=>mergeRows(current,page.items));}
     else{offset.current=Math.max(offset.current,page.nextOffset);list(current=>requestedOffset===0&&current.length>inboxPageSize?mergeRows(page.items,current.slice(inboxPageSize)):page.items);}
     setHasMore(page.hasMore);fail("");

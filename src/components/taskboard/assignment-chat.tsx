@@ -137,7 +137,7 @@ function PrivateThread({ assignmentId, member,userId, canSend, fullScreen = fals
     <section className={fullScreen ? "flex h-full min-h-0 flex-col bg-background" : "tb-panel space-y-4"} aria-label="Assignment chat">
       {fullScreen ? (
         <header className="flex min-h-[76px] items-center gap-3 border-b px-4 sm:px-6">
-          {onBack && <Button type="button" variant="ghost" size="icon" className="md:hidden" onClick={onBack} aria-label="Back to conversations"><ArrowLeft /></Button>}
+          {onBack && <Button type="button" variant="ghost" size="icon" onClick={onBack} aria-label="Back to conversations"><ArrowLeft /></Button>}
           <div className="grid size-11 shrink-0 place-items-center rounded-full bg-primary/10 font-semibold text-primary">{conversation?.name.split(/\s+/).map(part=>part[0]).slice(0,2).join("").toUpperCase() || "LF"}</div>
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-base font-semibold">{conversation?.name || "Assignment conversation"}</h2>
@@ -192,7 +192,7 @@ type InboxPage={items:Row[];hasMore:boolean;nextOffset:number};
 const inboxPageSize=50;
 function mergeRows(...groups:Row[][]){const rows=new Map<string,Row>();for(const group of groups)for(const row of group){const key=JSON.stringify([row.assignment,row.member]);if(!rows.has(key))rows.set(key,row);}return [...rows.values()];}
 function shortTime(value?:string|null){if(!value)return "";const date=new Date(value);if(Number.isNaN(date.getTime()))return "";const now=new Date();return date.toDateString()===now.toDateString()?date.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):date.toLocaleDateString([],{month:"short",day:"numeric"});}
-export function AssignmentChat({assignmentId,userId,canSend,fullScreen=false}:{assignmentId?:string;userId:string;canSend:boolean;fullScreen?:boolean}){
+export function AssignmentChat({assignmentId,userId,canSend,fullScreen=false,sidePanel=false}:{assignmentId?:string;userId:string;canSend:boolean;fullScreen?:boolean;sidePanel?:boolean}){
  const [q,search]=useState(""),[rows,list]=useState<Row[]>([]),[key,choose]=useState(""),[error,fail]=useState(""),[loading,setLoading]=useState(true),[loadingMore,setLoadingMore]=useState(false),[hasMore,setHasMore]=useState(false);
  const offset=useRef(0),loadMoreRef=useRef<(()=>void)|null>(null);
  useEffect(()=>{let active=true,rev=0,moreInFlight=false;offset.current=0;list([]);choose("");setLoading(true);setLoadingMore(false);setHasMore(false);fail("");
@@ -222,6 +222,18 @@ export function AssignmentChat({assignmentId,userId,canSend,fullScreen=false}:{a
    <div className="flex items-center justify-between gap-3 border-t px-4 py-3 text-xs text-muted-foreground"><span>{rows.length} conversation{rows.length===1?"":"s"}{hasMore?" loaded":""}</span>{hasMore&&<Button type="button" variant="outline" size="sm" disabled={loadingMore} onClick={()=>loadMoreRef.current?.()}>{loadingMore?"Loading…":"Load more"}</Button>}</div>
  </>;
  const searchBox=<label className="relative block"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"/><span className="sr-only">Search crew, address or message</span><input className="h-10 w-full rounded-full border bg-muted/40 pl-9 pr-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" placeholder="Search crew, address or message" value={q} maxLength={200} onChange={e=>search(e.target.value)}/></label>;
+ if(sidePanel) return <section className="flex h-[min(640px,68vh)] min-h-[420px] flex-col overflow-hidden rounded-xl border bg-card" aria-label="Assignment chat">
+   {thread ? <PrivateThread key={JSON.stringify([thread.assignment,thread.member])} assignmentId={thread.assignment} member={thread.member} userId={userId} canSend={canSend} fullScreen conversation={thread} onBack={()=>choose("")} /> : <>
+     <header className="border-b px-4 py-4">
+       <div className="mb-3 flex items-start justify-between gap-3">
+         <div><h3 className="text-base font-semibold">Assignment messages</h3><p className="mt-1 text-xs text-muted-foreground">Private conversation for this service</p></div>
+         <span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">{rows.length}{hasMore?"+":""}</span>
+       </div>
+       {searchBox}
+     </header>
+     {inboxList}
+   </>}
+ </section>;
  if(fullScreen) return <section className="flex min-h-0 flex-1 overflow-hidden bg-card" aria-label="Messages inbox">
    <aside className={`${thread ? "hidden md:flex" : "flex"} w-full shrink-0 flex-col border-r md:w-[340px] lg:w-[390px]`}>
      <div className="border-b px-4 pb-4 pt-5 sm:px-5"><div className="mb-4 flex items-center justify-between"><div><h2 className="text-lg font-semibold">Inbox</h2><p className="text-xs text-muted-foreground">Property and crew conversations</p></div><span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium">{rows.length}{hasMore?"+":""}</span></div>

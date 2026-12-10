@@ -791,7 +791,7 @@ export function TaskBoard() {
       )}
       {detailTab === "Chat" && me && (
         <AssignmentChat key={selected.id} assignmentId={selected.id} userId={me.id}
-          canSend={me.role !== "manager" || can(me, "cases.edit")} />
+          canSend={me.role !== "manager" || can(me, "cases.edit")} sidePanel />
       )}
       {detailTab === "Activity" && (
         <section className="grid gap-5" aria-label="Assignment updates">

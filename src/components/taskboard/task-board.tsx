@@ -756,7 +756,7 @@ export function TaskBoard() {
               </form>
       </>}
       {detailTab==="Crew" && me && <PropertyDuties key={selected.id} job={selected} user={me.id}
-        manage={(canManage(selected) && (me.role==="owner" || can(me,"cases.edit"))) || selected.leadId===me.id} closed={assignmentLocked(selected)||selected.status==="Cancelled"} busy={busy}
+        manage={office && canManage(selected) && (me.role==="owner" || can(me,"cases.edit"))} closed={assignmentLocked(selected)||selected.status==="Cancelled"} busy={busy}
         name={id=>p(id)?.name || selected.crewNames?.[id] || id} assign={(kind,member,expected)=>void mutate("/assignments/"+encodeURIComponent(selected.id)+"/duty",{kind,member,expected})}
         release={office ? (kind,file,enable)=>void mutate("/assignments/"+encodeURIComponent(selected.id)+"/release",{kind,file,enable}) : undefined}
         view={id=>void openFile({id,name:"Property task photo",mime:"image/jpeg"})}
@@ -1274,7 +1274,7 @@ export function TaskBoard() {
           ["board", office ? "Task Board" : "My assignments"],
           ["crew", office ? "Crew directory" : "My profile"],
           ["time", "Time & Attendance"],["inbox","Property inbox"],["clock","Clock"],
-          ...(office || data.jobs.some(j=>j.leadId===me?.id)?[["duties","Property assignments"]]:[]),
+          ...(office?[["duties","Property assignments"]]:[]),
           ...(office
             ? [
                 ["groups", "Crew groups"],

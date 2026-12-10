@@ -188,33 +188,60 @@ function PrivateThread({ assignmentId, member,userId, canSend, fullScreen = fals
 }
 
 type Row={assignment:string;member:string;name:string;title:string;address:string;unread:number;preview?:string|null;lastAt?:string|null};
+type InboxPage={items:Row[];hasMore:boolean;nextOffset:number};
+const inboxPageSize=50;
+function mergeRows(...groups:Row[][]){const rows=new Map<string,Row>();for(const group of groups)for(const row of group){const key=JSON.stringify([row.assignment,row.member]);if(!rows.has(key))rows.set(key,row);}return [...rows.values()];}
 function shortTime(value?:string|null){if(!value)return "";const date=new Date(value);if(Number.isNaN(date.getTime()))return "";const now=new Date();return date.toDateString()===now.toDateString()?date.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):date.toLocaleDateString([],{month:"short",day:"numeric"});}
 export function AssignmentChat({assignmentId,userId,canSend,fullScreen=false}:{assignmentId?:string;userId:string;canSend:boolean;fullScreen?:boolean}){
- const [q,search]=useState(""),[rows,list]=useState<Row[]>([]),[key,choose]=useState(""),[error,fail]=useState("");
- useEffect(()=>{let active=true,rev=0;async function load(){const n=++rev;try{const r=await api<Row[]>("/taskboard/inbox?"+new URLSearchParams({q,...(assignmentId?{assignment:assignmentId}:{})}));if(active&&n===rev){list(r);fail("");}}catch(e){if(active&&n===rev){list([]);fail((e as Error).message);}}}
- const initial=setTimeout(load,100),timer=setInterval(()=>{if(!document.hidden)void load()},5000);
- window.addEventListener("legalflow-assignment-chat",load);return()=>{active=false;clearInterval(timer);clearTimeout(initial);window.removeEventListener("legalflow-assignment-chat",load);};},[q,userId,assignmentId]);
+ const [q,search]=useState(""),[rows,list]=useState<Row[]>([]),[key,choose]=useState(""),[error,fail]=useState(""),[loading,setLoading]=useState(true),[loadingMore,setLoadingMore]=useState(false),[hasMore,setHasMore]=useState(false);
+ const offset=useRef(0),loadMoreRef=useRef<(()=>void)|null>(null);
+ useEffect(()=>{let active=true,rev=0,moreInFlight=false;offset.current=0;list([]);choose("");setLoading(true);setLoadingMore(false);setHasMore(false);fail("");
+  async function load(append=false){if(moreInFlight)return;if(append)moreInFlight=true;const n=++rev,requestedOffset=append?offset.current:0;if(append)setLoadingMore(true);else setLoading(true);
+   try{const params=new URLSearchParams({q,limit:String(inboxPageSize),offset:String(requestedOffset),...(assignmentId?{assignment:assignmentId}:{})});const page=await api<InboxPage>("/taskboard/inbox?"+params);if(!active||n!==rev)return;
+    if(append){offset.current=page.nextOffset;list(current=>mergeRows(current,page.items));}
+    else{offset.current=Math.max(offset.current,page.nextOffset);list(current=>requestedOffset===0&&current.length>inboxPageSize?mergeRows(page.items,current.slice(inboxPageSize)):page.items);}
+    setHasMore(page.hasMore);fail("");
+   }catch(e){if(active&&n===rev){if(!append)list([]);fail((e as Error).message);}}
+   finally{if(active&&n===rev){setLoading(false);setLoadingMore(false);}if(append)moreInFlight=false;}
+  }
+  const initial=window.setTimeout(()=>void load(),250),timer=window.setInterval(()=>{if(!document.hidden&&!moreInFlight)void load()},15000);
+  loadMoreRef.current=()=>void load(true);
+  const refresh=()=>void load();window.addEventListener("legalflow-assignment-chat",refresh);
+  return()=>{active=false;rev++;clearInterval(timer);clearTimeout(initial);window.removeEventListener("legalflow-assignment-chat",refresh);loadMoreRef.current=null;};},[q,userId,assignmentId]);
  const thread=rows.find(r=>JSON.stringify([r.assignment,r.member])===key) || (assignmentId && rows.length===1?rows[0]:undefined);
+ const inboxList=<>
+   <div className="min-h-0 flex-1 overflow-y-auto">
+     {!loading&&!rows.length&&!error&&<div className="px-6 py-14 text-center"><MessageSquare className="mx-auto mb-3 size-8 text-muted-foreground/60"/><p className="font-medium">No conversations found</p><p className="mt-1 text-sm text-muted-foreground">Try a different name, address, or keyword.</p></div>}
+     {loading&&!rows.length&&!error&&<p role="status" className="px-5 py-8 text-center text-sm text-muted-foreground">Loading conversations…</p>}
+     {rows.map(r=>{const id=JSON.stringify([r.assignment,r.member]),active=id===key;return <button type="button" key={id} onClick={()=>choose(id)} aria-current={active?"true":undefined} className={`flex w-full items-start gap-3 border-b px-4 py-4 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${active?"bg-primary/5":""}`}>
+       <span className="grid size-11 shrink-0 place-items-center rounded-full bg-primary/10 text-sm font-semibold text-primary">{r.name.split(/\s+/).map(part=>part[0]).slice(0,2).join("").toUpperCase()}</span>
+       <span className="min-w-0 flex-1"><span className="flex items-center justify-between gap-2"><strong className="truncate text-sm">{r.name}</strong><time className="shrink-0 text-[11px] text-muted-foreground">{shortTime(r.lastAt)}</time></span><span className="mt-0.5 block truncate text-xs text-muted-foreground">{r.address||r.title}</span><span className="mt-1 flex items-center justify-between gap-2"><span className="truncate text-xs text-muted-foreground">{r.preview||r.title||"Assignment conversation"}</span>{r.unread>0&&<span className="grid min-h-5 min-w-5 shrink-0 place-items-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">{r.unread}</span>}</span></span>
+     </button>})}
+     {error&&<p role="alert" className="px-4 py-3 text-sm text-destructive">{error}</p>}
+   </div>
+   <div className="flex items-center justify-between gap-3 border-t px-4 py-3 text-xs text-muted-foreground"><span>{rows.length} conversation{rows.length===1?"":"s"}{hasMore?" loaded":""}</span>{hasMore&&<Button type="button" variant="outline" size="sm" disabled={loadingMore} onClick={()=>loadMoreRef.current?.()}>{loadingMore?"Loading…":"Load more"}</Button>}</div>
+ </>;
+ const searchBox=<label className="relative block"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"/><span className="sr-only">Search crew, address or message</span><input className="h-10 w-full rounded-full border bg-muted/40 pl-9 pr-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" placeholder="Search crew, address or message" value={q} maxLength={200} onChange={e=>search(e.target.value)}/></label>;
  if(fullScreen) return <section className="flex min-h-0 flex-1 overflow-hidden bg-card" aria-label="Messages inbox">
    <aside className={`${thread ? "hidden md:flex" : "flex"} w-full shrink-0 flex-col border-r md:w-[340px] lg:w-[390px]`}>
-     <div className="border-b px-4 pb-4 pt-5 sm:px-5"><div className="mb-4 flex items-center justify-between"><div><h2 className="text-lg font-semibold">Inbox</h2><p className="text-xs text-muted-foreground">Property and crew conversations</p></div><span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium">{rows.length}</span></div>
-       <label className="relative block"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"/><span className="sr-only">Search crew, address or message</span><input className="h-10 w-full rounded-full border bg-muted/40 pl-9 pr-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" placeholder="Search crew, address or message" value={q} maxLength={200} onChange={e=>search(e.target.value)}/></label>
+     <div className="border-b px-4 pb-4 pt-5 sm:px-5"><div className="mb-4 flex items-center justify-between"><div><h2 className="text-lg font-semibold">Inbox</h2><p className="text-xs text-muted-foreground">Property and crew conversations</p></div><span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium">{rows.length}{hasMore?"+":""}</span></div>
+       {searchBox}
      </div>
-     {error && <p role="alert" className="px-4 py-3 text-sm text-destructive">{error}</p>}
-     <div className="min-h-0 flex-1 overflow-y-auto">
-       {!rows.length && !error && <div className="px-6 py-14 text-center"><MessageSquare className="mx-auto mb-3 size-8 text-muted-foreground/60"/><p className="font-medium">No conversations found</p><p className="mt-1 text-sm text-muted-foreground">Try a different name, address, or keyword.</p></div>}
-       {rows.map(r=>{const id=JSON.stringify([r.assignment,r.member]),active=id===key;return <button type="button" key={id} onClick={()=>choose(id)} className={`flex w-full items-start gap-3 border-b px-4 py-4 text-left transition-colors hover:bg-muted/50 ${active?"bg-primary/5":""}`}>
-         <span className="grid size-11 shrink-0 place-items-center rounded-full bg-primary/10 text-sm font-semibold text-primary">{r.name.split(/\s+/).map(part=>part[0]).slice(0,2).join("").toUpperCase()}</span>
-         <span className="min-w-0 flex-1"><span className="flex items-center justify-between gap-2"><strong className="truncate text-sm">{r.name}</strong><time className="shrink-0 text-[11px] text-muted-foreground">{shortTime(r.lastAt)}</time></span><span className="mt-0.5 block truncate text-xs text-muted-foreground">{r.address||r.title}</span><span className="mt-1 flex items-center justify-between gap-2"><span className="truncate text-xs text-muted-foreground">{r.preview||r.title||"Assignment conversation"}</span>{r.unread>0&&<span className="grid min-h-5 min-w-5 shrink-0 place-items-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">{r.unread}</span>}</span></span>
-       </button>})}
-     </div>
+     {inboxList}
    </aside>
    <div className={`${thread ? "flex" : "hidden md:flex"} min-w-0 flex-1 flex-col`}>
      {thread?<PrivateThread key={JSON.stringify([thread.assignment,thread.member])} assignmentId={thread.assignment} member={thread.member} userId={userId} canSend={canSend} fullScreen conversation={thread} onBack={()=>choose("")}/>:<div className="m-auto hidden max-w-sm px-8 text-center md:block"><span className="mx-auto mb-4 grid size-16 place-items-center rounded-full bg-primary/10 text-primary"><MessageSquare className="size-7"/></span><h2 className="text-lg font-semibold">Your messages</h2><p className="mt-2 text-sm text-muted-foreground">Choose a conversation to see the full thread and reply.</p></div>}
    </div>
  </section>;
- return <section className="tb-panel space-y-3"><h3>Property inbox</h3><label>Find crew, address or message<input value={q} maxLength={200} onChange={e=>search(e.target.value)}/></label>
- {error && <p role="alert">{error}</p>}<div className="max-h-56 overflow-y-auto">{rows.map(r=><Button variant="outline" key={JSON.stringify([r.assignment,r.member])} onClick={()=>choose(JSON.stringify([r.assignment,r.member]))}>{r.name} · {r.address||r.title}{r.unread>0 && " · "+r.unread+" unread"}</Button>)}</div>
- {thread && <PrivateThread key={JSON.stringify([thread.assignment,thread.member])} assignmentId={thread.assignment} member={thread.member} userId={userId} canSend={canSend}/>}
+ return <section className="tb-panel !space-y-0 overflow-hidden !p-0" aria-label="Property inbox">
+   <div className="flex h-[min(720px,72vh)] min-h-[480px] flex-col overflow-hidden rounded-xl bg-card md:flex-row">
+     <aside className={`${thread?"hidden md:flex":"flex"} w-full shrink-0 flex-col border-b md:w-[320px] md:border-b-0 md:border-r lg:w-[360px]`}>
+       <div className="border-b px-4 pb-4 pt-4"><div className="mb-3 flex items-center justify-between"><div><h3 className="text-base font-semibold">Property inbox</h3><p className="text-xs text-muted-foreground">Find a conversation by crew, address, or message</p></div><span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium">{rows.length}{hasMore?"+":""}</span></div>{searchBox}</div>
+       {inboxList}
+     </aside>
+     <div className={`${thread?"flex":"hidden md:flex"} min-h-0 min-w-0 flex-1 flex-col`}>
+       {thread?<PrivateThread key={JSON.stringify([thread.assignment,thread.member])} assignmentId={thread.assignment} member={thread.member} userId={userId} canSend={canSend} fullScreen conversation={thread} onBack={()=>choose("")}/>:<div className="m-auto hidden max-w-sm px-8 text-center md:block"><span className="mx-auto mb-4 grid size-16 place-items-center rounded-full bg-primary/10 text-primary"><MessageSquare className="size-7"/></span><h3 className="text-lg font-semibold">Choose a conversation</h3><p className="mt-2 text-sm text-muted-foreground">Search the inbox, then select a property thread to read and reply.</p></div>}
+     </div>
+   </div>
  </section>;
 }

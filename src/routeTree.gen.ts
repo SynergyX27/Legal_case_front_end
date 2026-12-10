@@ -26,11 +26,13 @@ import { Route as AuthenticatedInvoicesRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedNotificationsRouteImport } from './routes/_authenticated/notifications'
 import { Route as AuthenticatedPermissionsRouteImport } from './routes/_authenticated/permissions'
 import { Route as AuthenticatedReportsRouteImport } from './routes/_authenticated/reports'
+import { Route as AuthenticatedServiceInvoicesRouteImport } from './routes/_authenticated/service-invoices'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as AuthenticatedTaskBoardRouteImport } from './routes/_authenticated/task-board'
 import { Route as AuthenticatedUsersRouteImport } from './routes/_authenticated/users'
 import { Route as AuthenticatedWorkspacesRouteImport } from './routes/_authenticated/workspaces'
 import { Route as PayInvoiceRouteImport } from './routes/pay.invoice'
+import { Route as PayServiceInvoiceRouteImport } from './routes/pay.service-invoice'
 import { Route as AuthenticatedCasesIndexRouteImport } from './routes/_authenticated/cases.index'
 import { Route as AuthenticatedCasesIdRouteImport } from './routes/_authenticated/cases.$id'
 import { Route as AuthenticatedCasesNewRouteImport } from './routes/_authenticated/cases.new'
@@ -125,6 +127,12 @@ const AuthenticatedReportsRoute = AuthenticatedReportsRouteImport.update({
   path: '/reports',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedServiceInvoicesRoute =
+  AuthenticatedServiceInvoicesRouteImport.update({
+    id: '/service-invoices',
+    path: '/service-invoices',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedSettingsRoute = AuthenticatedSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -148,6 +156,11 @@ const AuthenticatedWorkspacesRoute = AuthenticatedWorkspacesRouteImport.update({
 const PayInvoiceRoute = PayInvoiceRouteImport.update({
   id: '/pay/invoice',
   path: '/pay/invoice',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PayServiceInvoiceRoute = PayServiceInvoiceRouteImport.update({
+  id: '/pay/service-invoice',
+  path: '/pay/service-invoice',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedCasesIndexRoute = AuthenticatedCasesIndexRouteImport.update({
@@ -194,11 +207,13 @@ export interface FileRoutesByFullPath {
   '/notifications': typeof AuthenticatedNotificationsRoute
   '/permissions': typeof AuthenticatedPermissionsRoute
   '/reports': typeof AuthenticatedReportsRoute
+  '/service-invoices': typeof AuthenticatedServiceInvoicesRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/task-board': typeof AuthenticatedTaskBoardRoute
   '/users': typeof AuthenticatedUsersRoute
   '/workspaces': typeof AuthenticatedWorkspacesRoute
   '/pay/invoice': typeof PayInvoiceRoute
+  '/pay/service-invoice': typeof PayServiceInvoiceRoute
   '/cases/$id': typeof AuthenticatedCasesIdRoute
   '/cases/new': typeof AuthenticatedCasesNewRoute
   '/clients/$id': typeof AuthenticatedClientsIdRoute
@@ -220,11 +235,13 @@ export interface FileRoutesByTo {
   '/notifications': typeof AuthenticatedNotificationsRoute
   '/permissions': typeof AuthenticatedPermissionsRoute
   '/reports': typeof AuthenticatedReportsRoute
+  '/service-invoices': typeof AuthenticatedServiceInvoicesRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/task-board': typeof AuthenticatedTaskBoardRoute
   '/users': typeof AuthenticatedUsersRoute
   '/workspaces': typeof AuthenticatedWorkspacesRoute
   '/pay/invoice': typeof PayInvoiceRoute
+  '/pay/service-invoice': typeof PayServiceInvoiceRoute
   '/cases/$id': typeof AuthenticatedCasesIdRoute
   '/cases/new': typeof AuthenticatedCasesNewRoute
   '/clients/$id': typeof AuthenticatedClientsIdRoute
@@ -250,11 +267,13 @@ export interface FileRoutesById {
   '/_authenticated/notifications': typeof AuthenticatedNotificationsRoute
   '/_authenticated/permissions': typeof AuthenticatedPermissionsRoute
   '/_authenticated/reports': typeof AuthenticatedReportsRoute
+  '/_authenticated/service-invoices': typeof AuthenticatedServiceInvoicesRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/_authenticated/task-board': typeof AuthenticatedTaskBoardRoute
   '/_authenticated/users': typeof AuthenticatedUsersRoute
   '/_authenticated/workspaces': typeof AuthenticatedWorkspacesRoute
   '/pay/invoice': typeof PayInvoiceRoute
+  '/pay/service-invoice': typeof PayServiceInvoiceRoute
   '/_authenticated/cases/$id': typeof AuthenticatedCasesIdRoute
   '/_authenticated/cases/new': typeof AuthenticatedCasesNewRoute
   '/_authenticated/clients/$id': typeof AuthenticatedClientsIdRoute
@@ -280,11 +299,13 @@ export interface FileRouteTypes {
     | '/notifications'
     | '/permissions'
     | '/reports'
+    | '/service-invoices'
     | '/settings'
     | '/task-board'
     | '/users'
     | '/workspaces'
     | '/pay/invoice'
+    | '/pay/service-invoice'
     | '/cases/$id'
     | '/cases/new'
     | '/clients/$id'
@@ -306,11 +327,13 @@ export interface FileRouteTypes {
     | '/notifications'
     | '/permissions'
     | '/reports'
+    | '/service-invoices'
     | '/settings'
     | '/task-board'
     | '/users'
     | '/workspaces'
     | '/pay/invoice'
+    | '/pay/service-invoice'
     | '/cases/$id'
     | '/cases/new'
     | '/clients/$id'
@@ -335,11 +358,13 @@ export interface FileRouteTypes {
     | '/_authenticated/notifications'
     | '/_authenticated/permissions'
     | '/_authenticated/reports'
+    | '/_authenticated/service-invoices'
     | '/_authenticated/settings'
     | '/_authenticated/task-board'
     | '/_authenticated/users'
     | '/_authenticated/workspaces'
     | '/pay/invoice'
+    | '/pay/service-invoice'
     | '/_authenticated/cases/$id'
     | '/_authenticated/cases/new'
     | '/_authenticated/clients/$id'
@@ -354,6 +379,7 @@ export interface RootRouteChildren {
   CrewWorkspaceRoute: typeof CrewWorkspaceRoute
   TaskBoardPreviewRoute: typeof TaskBoardPreviewRoute
   PayInvoiceRoute: typeof PayInvoiceRoute
+  PayServiceInvoiceRoute: typeof PayServiceInvoiceRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -477,6 +503,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedReportsRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/service-invoices': {
+      id: '/_authenticated/service-invoices'
+      path: '/service-invoices'
+      fullPath: '/service-invoices'
+      preLoaderRoute: typeof AuthenticatedServiceInvoicesRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/settings': {
       id: '/_authenticated/settings'
       path: '/settings'
@@ -510,6 +543,13 @@ declare module '@tanstack/react-router' {
       path: '/pay/invoice'
       fullPath: '/pay/invoice'
       preLoaderRoute: typeof PayInvoiceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pay/service-invoice': {
+      id: '/pay/service-invoice'
+      path: '/pay/service-invoice'
+      fullPath: '/pay/service-invoice'
+      preLoaderRoute: typeof PayServiceInvoiceRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authenticated/cases/': {
@@ -591,6 +631,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedNotificationsRoute: typeof AuthenticatedNotificationsRoute
   AuthenticatedPermissionsRoute: typeof AuthenticatedPermissionsRoute
   AuthenticatedReportsRoute: typeof AuthenticatedReportsRoute
+  AuthenticatedServiceInvoicesRoute: typeof AuthenticatedServiceInvoicesRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
   AuthenticatedTaskBoardRoute: typeof AuthenticatedTaskBoardRoute
   AuthenticatedUsersRoute: typeof AuthenticatedUsersRoute
@@ -610,6 +651,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedNotificationsRoute: AuthenticatedNotificationsRoute,
   AuthenticatedPermissionsRoute: AuthenticatedPermissionsRoute,
   AuthenticatedReportsRoute: AuthenticatedReportsRoute,
+  AuthenticatedServiceInvoicesRoute: AuthenticatedServiceInvoicesRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
   AuthenticatedTaskBoardRoute: AuthenticatedTaskBoardRoute,
   AuthenticatedUsersRoute: AuthenticatedUsersRoute,
@@ -627,6 +669,7 @@ const rootRouteChildren: RootRouteChildren = {
   CrewWorkspaceRoute: CrewWorkspaceRoute,
   TaskBoardPreviewRoute: TaskBoardPreviewRoute,
   PayInvoiceRoute: PayInvoiceRoute,
+  PayServiceInvoiceRoute: PayServiceInvoiceRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

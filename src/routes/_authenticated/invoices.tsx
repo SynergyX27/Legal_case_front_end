@@ -309,7 +309,7 @@ function Page() {
         }
       />
       {(me?.role === "owner" || (me?.role === "manager" && can(me, "cases.details"))) && (
-        <ServiceInvoiceList caseId={searchParams.caseId} />
+        <ServiceInvoiceSummary caseId={searchParams.caseId} />
       )}
       {searchParams.caseId && (
         <div className="mb-4 flex items-center justify-between rounded-lg border bg-accent/40 p-3 text-sm">
@@ -706,45 +706,23 @@ function Page() {
   );
 }
 
-type ServiceInvoiceRow = {
-  id: string; number: string; createdAt: string; customer: string;
-  caseNumber: string | null; totalCents: string;
-};
-
-function ServiceInvoiceList({ caseId }: { caseId?: string }) {
-  const [rows, setRows] = useState<ServiceInvoiceRow[] | null>(null);
+function ServiceInvoiceSummary({ caseId }: { caseId?: string }) {
+  const [count, setCount] = useState<number | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
     let active = true;
-    setRows(null);
+    setCount(null);
     setError("");
     const query = caseId ? "?" + new URLSearchParams({ caseId }) : "";
-    api<ServiceInvoiceRow[]>("/taskboard/service-invoices" + query)
-      .then(items => { if (active) setRows(items); })
+    api<{count:number}>("/taskboard/service-invoices/count" + query)
+      .then(result => { if (active) setCount(result.count); })
       .catch(error => { if (active) setError((error as Error).message); });
     return () => { active = false; };
   }, [caseId]);
-  return (
-    <section className="mb-5 rounded-xl border bg-card p-5" aria-label="Service invoices">
-      <h2 className="mb-3 font-semibold">Service invoices</h2>
-      {error ? <p role="alert" className="text-sm text-destructive">{error}</p> :
-        !rows ? <p role="status" className="text-sm text-muted-foreground">Loading service invoices…</p> :
-        !rows.length ? <p className="text-sm text-muted-foreground">No service invoices yet.</p> :
-        <ul className="divide-y">
-          {rows.map(row => (
-            <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-              <div>
-                <div className="text-sm font-medium">SV-{row.number} · {row.customer}</div>
-                <div className="text-xs text-muted-foreground">{fmtDate(row.createdAt.slice(0, 10))} · {row.caseNumber || "Standalone service"}</div>
-              </div>
-              <div className="flex items-center gap-3 text-sm">
-                <strong className="tabular-nums">{money(Number(row.totalCents) / 100)}</strong>
-                <Button size="sm" variant="outline" asChild><a target="_blank" rel="noopener noreferrer"
-                  href={"/api/taskboard/service-invoices/" + encodeURIComponent(row.id) + "/pdf"}>Open PDF</a></Button>
-              </div>
-            </li>
-          ))}
-        </ul>}
-    </section>
-  );
+  return <section className="mb-5 flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-5" aria-label="Service invoices">
+    <div><h2 className="font-semibold">Service invoices <span className="ml-1 rounded-full bg-accent px-2 py-0.5 text-xs">{count ?? "…"}</span></h2>
+      <p className="mt-1 text-sm text-muted-foreground">Invoices created from completed Task Board services. Managed separately from case invoices.</p>
+      {error && <p role="alert" className="mt-1 text-xs text-destructive">{error}</p>}</div>
+    <Button variant="outline" asChild><Link to="/service-invoices" search={{ caseId: caseId || undefined }}>View service invoices <Receipt className="ml-2 size-4" /></Link></Button>
+  </section>;
 }

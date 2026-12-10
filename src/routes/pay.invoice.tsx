@@ -67,7 +67,9 @@ const date = (v: string) =>
       })
     : "—";
 export async function publicRequest(path: string, token: string, paymentMode?: string) {
-  const r = await fetch(`/api/public/invoices/${path}`, {
+  const serviceInvoice = window.location.pathname.startsWith("/pay/service-invoice");
+  const base = serviceInvoice ? "/api/public/service-invoices" : "/api/public/invoices";
+  const r = await fetch(`${base}/${path}`, {
     method: "POST",
     credentials: "omit",
     headers: { "Content-Type": "application/json" },
@@ -81,6 +83,7 @@ export async function publicRequest(path: string, token: string, paymentMode?: s
   return r;
 }
 export function PublicInvoice() {
+  const serviceInvoice = window.location.pathname.startsWith("/pay/service-invoice");
   const [token, setToken] = useState(
     () => new URLSearchParams(window.location.hash.slice(1)).get("token") || "",
   );
@@ -263,7 +266,7 @@ export function PublicInvoice() {
                 ) : (
                   <span className="pi-paper-brand">{data.company.name}</span>
                 )}
-                <p className="pi-overline">SERVICE INVOICE · {i!.template}</p>
+                <p className="pi-overline">{serviceInvoice ? "SERVICE INVOICE" : "INVOICE"} · {i!.template}</p>
               </div>
               <div className="pi-invoice-title">
                 <span className={`pi-status ${paid ? "paid" : ""}`}>

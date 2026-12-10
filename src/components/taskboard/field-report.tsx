@@ -460,8 +460,7 @@ export function FieldReport({
                 </div>
               </div>
               <p className="mt-3 text-xs text-muted-foreground">
-                {data.kpi.weighting}. Timing rules are provisional; missing evidence
-                is shown as not scored.
+                Available measures are weighted equally. This provisional score is for office review only and does not affect pay. Measures without enough data are marked not scored.
               </p>
               <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 {[
@@ -478,6 +477,25 @@ export function FieldReport({
                   </div>
                 ))}
               </div>
+              <details className="mt-4 rounded-xl border bg-muted/20 p-4">
+                <summary className="cursor-pointer text-sm font-semibold">
+                  How is this score calculated?
+                </summary>
+                <div className="mt-3 space-y-3 text-sm text-muted-foreground">
+                  <p>
+                    <strong className="text-foreground">Overall score:</strong> the average of the measures with data for the selected crew member and period. Each available measure has equal weight; “Not scored” measures are left out. The result is rounded to a whole number.
+                  </p>
+                  <ul className="list-disc space-y-2 pl-5">
+                    <li><strong className="text-foreground">Efficiency:</strong> planned onsite and drive time divided by recorded onsite and drive time, capped at 100%. It is not scored when planned or actual time is missing.</li>
+                    <li><strong className="text-foreground">Photo review:</strong> accepted assignments divided by assignments reviewed by the office. This reflects review outcomes; there is no detailed photo-quality rubric yet.</li>
+                    <li><strong className="text-foreground">Communication:</strong> the share of messages from the office that receive a crew reply within 15 minutes.</li>
+                    <li><strong className="text-foreground">Submission:</strong> average time between the crew’s recorded end of site work and submission. The score decreases from 100 to 0 over 240 minutes.</li>
+                    <li><strong className="text-foreground">On-time duty edits:</strong> edits are compared with the assignment’s edit window. The score starts to decrease when the window opens and reaches 0 at its lock deadline. Office edits are excluded.</li>
+                    <li><strong className="text-foreground">Mobile activity:</strong> the share of recorded arrival, start, end, and departure milestones across assignments.</li>
+                  </ul>
+                  <p>This scoring is provisional and is for office review only. It does not affect pay.</p>
+                </div>
+              </details>
             </section>
           )}
 

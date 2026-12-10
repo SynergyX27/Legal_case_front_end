@@ -6,10 +6,11 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 type Point = { lat: number; lng: number };
 type MapView = { fitBounds(bounds: Bounds, padding: number): void; setCenter(point: Point): void; setZoom(zoom: number): void };
 type Bounds = { extend(point: Point): void };
-type Marker = EventTarget & { map: MapView | null; zIndex: number; append(node: HTMLElement): void };
+type Marker = EventTarget & { map: MapView | null; position: Point | null; title: string; zIndex: number; append(node: HTMLElement): void };
 type Maps = {
   Map: new (element: HTMLElement, options: object) => MapView;
   LatLngBounds: new () => Bounds;
+  Polyline: new (options: object) => { setMap(map: MapView | null): void; setPath(path: Point[]): void };
   Geocoder: new () => { geocode(request: { address: string; region: string }): Promise<{
     results: { partial_match?: boolean; geometry: { location: { toJSON(): Point } } }[];
   }> };
@@ -54,6 +55,11 @@ function getMaps() {
   }
   return loadingMaps;
 }
+
+// Reuse the same configured Maps JavaScript runtime for the live crew route.
+export const hasGoogleMapsBrowserKey = Boolean(mapsKey);
+export const googleMapsMapId = mapId;
+export const loadGoogleMapsRuntime = getMaps;
 
 export type AssignmentMapItem = { id: string; title: string; address: string; state: string; county?: string; time: string };
 export type AssignmentMapSelection = { date: string; items: AssignmentMapItem[]; focusedId?: string };

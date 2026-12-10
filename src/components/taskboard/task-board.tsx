@@ -9,6 +9,7 @@ import { TaskDetailsDock } from "./task-details-dock";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/store";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { toast } from "sonner";
@@ -1415,7 +1416,7 @@ export function TaskBoard() {
       )}
       {page === "board" && !batch && (
         <>
-          <div className="tb-detail-mode"><PanelRight size={16}/><label>Task details<select aria-label="Task details layout" value={detailMode} onChange={e => setDetailMode(e.target.value)}><option value="slide">Slide-out panel</option><option value="pinned">Panel beside board</option></select></label></div>
+          <div className="tb-detail-mode"><PanelRight size={16}/><span>Task details</span><Select value={detailMode} onValueChange={setDetailMode}><SelectTrigger aria-label="Task details layout" className="tb-modern-select"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="slide">Slide-out panel</SelectItem><SelectItem value="pinned">Panel beside board</SelectItem></SelectContent></Select></div>
           {me?.role === "crew" ? (
             <CrewWorkSummary data={data} week={week} now={now} userId={me.id} person={me}
               activeId={active?.assignment_id} onOpen={setJob} onClockSummary={() => setPage("clock")} />
@@ -1520,7 +1521,9 @@ export function TaskBoard() {
                 }}
               />
             </div>
-            <div className="tb-segment">
+            <div className="tb-view-switcher">
+              <span className="tb-control-eyebrow">Schedule view</span>
+              <div className="tb-segment" role="group" aria-label="Schedule view">
               {[
                 { id: "day", label: "Day", Icon: CalendarDays },
                 { id: "week", label: "Week", Icon: CalendarDays },
@@ -1528,9 +1531,11 @@ export function TaskBoard() {
                 { id: "list", label: "List", Icon: List },
               ].map(({ id, label, Icon }) => (
                 <button
+                  type="button"
                   key={id}
                   className={view === id ? "active" : ""}
                   aria-pressed={view === id}
+                  title={`Show assignments as ${label.toLowerCase()}`}
                   onClick={() => {
                     if (id !== "day") {
                       setView(id);
@@ -1545,6 +1550,7 @@ export function TaskBoard() {
                   {label}
                 </button>
               ))}
+              </div>
             </div>
           </div>
           <div className="tb-filterbar">
@@ -1557,30 +1563,37 @@ export function TaskBoard() {
                 onChange={(e) => setQuery(e.target.value)}
               />
             </div>
-            <select aria-label="Status" value={filter} onChange={(e) => setFilter(e.target.value)}>
-              <option value="All">All statuses</option>
-              {statuses.map((s) => (
-                <option key={s}>{s}</option>
-              ))}
-            </select>
-            <select
-              aria-label="Crew filter"
-              value={crewFilter}
-              onChange={(e) => setCrewFilter(e.target.value)}
-            >
-              <option value="">All crew members</option>
-              {data.people.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-            <select aria-label="Assignment time format" value={use24HourTime ? "24" : "12"}
-              onChange={(event) => setUse24HourTime(event.target.value === "24")}>
-              <option value="12">12-hour time</option>
-              <option value="24">24-hour time</option>
-            </select>
-            <span className="tb-result">{rows.length} {rows.length === 1 ? "assignment" : "assignments"}</span>
+            <label className="tb-filter-control">
+              <span>Status</span>
+              <Select value={filter} onValueChange={setFilter}>
+                <SelectTrigger aria-label="Filter assignments by status" className="tb-modern-select"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="All">All statuses</SelectItem>
+                  {statuses.map((status) => <SelectItem key={status} value={status}>{status}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </label>
+            <label className="tb-filter-control">
+              <span>Crew member</span>
+              <Select value={crewFilter || "all"} onValueChange={(value) => setCrewFilter(value === "all" ? "" : value)}>
+                <SelectTrigger aria-label="Filter assignments by crew member" className="tb-modern-select"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All crew members</SelectItem>
+                  {data.people.map((person) => <SelectItem key={person.id} value={person.id}>{person.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </label>
+            <label className="tb-filter-control tb-time-filter">
+              <span>Time format</span>
+              <Select value={use24HourTime ? "24" : "12"} onValueChange={(value) => setUse24HourTime(value === "24")}>
+                <SelectTrigger aria-label="Assignment time format" className="tb-modern-select"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="12">12-hour</SelectItem>
+                  <SelectItem value="24">24-hour</SelectItem>
+                </SelectContent>
+              </Select>
+            </label>
+            <span className="tb-result"><strong>{rows.length}</strong><span>{rows.length === 1 ? "assignment" : "assignments"}</span></span>
           </div>
           {view === "week" && (
             <>

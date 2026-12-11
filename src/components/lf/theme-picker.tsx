@@ -90,6 +90,7 @@ export function ThemePicker() {
 }
 function ThemeSample({ id, dark }: { id: PaletteId; dark: boolean }) {
   const c = themeColors(id, dark);
+  const cardAccents = [c.button, c.secondary, c.highlight];
   return (
     <div
       aria-label="Theme sample preview"
@@ -120,17 +121,24 @@ function ThemeSample({ id, dark }: { id: PaletteId; dark: boolean }) {
               <div
                 key={color}
                 style={{
-                  background:
-                    id === "grey" ? c.card : i === 0 ? c.button : i === 1 ? "#0e7490" : "#047857",
+                  background: id === "grey" ? c.card : cardAccents[i],
                   border: `1px solid ${c.border}`,
                   borderTop: `3px solid ${color}`,
                   borderRadius: 7,
                   padding: 9,
                   flex: 1,
+                  color:
+                    id === "grey"
+                      ? c.text
+                      : dark
+                        ? c.bg
+                        : i === 1
+                          ? "#3c2413"
+                          : "#ffffff",
                 }}
               >
-                <b style={{ color: id === "grey" ? c.text : "white" }}>{[24, 8, 12][i]}</b>
-                <div style={{ color: id === "grey" ? c.muted : "#ffffffcc" }}>Sample</div>
+                <b>{[24, 8, 12][i]}</b>
+                <div style={{ opacity: 0.8 }}>Sample</div>
               </div>
             ))}
           </div>

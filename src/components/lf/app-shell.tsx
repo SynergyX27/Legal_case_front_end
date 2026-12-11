@@ -698,3 +698,24 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <CommandItem
                     key={c.id}
                     value={`${c.name} ${c.company}`}
+                    onSelect={() => {
+                      setSearchOpen(false);
+                      navigate({ to: "/clients/$id", params: { id: c.id } });
+                    }}
+                  >
+                    <Users />
+                    {c.name} · {c.company}
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            )}
+          </CommandList>
+        </CommandDialog>
+        <CaseFormDialog />
+        <InvoiceDialog />
+        <ClientDialog />
+        {me.role !== "crew" && (!me.roleProfile || can(me, "chat.use")) && <FloatingMessenger key={me.id} />}
+      </div>
+    </>
+  );
+}

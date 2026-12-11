@@ -20,6 +20,7 @@ import { overviewCharts } from "@/lib/overview-charts";
 import { money, useMe } from "@/lib/store";
 import { canViewInvoices } from "@/lib/access";
 import { US_STATE_MAP } from "@/components/lf/us-state-map-data";
+import { TERRITORIES } from "@/lib/property";
 import "@/styles/overview.css";
 const colors = [
   "var(--chart-1)",
@@ -37,7 +38,12 @@ const tooltip = {
   boxShadow: "0 12px 28px #00000020",
 };
 const ticks = { fontSize: 10, fill: "var(--muted-foreground)" };
-const US_STATES = US_STATE_MAP.locations.map(({ id, name }) => [id.toUpperCase(), name] as const);
+const stateCodeForName = (name: string, fallback: string) =>
+  TERRITORIES.find((territory) => territory.label === name)?.value || fallback;
+const US_STATES = US_STATE_MAP.locations.map(({ id, name }) => [stateCodeForName(name, id.toUpperCase()), name] as const);
+const MAP_STATE_CODES = new Map(
+  US_STATE_MAP.locations.map(({ id, name }) => [id.toUpperCase(), stateCodeForName(name, id.toUpperCase())]),
+);
 const STATE_ABBREVIATIONS = new Map<string, string>(US_STATES.map(([code, name]) => [code, name]));
 function findState(value?: string) {
   const text = value?.trim();
@@ -96,7 +102,7 @@ export function OverviewAnalytics({ cases, invoices }: { cases: Case[]; invoices
           <div className="state-map-wrap" aria-label="United States state case map">
             <svg className="state-map-svg" viewBox={US_STATE_MAP.viewBox} role="group" aria-label="Interactive geographic map of U.S. state case counts">
               {US_STATE_MAP.locations.map(({ id, name, path }) => {
-                const code = id.toUpperCase();
+                const code = MAP_STATE_CODES.get(id.toUpperCase()) || id.toUpperCase();
                 const count = stateCounts.get(code) || 0;
                 const ratio = count ? count / maxStateCount : 0;
                 const active = selectedState === code;

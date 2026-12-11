@@ -19,6 +19,7 @@ import type { Case, Invoice } from "@/lib/domain";
 import { overviewCharts } from "@/lib/overview-charts";
 import { money, useMe } from "@/lib/store";
 import { canViewInvoices } from "@/lib/access";
+import { US_STATE_MAP } from "@/components/lf/us-state-map-data";
 import "@/styles/overview.css";
 const colors = [
   "var(--chart-1)",
@@ -36,21 +37,7 @@ const tooltip = {
   boxShadow: "0 12px 28px #00000020",
 };
 const ticks = { fontSize: 10, fill: "var(--muted-foreground)" };
-const US_STATES = [
-  ["AL", "Alabama", 4, 7], ["AK", "Alaska", 5, 0], ["AZ", "Arizona", 4, 2], ["AR", "Arkansas", 4, 5],
-  ["CA", "California", 3, 1], ["CO", "Colorado", 3, 3], ["CT", "Connecticut", 2, 11], ["DE", "Delaware", 3, 11],
-  ["FL", "Florida", 5, 9], ["GA", "Georgia", 4, 8], ["HI", "Hawaii", 5, 1], ["ID", "Idaho", 1, 2],
-  ["IL", "Illinois", 2, 6], ["IN", "Indiana", 2, 7], ["IA", "Iowa", 2, 5], ["KS", "Kansas", 3, 4],
-  ["KY", "Kentucky", 3, 6], ["LA", "Louisiana", 5, 5], ["ME", "Maine", 0, 12], ["MD", "Maryland", 3, 10],
-  ["MA", "Massachusetts", 1, 11], ["MI", "Michigan", 1, 7], ["MN", "Minnesota", 1, 5], ["MS", "Mississippi", 5, 6],
-  ["MO", "Missouri", 3, 5], ["MT", "Montana", 0, 3], ["NE", "Nebraska", 2, 4], ["NV", "Nevada", 2, 2],
-  ["NH", "New Hampshire", 0, 11], ["NJ", "New Jersey", 2, 10], ["NM", "New Mexico", 4, 3], ["NY", "New York", 1, 10],
-  ["NC", "North Carolina", 3, 9], ["ND", "North Dakota", 0, 5], ["OH", "Ohio", 2, 8], ["OK", "Oklahoma", 4, 4],
-  ["OR", "Oregon", 1, 1], ["PA", "Pennsylvania", 2, 9], ["RI", "Rhode Island", 2, 12], ["SC", "South Carolina", 4, 9],
-  ["SD", "South Dakota", 1, 4], ["TN", "Tennessee", 4, 6], ["TX", "Texas", 5, 3], ["UT", "Utah", 3, 2],
-  ["VT", "Vermont", 0, 10], ["VA", "Virginia", 3, 8], ["WA", "Washington", 0, 1], ["WV", "West Virginia", 3, 7],
-  ["WI", "Wisconsin", 1, 6], ["WY", "Wyoming", 2, 3],
-] as const;
+const US_STATES = US_STATE_MAP.locations.map(({ id, name }) => [id.toUpperCase(), name] as const);
 const STATE_ABBREVIATIONS = new Map<string, string>(US_STATES.map(([code, name]) => [code, name]));
 function findState(value?: string) {
   const text = value?.trim();
@@ -107,23 +94,32 @@ export function OverviewAnalytics({ cases, invoices }: { cases: Case[]; invoices
         </header>
         <div className="state-footprint-content">
           <div className="state-map-wrap" aria-label="United States state case map">
-            <div className="state-map-grid">
-              {US_STATES.map(([code, name, row, column]) => {
+            <svg className="state-map-svg" viewBox={US_STATE_MAP.viewBox} role="group" aria-label="Interactive geographic map of U.S. state case counts">
+              {US_STATE_MAP.locations.map(({ id, name, path }) => {
+                const code = id.toUpperCase();
                 const count = stateCounts.get(code) || 0;
                 const ratio = count ? count / maxStateCount : 0;
                 const active = selectedState === code;
-                return <button
-                  key={code}
-                  type="button"
-                  className={`state-map-tile${count ? " has-cases" : ""}${active ? " selected" : ""}`}
-                  style={{ gridRow: row + 1, gridColumn: column + 1, color: ratio > 0.62 ? "var(--primary-foreground)" : "var(--foreground)", ...(count ? { background: `color-mix(in srgb, var(--primary) ${30 + Math.round(ratio * 60)}%, var(--card))` } : {}) }}
+                return <path
+                  key={id}
+                  d={path}
+                  className={`state-map-shape${count ? " has-cases" : ""}${active ? " selected" : ""}`}
+                  style={count ? { fill: `color-mix(in srgb, var(--primary) ${28 + Math.round(ratio * 62)}%, var(--card))` } : undefined}
+                  role="button"
+                  tabIndex={0}
                   aria-pressed={active}
-                  aria-label={`${name}: ${count.toLocaleString()} cases`}
-                  title={`${name}: ${count.toLocaleString()} ${count === 1 ? "case" : "cases"}`}
+                  aria-label={`${name}: ${count.toLocaleString()} ${count === 1 ? "case" : "cases"}`}
                   onClick={() => setSelectedState(active ? null : code)}
-                ><b>{code}</b><span>{count.toLocaleString()}</span></button>;
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      setSelectedState(active ? null : code);
+                    }
+                  }}
+                ><title>{`${name}: ${count.toLocaleString()} ${count === 1 ? "case" : "cases"}`}</title></path>;
               })}
-            </div>
+            </svg>
+            <p className="state-map-hint">Select a state to view its case count. Hover or focus for details.</p>
             <div className="state-map-legend"><span>Fewer cases</span><i /><i /><i /><i /><span>More cases</span></div>
           </div>
           <aside className="state-footprint-aside">

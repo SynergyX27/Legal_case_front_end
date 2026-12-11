@@ -1,0 +1,109 @@
+/* Sidebar presets are isolated from the workspace palette and shared by desktop/mobile nav. */
+.sidebar-style-choice {
+  min-width: 0;
+  background: var(--card);
+  transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+}
+.sidebar-style-choice:hover { transform: translateY(-1px); }
+.sidebar-style-choice[data-selected="true"] {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary), 0 8px 22px color-mix(in srgb, var(--primary) 12%, transparent);
+}
+.sidebar-style-choice:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.sidebar-style-preview {
+  display: flex;
+  height: 52px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
+  border-radius: 8px;
+  padding: 7px 8px;
+}
+.sidebar-style-preview i {
+  display: block;
+  width: 62%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255,255,255,.34);
+}
+.sidebar-style-preview i:first-child { width: 82%; height: 7px; background: rgba(255,255,255,.76); }
+.sidebar-style-preview i:last-child { width: 48%; }
+
+:root[data-sidebar-style]:not([data-sidebar-style="default"]) .workspace-sidebar {
+  background: var(--sidebar-background-image, var(--sidebar));
+  color: var(--sidebar-foreground);
+  transition: background-color .24s ease, color .24s ease;
+}
+:root[data-sidebar-style]:not([data-sidebar-style="default"]) .desktop-sidebar {
+  border-color: var(--sidebar-border);
+}
+:root[data-sidebar-style]:not([data-sidebar-style="default"]) .workspace-topbar {
+  background: var(--card);
+}
+:root[data-sidebar-style]:not([data-sidebar-style="default"]) .sidebar-brand .font-display,
+:root[data-sidebar-style]:not([data-sidebar-style="default"]) .sidebar-brand .text-primary {
+  color: var(--sidebar-foreground);
+}
+:root[data-sidebar-style]:not([data-sidebar-style="default"]) .sidebar-brand .bg-primary {
+  background: rgba(255,255,255,.16);
+}
+:root[data-sidebar-style]:not([data-sidebar-style="default"]) .sidebar-workspace {
+  background: rgba(255,255,255,.075);
+  border-color: var(--sidebar-border);
+}
+:root[data-sidebar-style]:not([data-sidebar-style="default"]) .sidebar-workspace > span {
+  background: var(--sidebar-accent);
+  color: var(--sidebar-accent-foreground);
+}
+:root[data-sidebar-style]:not([data-sidebar-style="default"]) .sidebar-section-label,
+:root[data-sidebar-style]:not([data-sidebar-style="default"]) .sidebar-profile .text-muted-foreground,
+:root[data-sidebar-style]:not([data-sidebar-style="default"]) .sidebar-note .text-muted-foreground {
+  color: var(--sidebar-muted-foreground);
+}
+:root[data-sidebar-style]:not([data-sidebar-style="default"]) .sidebar-link {
+  color: var(--sidebar-foreground);
+  transition: background-color .18s ease, color .18s ease, transform .18s ease;
+}
+:root[data-sidebar-style]:not([data-sidebar-style="default"]) .sidebar-link:hover,
+:root[data-sidebar-style]:not([data-sidebar-style="default"]) .sidebar-link.is-active {
+  background: var(--sidebar-accent);
+  color: var(--sidebar-accent-foreground);
+}
+:root[data-sidebar-style]:not([data-sidebar-style="default"]) .sidebar-link.is-active {
+  box-shadow: inset 3px 0 0 var(--sidebar-primary);
+}
+:root[data-sidebar-style]:not([data-sidebar-style="default"]) .nav-color-icon {
+  background: rgba(255,255,255,.10);
+  color: var(--sidebar-muted-foreground);
+}
+:root[data-sidebar-style]:not([data-sidebar-style="default"]) .sidebar-link.is-active .nav-color-icon {
+  background: rgba(255,255,255,.17);
+  color: var(--sidebar-primary);
+}
+:root[data-sidebar-style]:not([data-sidebar-style="default"]) .sidebar-link .bg-primary {
+  background: var(--sidebar-primary);
+  color: var(--sidebar-primary-foreground);
+}
+:root[data-sidebar-style]:not([data-sidebar-style="default"]) .sidebar-link.is-active .bg-primary {
+  background: var(--sidebar-primary);
+}
+:root[data-sidebar-style]:not([data-sidebar-style="default"]) .sidebar-link.is-active > .bg-primary {
+  background: var(--sidebar-primary);
+}
+:root[data-sidebar-style]:not([data-sidebar-style="default"]) .sidebar-count {
+  background: rgba(255,255,255,.18);
+  color: var(--sidebar-foreground);
+}
+:root[data-sidebar-style]:not([data-sidebar-style="default"]) .sidebar-note {
+  background: rgba(255,255,255,.075);
+  border-color: var(--sidebar-border);
+}
+:root[data-sidebar-style]:not([data-sidebar-style="default"]) .sidebar-note .text-primary,
+:root[data-sidebar-style]:not([data-sidebar-style="default"]) .sidebar-note button {
+  color: var(--sidebar-primary);
+}
+:root[data-sidebar-style]:not([data-sidebar-style="default"]) .sidebar-profile {
+  border-color: var(--sidebar-border);
+}

@@ -237,6 +237,243 @@
   font-size: 10px;
   margin-top: 10px;
 }
+.state-footprint-card {
+  margin-bottom: 20px;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 8% 0%, color-mix(in srgb, var(--primary) 8%, transparent), transparent 48%),
+    var(--card);
+}
+.state-footprint-header {
+  align-items: center !important;
+}
+.state-footprint-header h2 {
+  font-size: 18px;
+}
+.state-country-pill {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--primary) 7%, var(--card));
+  color: var(--primary);
+  padding: 8px 12px;
+  font-size: 10px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.state-footprint-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(250px, 0.8fr);
+  gap: 24px;
+  margin-top: 20px;
+}
+.state-map-wrap {
+  min-width: 0;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  padding: 15px;
+  background: color-mix(in srgb, var(--muted) 38%, var(--card));
+}
+.state-map-grid {
+  display: grid;
+  grid-template-columns: repeat(13, minmax(27px, 1fr));
+  grid-template-rows: repeat(6, 42px);
+  gap: 5px;
+  min-width: 445px;
+}
+.state-map-tile {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--muted-foreground);
+  transition: transform 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+}
+.state-map-tile.has-cases {
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+}
+.state-map-tile:hover,
+.state-map-tile.selected {
+  z-index: 1;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 18%, transparent);
+  transform: translateY(-1px);
+}
+.state-map-tile:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.state-map-tile b {
+  font-size: 10px;
+  line-height: 1.2;
+  font-weight: 750;
+}
+.state-map-tile span {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 8px;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+}
+.state-map-legend {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  margin-top: 12px;
+  color: var(--muted-foreground);
+  font-size: 9px;
+}
+.state-map-legend i {
+  width: 11px;
+  height: 8px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--primary) 24%, var(--card));
+}
+.state-map-legend i:nth-of-type(2) { background: color-mix(in srgb, var(--primary) 44%, var(--card)); }
+.state-map-legend i:nth-of-type(3) { background: color-mix(in srgb, var(--primary) 66%, var(--card)); }
+.state-map-legend i:nth-of-type(4) { background: color-mix(in srgb, var(--primary) 90%, var(--card)); }
+.state-footprint-aside {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+.state-kpis {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+}
+.state-kpis > div {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--muted) 42%, var(--card));
+  padding: 11px 12px;
+}
+.state-kpis span,
+.state-kpis strong {
+  display: block;
+}
+.state-kpis span {
+  color: var(--muted-foreground);
+  font-size: 9px;
+}
+.state-kpis strong {
+  margin-top: 3px;
+  font-size: 20px;
+  letter-spacing: -0.04em;
+}
+.state-ranking-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 16px 0 6px;
+}
+.state-ranking-heading h3 {
+  font-size: 11px;
+  font-weight: 700;
+}
+.state-ranking-heading button {
+  color: var(--primary);
+  font-size: 9px;
+}
+.state-ranking {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.state-ranking li button {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 22px minmax(70px, 0.8fr) minmax(45px, 1fr) 32px;
+  align-items: center;
+  gap: 8px;
+  border-radius: 8px;
+  padding: 6px 5px;
+  text-align: left;
+}
+.state-ranking li button:hover,
+.state-ranking li button:focus-visible {
+  background: color-mix(in srgb, var(--primary) 6%, var(--card));
+  outline: none;
+}
+.state-rank-number {
+  color: var(--muted-foreground);
+  font-size: 8px;
+}
+.state-rank-name {
+  overflow: hidden;
+  color: var(--foreground);
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.state-rank-bar {
+  height: 5px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--muted);
+}
+.state-rank-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--primary), color-mix(in srgb, var(--primary) 55%, var(--chart-2)));
+}
+.state-ranking strong {
+  color: var(--foreground);
+  font-size: 9px;
+  text-align: right;
+}
+.state-selected-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 76px;
+  border: 1px solid color-mix(in srgb, var(--primary) 20%, var(--border));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--primary) 6%, var(--card));
+  padding: 12px;
+}
+.state-selected-code {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 13px;
+  font-weight: 750;
+}
+.state-selected-summary strong,
+.state-selected-summary div span {
+  display: block;
+}
+.state-selected-summary strong { font-size: 16px; }
+.state-selected-summary div span { margin-top: 3px; color: var(--muted-foreground); font-size: 9px; }
+.state-empty,
+.state-footnote {
+  color: var(--muted-foreground);
+  font-size: 9px;
+  line-height: 1.5;
+}
+.state-empty {
+  display: grid;
+  min-height: 108px;
+  place-items: center;
+  text-align: center;
+}
+.state-footnote {
+  margin-top: auto;
+  padding-top: 9px;
+}
 .dashboard-page .overview-card {
   border-radius: 19px;
   box-shadow: none;
@@ -244,6 +481,10 @@
 @media (max-width: 1100px) {
   .analytics-main-grid {
     grid-template-columns: 1fr 1fr;
+  }
+  .state-footprint-content {
+    grid-template-columns: minmax(0, 1.35fr) minmax(225px, 0.85fr);
+    gap: 14px;
   }
   .analytics-card {
     padding: 18px;
@@ -274,6 +515,18 @@
   }
   .analytics-card > header {
     flex-wrap: wrap;
+  }
+  .state-footprint-content {
+    grid-template-columns: 1fr;
+  }
+  .state-country-pill {
+    white-space: normal;
+  }
+  .state-footprint-header {
+    align-items: flex-start !important;
+  }
+  .state-footprint-card {
+    padding: 15px;
   }
   .dashboard-page .overview-hero {
     padding: 22px !important;

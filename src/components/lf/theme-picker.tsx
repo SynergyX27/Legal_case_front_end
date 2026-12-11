@@ -1,11 +1,14 @@
 import { useState } from "react";
 import { palettes, themeColors, type PaletteId } from "@/lib/themes";
+import { sidebarStyles, sidebarStyleTokens, type SidebarStyleId } from "@/lib/sidebar-themes";
 import { useTheme } from "./theme-provider";
 export function ThemePicker() {
-  const { palette, theme, setPalette } = useTheme();
+  const { palette, theme, sidebarStyle, setAppearance } = useTheme();
   const [draft, setDraft] = useState<PaletteId | null>(null),
+    [sidebarDraft, setSidebarDraft] = useState<SidebarStyleId | null>(null),
     [notice, setNotice] = useState("");
   const selected = draft ?? palette;
+  const selectedSidebar = sidebarDraft ?? sidebarStyle;
   return (
     <div className="p-5 space-y-4">
       <p className="text-sm text-muted-foreground">
@@ -47,14 +50,45 @@ export function ThemePicker() {
           );
         })}
       </div>
-      <ThemeSample id={selected} dark={theme === "dark"} />
+      <section className="border-t pt-4" aria-labelledby="sidebar-style-title">
+        <h3 id="sidebar-style-title" className="text-sm font-semibold">Sidebar appearance</h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Choose a coordinated sidebar color. Workspace content and light/dark mode stay unchanged.
+        </p>
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label="Sidebar color styles">
+          {sidebarStyles.map((style) => {
+            const active = selectedSidebar === style.id;
+            return (
+              <button
+                key={style.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  setSidebarDraft(style.id);
+                  setNotice("");
+                }}
+                className="sidebar-style-choice rounded-xl border p-2 text-left"
+                data-selected={active}
+              >
+                <span className="sidebar-style-preview" style={{ background: style.preview }} aria-hidden="true">
+                  <i /><i /><i />
+                </span>
+                <strong className="mt-2 block text-xs">{style.name}{sidebarStyle === style.id ? " ✓" : ""}</strong>
+                <span className="mt-1 block text-[10px] leading-relaxed text-muted-foreground">{style.description}</span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+      <ThemeSample id={selected} dark={theme === "dark"} sidebarStyle={selectedSidebar} />
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
           className="rounded-full bg-primary text-primary-foreground px-4 py-2 text-sm font-semibold"
           onClick={() => {
-            setPalette(selected);
+            setAppearance(selected, selectedSidebar);
             setDraft(null);
+            setSidebarDraft(null);
             setNotice("Theme applied.");
           }}
         >
@@ -65,6 +99,7 @@ export function ThemePicker() {
           className="rounded-full border px-4 py-2 text-sm font-semibold"
           onClick={() => {
             setDraft(null);
+            setSidebarDraft(null);
             setNotice("");
           }}
         >
@@ -74,8 +109,9 @@ export function ThemePicker() {
           type="button"
           className="rounded-full border px-4 py-2 text-sm font-semibold"
           onClick={() => {
-            setPalette("grey");
+            setAppearance("grey", "default");
             setDraft(null);
+            setSidebarDraft(null);
             setNotice("Default theme restored.");
           }}
         >
@@ -88,8 +124,9 @@ export function ThemePicker() {
     </div>
   );
 }
-function ThemeSample({ id, dark }: { id: PaletteId; dark: boolean }) {
+function ThemeSample({ id, dark, sidebarStyle }: { id: PaletteId; dark: boolean; sidebarStyle: SidebarStyleId }) {
   const c = themeColors(id, dark);
+  const side = sidebarStyleTokens(sidebarStyle);
   const cardAccents = [c.button, c.secondary, c.highlight];
   return (
     <div
@@ -107,8 +144,8 @@ function ThemeSample({ id, dark }: { id: PaletteId; dark: boolean }) {
         <b>LegalFlow · Sample preview</b>
       </div>
       <div style={{ display: "flex", minHeight: 190 }}>
-        <div style={{ background: c.card, padding: 12, width: "28%", color: c.muted }}>
-          <div style={{ color: c.primary, background: c.soft, padding: 7, borderRadius: 6 }}>
+        <div style={{ background: side?.backgroundImage ?? c.card, padding: 12, width: "28%", color: side?.foreground ?? c.muted }}>
+          <div style={{ color: side?.accentForeground ?? c.primary, background: side?.accent ?? c.soft, padding: 7, borderRadius: 6 }}>
             Overview
           </div>
           <p>Case files</p>

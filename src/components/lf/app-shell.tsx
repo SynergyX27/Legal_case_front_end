@@ -358,9 +358,7 @@ function Sidebar({ collapsed, onNavigate, onAppearance }: {
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" align="start" className="w-64">
           <DropdownMenuLabel>{roleLabel(me)}</DropdownMenuLabel>
-          {me.role === "crew" && (
-            <DropdownMenuItem onSelect={onAppearance}><Palette /> Appearance</DropdownMenuItem>
-          )}
+          <DropdownMenuItem onSelect={onAppearance}><Palette /> Appearance</DropdownMenuItem>
           {canAccess(me, "settings") && (
             <DropdownMenuItem onClick={() => navigate({ to: "/settings" })}>
               <Settings />
@@ -436,14 +434,12 @@ export function AppShell({ children }: { children: ReactNode }) {
     <>
       {" "}
       <FileUploadWorker />
-      {me.role === "crew" && (
-        <Dialog open={appearanceOpen} onOpenChange={setAppearanceOpen}>
-          <DialogContent aria-describedby={undefined} className="max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-3xl gap-0 overflow-y-auto p-0 sm:max-w-3xl">
-            <DialogTitle className="px-5 pt-5 pr-12">Appearance</DialogTitle>
-            {appearanceOpen && <div key={me.id}><ThemePicker /><LayoutPicker /></div>}
-          </DialogContent>
-        </Dialog>
-      )}
+      <Dialog open={appearanceOpen} onOpenChange={setAppearanceOpen}>
+        <DialogContent aria-describedby={undefined} className="max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-3xl gap-0 overflow-y-auto p-0 sm:max-w-3xl">
+          <DialogTitle className="px-5 pt-5 pr-12">Appearance</DialogTitle>
+          {appearanceOpen && <div key={me.id}><ThemePicker /><LayoutPicker /></div>}
+        </DialogContent>
+      </Dialog>
       <div className="workspace-app" data-layout={layout}>
         <aside
           hidden={layout === "top"}
@@ -702,24 +698,3 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <CommandItem
                     key={c.id}
                     value={`${c.name} ${c.company}`}
-                    onSelect={() => {
-                      setSearchOpen(false);
-                      navigate({ to: "/clients/$id", params: { id: c.id } });
-                    }}
-                  >
-                    <Users />
-                    {c.name} · {c.company}
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            )}
-          </CommandList>
-        </CommandDialog>
-        <CaseFormDialog />
-        <InvoiceDialog />
-        <ClientDialog />
-        {me.role !== "crew" && (!me.roleProfile || can(me, "chat.use")) && <FloatingMessenger key={me.id} />}
-      </div>
-    </>
-  );
-}

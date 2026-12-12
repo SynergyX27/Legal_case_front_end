@@ -98,6 +98,8 @@ export function FileManager({
     [section, setSection] = useState("docs"),
     [destination, setDestination] = useState("");
   const [camera, setCamera] = useState(false);
+  const [uploadDestinationOpen, setUploadDestinationOpen] = useState(false);
+  const [uploadDestination, setUploadDestination] = useState("general-docs");
   const previewFolder = (caseId: string, title: string, collectionId?: string) =>
     setPreviewScope({ caseId, title, collectionId });
   const previewFile = (file: Attachment) =>
@@ -340,6 +342,26 @@ export function FileManager({
               Add collection
             </Button>
           )}
+          {folder && !collection && internal && (!me?.roleProfile || can(me, "files.upload")) && (
+            <Button
+              disabled={loading}
+              onClick={() => {
+                const available = collections.filter(
+                  (item) => item.section === "visuals" || can(me, "files.legal"),
+                );
+                const preferred = available.find((item) => item.id === "general-docs") || available[0];
+                if (!preferred) {
+                  toast.error("No upload collection is available for your account.");
+                  return;
+                }
+                setUploadDestination(preferred.id);
+                setUploadDestinationOpen(true);
+              }}
+            >
+              <Upload className="size-4" />
+              Upload to this case
+            </Button>
+          )}
           {folder && collection && internal && (!me?.roleProfile || can(me, "files.upload")) && (
             <>
               <Button disabled={busy} onClick={() => fileInput.current?.click()}>
@@ -545,6 +567,43 @@ export function FileManager({
           onOpenChange={setUploadOpen}
         />
       )}
+      <Dialog open={uploadDestinationOpen} onOpenChange={setUploadDestinationOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Choose where to save the files</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Choose a case collection. Your files will appear there after the upload is confirmed.
+          </p>
+          <ModernSelect
+            aria-label="Upload collection"
+            value={uploadDestination}
+            onChange={(event) => setUploadDestination(event.target.value)}
+          >
+            {collections
+              .filter((item) => item.section === "visuals" || can(me, "files.legal"))
+              .map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.section === "visuals" ? "VISUALS" : "DOCS"} · {item.name}
+                </option>
+              ))}
+          </ModernSelect>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setUploadDestinationOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => {
+                setCollection(uploadDestination);
+                setUploadDestinationOpen(false);
+                window.setTimeout(() => fileInput.current?.click(), 0);
+              }}
+            >
+              Choose files
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
       {collection && internal && !!files.length && (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3">
           <label className="flex min-h-8 items-center gap-3 text-sm font-medium">

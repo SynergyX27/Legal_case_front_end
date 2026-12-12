@@ -76,6 +76,7 @@ export function FileManager({
     [collection, setCollection] = useState(initialCollection || ""),
     [folders, setFolders] = useState<FolderRow[]>([]),
     [collections, setCollections] = useState<Collection[]>([]),
+    [collectionsLoaded, setCollectionsLoaded] = useState(false),
     [caseInfo, setCaseInfo] = useState<any>(),
     [files, setFiles] = useState<Attachment[]>([]),
     [query, setQuery] = useState(""),
@@ -127,6 +128,7 @@ export function FileManager({
     let live = true;
     const t = setTimeout(async () => {
       setLoading(true);
+      if (folder) setCollectionsLoaded(false);
       try {
         if (!folder) {
           const r = await api(
@@ -141,6 +143,7 @@ export function FileManager({
           if (!live) return;
           setCollections(groups.collections);
           setCaseInfo(groups.case);
+          setCollectionsLoaded(true);
           if (collection) {
             const r = await api(
               `/file-manager/cases/${folder}/files?collectionId=${encodeURIComponent(collection)}&q=${encodeURIComponent(query)}&approval=${approval}&offset=${offset}&pageSize=40`,
@@ -159,6 +162,7 @@ export function FileManager({
           setFiles([]);
           setFolders([]);
           setCollections([]);
+          setCollectionsLoaded(false);
           setCaseInfo(undefined);
           toast.error((e as Error).message);
         }
@@ -344,14 +348,16 @@ export function FileManager({
           )}
           {folder && !collection && internal && (!me?.roleProfile || can(me, "files.upload")) && (
             <Button
-              disabled={loading}
+              disabled={loading || !collectionsLoaded}
               onClick={() => {
                 const available = collections.filter(
                   (item) => item.section === "visuals" || can(me, "files.legal"),
                 );
                 const preferred = available.find((item) => item.id === "general-docs") || available[0];
                 if (!preferred) {
-                  toast.error("No upload collection is available for your account.");
+                  toast.error(
+                    "No upload collection is available. Check this account’s file permissions or ask an administrator to refresh the case collections.",
+                  );
                   return;
                 }
                 setUploadDestination(preferred.id);

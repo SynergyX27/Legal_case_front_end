@@ -356,7 +356,7 @@ export function FileManager({
                 const preferred = available.find((item) => item.id === "general-docs") || available[0];
                 if (!preferred) {
                   toast.error(
-                    "No upload collection is available. Check this account’s file permissions or ask an administrator to refresh the case collections.",
+                    "Create a Docs or Visuals collection for this case first, then try uploading again.",
                   );
                   return;
                 }

@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 43850)
-Total output lines: 3307
-
 import {FieldReport} from "./field-report";
 import {PropertyDuties,dutyNames,type Duties} from "./property-duties";
 import { useEffect, useId, useRef, useState } from "react";
@@ -706,7 +703,1910 @@ export function TaskBoard() {
         {office && (selected.serviceInvoiceId || (canManage(selected) && can(me, "invoices.create") && can(me, "cases.edit") && selected.status === "Completed")) && (
           <section className="tb-panel">
             <h3>Service invoice</h3>
-        …28850 tokens truncated…&& <small role="status">
+            {selected.serviceInvoiceId ? (
+              <Button asChild variant="outline"><a href={"/api/taskboard/service-invoices/" + encodeURIComponent(selected.serviceInvoiceId) + "/pdf"} target="_blank" rel="noopener noreferrer">Open invoice PDF</a></Button>
+            ) : (
+              <Button disabled={busy} onClick={() => setInvoiceReviewId(selected.id)}>Review service invoice</Button>
+            )}
+          </section>
+        )}
+        {!!selected.workItems?.length && (
+          <section className="tb-panel">
+            <h3>Work items</h3>
+            <ul className="divide-y">
+              {selected.workItems.map(item => (
+                <li key={item.id} className="flex flex-wrap items-start justify-between gap-2 py-3">
+                  <span className="min-w-0">
+                    <small className="block text-muted-foreground">{item.kind === "unit" ? "Unit " + item.unit : workItemLabels[item.kind]}</small>
+                    <span className="break-words">{item.description}</span>
+                  </span>
+                  {office && item.priceCents !== undefined && <span className="font-medium tabular-nums">{workItemPrice.format(item.priceCents / 100)}</span>}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+              <form
+                key={selected.id + ":" + selected.version}
+                onSubmit={(e) =>
+                  form(e, (d) =>
+                    mutate("/assignments/" + selected.id + "/update", {
+                      text: label(d, "note") || "Checklist and ETA updated.",
+                      ...(label(d, "eta") ? { eta: label(d, "eta") } : {}),
+                      checklist: selected.checklist.map((x, i) => ({
+                        ...x,
+                        done: d.has("check" + i),
+                      })),
+                    }),
+                  )
+                }
+              >
+                <h3>Service checklist & ETA <small>{selected.checklist.filter(item => item.done).length}/{selected.checklist.length} completed</small></h3>
+                {selected.checklist.map((x, i) => (
+                  <label className="tb-check" key={i}>
+                    <input type="checkbox" name={"check" + i} defaultChecked={x.done} />
+                    {x.text}
+                  </label>
+                ))}
+                <label>
+                  Estimated arrival
+                  <input name="eta" type="time" defaultValue={selected.eta} />
+                </label>
+                <label>
+                  Case update
+                  <textarea
+                    name="note"
+                    maxLength={5000}
+                    placeholder="Share progress with the office"
+                  />
+                </label>
+                <Button disabled={busy}>Save case update</Button>
+              </form>
+      </>}
+      {detailTab==="Crew" && me && <PropertyDuties key={selected.id} job={selected} user={me.id}
+        manage={office && canManage(selected) && (me.role==="owner" || can(me,"cases.edit"))} closed={assignmentLocked(selected)||selected.status==="Cancelled"} busy={busy}
+        name={id=>p(id)?.name || selected.crewNames?.[id] || id} assign={(kind,member,expected)=>void mutate("/assignments/"+encodeURIComponent(selected.id)+"/duty",{kind,member,expected})}
+        release={office ? (kind,file,enable)=>void mutate("/assignments/"+encodeURIComponent(selected.id)+"/release",{kind,file,enable}) : undefined}
+        view={id=>void openFile({id,name:"Property task photo",mime:"image/jpeg"})}
+        upload={(kind,files,count)=>void upload(files,{assignmentId:selected.id,dutyKind:kind,...(count!==undefined?{lockCount:count}:{})})}/>}
+      {detailTab === "Crew" && (
+        <section className="tb-panel">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
+            <h3 className="!mb-0">Assigned crew</h3>
+            {canManage(selected) && (
+              <Button type="button" variant="outline" size="sm" disabled={busy || assignmentLocked(selected)}
+                onClick={() => setDialog("edit")}>
+                <Users size={15} aria-hidden="true" /> Manage assigned crew
+              </Button>
+            )}
+          </div>
+          {!selected.crew.length ? <p className="pt-3 text-muted-foreground">No crew assigned.</p> : (
+            <ul className="divide-y">
+              {selected.crew.map(id => (
+                <li key={id} className="flex items-center gap-3 py-3">
+                  <span className="tb-avatar small" aria-hidden="true">{initial(p(id)?.name || "Crew")}</span>
+                  <span className="min-w-0 text-sm">
+                    <b className="block">{p(id)?.name || "Crew member"}</b>
+                    {office && selected.leadId && id!==selected.leadId && <label><input type="checkbox" disabled={busy} checked={(selected.chatGrants?.[selected.leadId]??[]).includes(id)} onChange={e=>void mutate("/assignments/"+selected.id+"/chat-access",{member:id,enable:e.target.checked})}/>Give lead access to conversation</label>}
+                    <small className="block text-muted-foreground">{id === selected.leadId ? "Crew lead" : "Crew member"}</small>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+      {detailTab === "Chat" && me && (
+        <AssignmentChat key={selected.id} assignmentId={selected.id} userId={me.id}
+          canSend={me.role !== "manager" || can(me, "cases.edit")} sidePanel />
+      )}
+      {detailTab === "Activity" && (
+        <section className="grid gap-5" aria-label="Assignment updates">
+          {me && (me.role !== "manager" || can(me, "cases.edit")) && (
+            <form className="tb-panel space-y-3" key={selected.id} onSubmit={async (event) => {
+              event.preventDefault();
+              const updateForm = event.currentTarget;
+              const fields = new FormData(updateForm);
+              const text = label(fields, "text").trim();
+              if (!text) {
+                toast.error("Enter an update before posting.");
+                return;
+              }
+              if (await mutate("/assignments/" + encodeURIComponent(selected.id) + "/update", {
+                text,
+                kind: label(fields, "kind"),
+              })) updateForm.reset();
+            }}>
+              <h3>Keep the office informed</h3>
+              <label>
+                Update type
+                <select name="kind" defaultValue={office ? "office note" : "progress update"} disabled={busy}>
+                  <option value="office note">Office note</option>
+                  <option value="progress update">Progress update</option>
+                  <option value="completion note">Completion note</option>
+                </select>
+              </label>
+              <label>
+                Update
+                <textarea name="text" rows={3} maxLength={5000} required disabled={busy} />
+              </label>
+              <Button type="submit" disabled={busy}>Post update to case</Button>
+            </form>
+          )}
+          <div>
+            <h3>Updates</h3>
+            <div className="grid gap-3">
+              {assignmentUpdates.map(update => (
+                <article className="tb-panel space-y-2" key={update.id}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <b>{update.name}</b>
+                    <time dateTime={update.at}>{new Date(update.at).toLocaleString()}</time>
+                  </div>
+                  <span className="tb-badge capitalize">{update.kind || "crew update"}</span>
+                  <p className="whitespace-pre-wrap break-words">{update.text}</p>
+                  {office && c(selected)?.number && <small>Shared with {c(selected)?.number}</small>}
+                </article>
+              ))}
+              {!assignmentUpdates.length && <p className="tb-info">No activity recorded yet.</p>}
+            </div>
+          </div>
+        </section>
+      )}
+      {detailTab === "Evidence" && <section className="space-y-4">
+              <h3>Evidence</h3>
+              {selected.workItems?.map(item => (
+                <article key={item.id} className="tb-panel space-y-3">
+                  <h4 className="font-medium">{item.kind === "unit" ? "Unit " + item.unit : workItemLabels[item.kind]} · {item.description}</h4>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {(["before", "after"] as const).map(phase => {
+                      const photos = gallery.filter(file => file.work_item_id === item.id && file.photo_phase === phase);
+                      return (
+                        <div key={phase} className="min-w-0 rounded-lg border p-3">
+                          <label>{phase === "before" ? "Before photos" : "After photos"}
+                            <input type="file" accept="image/*" multiple disabled={busy}
+                              onChange={e => {
+                                const input = e.currentTarget;
+                                void upload(input.files, { assignmentId: selected.id, workItemId: item.id, phase })
+                                  .finally(() => { input.value = ""; });
+                              }} />
+                          </label>
+                          {photos.map(photo => <button key={photo.id} type="button"
+                            className="mt-2 block w-full break-all text-left text-sm text-primary hover:underline"
+                            onClick={() => openFile(photo)}>{photo.name}</button>)}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </article>
+              ))}
+              <label>
+                Upload photos, documents, audio or video (up to 25 MB each)
+                <input
+                  disabled={busy}
+                  type="file"
+                  multiple
+                  onChange={(e) => upload(e.target.files, { assignmentId: selected.id })}
+                />
+                <input
+                  aria-label="Take a case photo"
+                  disabled={busy}
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={(e) => upload(e.target.files, { assignmentId: selected.id })}
+                />
+              </label>
+              {files(gallery)}
+</section>}
+      {detailTab === "Work hours" && <>
+        {me?.role === "crew" && selected.crew.includes(me.id) && (
+          <OnsiteMilestones
+            times={selected.onsiteTimes?.[me.id]}
+            canRecord={action => selected.status !== "Cancelled" &&
+              (selected.status !== "Completed" || (action === "departure" && !assignmentLocked(selected)))}
+            disabled={busy}
+            onRecord={action => {
+              const path="/assignments/"+encodeURIComponent(selected.id)+"/onsite-time";
+              if(["arrival","departure"].includes(action) && navigator.geolocation){
+                navigator.geolocation.getCurrentPosition(pos=>void mutate(path,{action,position:{lat:pos.coords.latitude,lng:pos.coords.longitude,accuracy:pos.coords.accuracy}}),()=>void mutate(path,{action}),{timeout:8000,maximumAge:15000});
+              }else void mutate(path,{action});
+            }}
+          />
+        )}
+        {office && Object.entries(selected.onsiteTimes ?? {}).map(([member, times]) => (
+          <OnsiteMilestones key={member} times={times} name={p(member)?.name || "Crew member"} />
+        ))}
+        {me?.role === "crew" && selected.crew.includes(me.id) && (
+          <section className="tb-panel space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3>Your case work</h3>
+                <strong className="text-3xl font-semibold tabular-nums">
+                  {data.times.filter(t => t.assignment_id === selected.id && t.user_id === me.id)
+                    .reduce((sum, t) => sum + hours(t, now), 0).toFixed(2)} h
+                </strong>
+              </div>
+              <span className="tb-badge">
+                {active?.assignment_id === selected.id
+                  ? day?.break_started_at ? "On break" : "Timer running"
+                  : "Timer stopped"}
+              </span>
+            </div>
+            {active?.assignment_id === selected.id ? (
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-2">
+                <Button disabled={busy} variant="outline" onClick={() => clock(day?.break_started_at ? "resume" : "break")}>
+                  {day?.break_started_at ? "Resume work" : "Start break"}
+                </Button>
+                <Button disabled={busy} onClick={() => clock("case-finish")}>Finish case work</Button>
+              </div>
+            ) : active ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-muted-foreground">Finish the active case before starting this one.</p>
+                <Button variant="outline" size="sm" onClick={() => setJob(active.assignment_id)}>Open active case</Button>
+              </div>
+            ) : !["Completed", "Cancelled"].includes(selected.status) && (
+              <Button disabled={busy || !!day?.break_started_at} onClick={() => clock("case-start", selected.id)}>
+                <Play size={15} /> {day ? "Start case work" : "Clock in & start case"}
+              </Button>
+            )}
+            {!active && day?.break_started_at && <p className="text-muted-foreground">Resume your working day to start case work.</p>}
+            <p className="border-t pt-3 text-muted-foreground">
+              Case work counts toward your working day. Finishing a case keeps your day clock running.
+            </p>
+          </section>
+        )}
+        <section className="tb-panel space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <h3>Assignment time entries</h3>
+            {pendingSelectedTimes > 0 && <span className="tb-badge">{pendingSelectedTimes} pending approval</span>}
+          </div>
+          {selectedTimes.map(t => (
+            <div key={t.id} className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
+              <div className="min-w-0 text-sm">
+                <b>{p(t.user_id)?.name || "Crew member"}</b>
+                <small className="block text-muted-foreground">{new Date(t.started_at).toLocaleString()} · {hours(t, now).toFixed(2)} h</small>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="tb-badge">{t.status}</span>
+                {t.ended_at && t.status === "Pending" && canReviewTime(data, me, t) &&
+                  <Button size="sm" disabled={busy} onClick={() => approveTime(t.id)}>Approve hours</Button>}
+              </div>
+            </div>
+          ))}
+          {!selectedTimes.length && <p>No case hours recorded yet.</p>}
+          {pendingSelectedTimes > 0 && (
+            <div className="border-t pt-4">
+              <Button className="w-full whitespace-normal h-auto min-h-10" variant="outline"
+                onClick={() => openTime("case", true, selected.id)}>
+                Review time &amp; attendance
+              </Button>
+            </div>
+          )}
+        </section>
+      </>}
+      {(selected.reviewState || me?.role === "crew" || (canManage(selected) && detailTab !== "Crew")) && (
+      <section className="tb-panel space-y-3">
+        <h3>{canManage(selected) && detailTab !== "Crew" ? "Assignment actions" : "Work review"}</h3>
+              {selected.reviewState && (
+                <p className="tb-info">
+                  Review: {selected.reviewState} {selected.reviewFeedback}
+                </p>
+              )}
+              {me?.role === "crew" && (
+                <Button
+                  disabled={
+                    busy ||
+                    selected.reviewState === "Pending review" ||
+                    ["Completed", "Cancelled"].includes(selected.status)
+                  }
+                  onClick={() =>
+                    mutate("/assignments/" + selected.id + "/update", {
+                      text: "Work completed. Please review the checklist and evidence.",
+                      submit: true,
+                    })
+                  }
+                >
+                  Submit work for manager review
+                </Button>
+              )}
+              {canManage(selected) && (
+                <>
+                  {detailTab !== "Crew" && (
+                    assignmentLocked(selected) ? (
+                      <div className="grid gap-2">
+                        <p className="text-sm text-muted-foreground">The assignment edit window has closed.</p>
+                        {(me?.role === "owner" || can(me, "cases.edit")) && <Button type="button" variant="outline" disabled={busy}
+                          onClick={() => void mutate("/assignments/" + encodeURIComponent(selected.id) + "/reopen-editing", {})}>
+                          Reopen editing
+                        </Button>}
+                      </div>
+                    ) : <Button variant="outline" onClick={() => setDialog("edit")}>
+                      Edit date, status & crew
+                    </Button>
+                  )}
+                  {selected.reviewState === "Pending review" && (
+                    <form
+                      onSubmit={(e) =>
+                        form(e, (d) =>
+                          mutate("/assignments/" + selected.id + "/review", {
+                            accept: label(d, "decision") === "accept",
+                            feedback: label(d, "feedback"),
+                          }),
+                        )
+                      }
+                    >
+                      <h3>Review submitted work</h3>
+                      <select name="decision">
+                        <option value="accept">Accept completed work</option>
+                        <option value="changes">Request changes</option>
+                      </select>
+                      <textarea
+                        name="feedback"
+                        placeholder="Feedback (required when requesting changes)"
+                      />
+                      <Button disabled={busy}>Save manager decision</Button>
+                    </form>
+                  )}
+                </>
+              )}
+</section>)}
+      </div>
+    </div>
+  );
+  const profileDetails = person && (() => {
+    const supervisor = office && canProfile(person);
+    const self = person.id === me?.id;
+    const canEdit = (supervisor || self) && (me?.role !== "manager" || can(me, "cases.edit"));
+    const tabs: CrewProfileTab[] = ["Overview", "Assignments", "Onboarding", "Documents", "Performance", "Incidents"];
+    const allowedTabs = tabs.filter(tab =>
+      tab === "Performance" || tab === "Incidents" ? supervisor :
+        tab === "Documents" || tab === "Onboarding" ? supervisor || self : true);
+    const tab = allowedTabs.includes(profileTab) ? profileTab : "Overview";
+    const jobs = data.jobs.filter(job => job.crew.includes(person.id));
+    const groups = data.groups.filter(group => group.members.includes(person.id));
+    const arrangement = person.data.arrangement;
+    const lead = ["Own crew lead", "Office crew lead"].includes(arrangement) ||
+      jobs.some(job => job.leadId === person.id) || groups.some(group => group.lead_id === person.id);
+    const manager = data.managers.find(member => member.id === person.manager_id);
+    const answered = data.onboardingQuestions.filter(question => person.data.onboarding?.[question]?.trim()).length;
+    const adjustment = Number(person.data.performance) || 0;
+    const insight = supervisor ? crewInsights(data, person.id, localDate(new Date(now)), adjustment) : null;
+    const saveProfile = (body: Record<string, unknown>) => mutate("/crew/" + person.id, body, "PATCH");
+    const info = [
+      ["Email address", person.email], ["Phone number", person.phone],
+      ["Service areas", person.data.area], ["Crew arrangement", arrangement],
+    ];
+    return (
+      <div className="tb-assignment-details tb-working-modal">
+        <div className="sticky top-0 z-10 bg-card">
+        <header className="flex items-center gap-4 px-6 pb-5 pt-7 pr-12">
+          <span className="grid size-14 shrink-0 place-items-center rounded-full bg-primary/10 font-semibold text-primary" aria-hidden="true">{initial(person.name)}</span>
+          <div className="min-w-0">
+            {profileMode === "slide"
+                  ? <SheetTitle className="break-words text-2xl font-semibold">{person.name}</SheetTitle>
+                  : <h2 className="break-words text-2xl font-semibold">{person.name}</h2>}
+            <p className="mt-1 text-sm text-muted-foreground">{[lead ? "Crew lead" : "Crew member", ...groups.map(group => group.name)].join(" · ")}</p>
+          </div>
+        </header>
+        <button type="button" className="tb-panel-view-switch ml-6"
+                  onClick={() => setProfileMode(mode => mode === "slide" ? "pinned" : "slide")}>
+                  <PanelRight size={14} aria-hidden="true" />
+                  {profileMode === "slide" ? "Keep beside board" : "Open as slide-out"}
+                </button>
+                <nav className="tb-detail-tabs" aria-label="Crew profile sections">
+          {allowedTabs.map(item => (
+            <button key={item} type="button" className={tab === item ? "active" : ""}
+              aria-pressed={tab === item} onClick={e => {
+                setProfileTab(item);
+                e.currentTarget.closest(".tb-assignment-sheet, .tb-shell-detail")?.scrollTo({ top: 0 });
+              }}>{item}</button>
+          ))}
+        </nav>
+        </div>
+        <div className="tb-detail-body" key={person.id + ":" + tab}>
+          {tab === "Overview" && <>
+            <dl className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
+              {info.map(([label, value]) => <div key={label} className="min-w-0">
+                <dt className="mb-1 text-xs text-muted-foreground">{label}</dt>
+                <dd className="break-words text-sm font-medium">{value || "—"}</dd>
+              </div>)}
+            </dl>
+            {manager && <p className="tb-info">Day attendance approver: <strong>{manager.name}</strong>. Case hours go to the responsible case manager.</p>}
+            <dl className="flex flex-wrap justify-between gap-4 border-y py-4">
+              <div><dt className="text-xs text-muted-foreground">Assignments</dt><dd className="text-lg font-semibold">{jobs.length}</dd></div>
+              {(supervisor || self) && <div><dt className="text-xs text-muted-foreground">Onboarding</dt><dd className="text-lg font-semibold">{data.onboardingQuestions.length ? Math.round(answered / data.onboardingQuestions.length * 100) + "%" : "—"}</dd></div>}
+              {insight && <div><dt className="text-xs text-muted-foreground">Activity score</dt><dd className="text-lg font-semibold">{insight.score === null ? "—" : insight.score + "%"}</dd></div>}
+            </dl>
+            {canEdit && (
+              <section className="tb-panel">
+                <h3>Profile information</h3>
+                <form onSubmit={e => form(e, d => saveProfile({
+                  phone: label(d, "phone"),
+                  area: label(d, "area"),
+                  ...(supervisor ? { name: label(d, "name"), status: label(d, "status") } : {}),
+                  ...(me?.role === "owner" && label(d, "managerId") && label(d, "managerId") !== person.manager_id
+                    ? { managerId: label(d, "managerId") } : {}),
+                }))}>
+                  {supervisor && <>
+                    <label>Full name<input name="name" required maxLength={200} defaultValue={person.name} /></label>
+                    <label>Account status<select name="status" defaultValue={person.status}><option>Active</option><option>Inactive</option></select></label>
+                  </>}
+                  {me?.role === "owner" && (
+                    <label>Attendance manager
+                      <select name="managerId" defaultValue={person.manager_id}>
+                        {!manager && <option value={person.manager_id}>Current attendance manager</option>}
+                        {data.managers.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}
+                      </select>
+                    </label>
+                  )}
+                  <label>Contact number<input name="phone" type="tel" maxLength={60} defaultValue={person.phone} /></label>
+                  <label>Service areas<input name="area" maxLength={500} defaultValue={person.data.area} /></label>
+                  <Button className="justify-self-start" disabled={busy}>Save changes</Button>
+                </form>
+              </section>
+            )}
+          </>}
+          {tab === "Assignments" && (
+            <section className="tb-working grid gap-3 [&>.tb-job]:m-0" aria-label="Crew member assignments">
+              {!jobs.length && <p className="tb-info">No assignments found for this crew member.</p>}
+              {[...jobs].sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))
+                .map(job => assignmentCard(job, true))}
+            </section>
+          )}
+          {tab === "Onboarding" && (
+            <section className="tb-panel">
+              <h3>Onboarding questionnaire</h3>
+              <p className="text-muted-foreground">{answered} of {data.onboardingQuestions.length} questions answered.</p>
+              <form onSubmit={e => form(e, d => canEdit ? saveProfile({
+                onboarding: Object.fromEntries(data.onboardingQuestions.map((q, i) => [q, label(d, "q" + i)])),
+              }) : Promise.resolve(false))}>
+                {data.onboardingQuestions.map((q, i) => (
+                  <label key={q}>{i + 1}. {q}
+                    <textarea name={"q" + i} readOnly={!canEdit} maxLength={3000} defaultValue={person.data.onboarding?.[q]} />
+                  </label>
+                ))}
+                {canEdit && <Button className="justify-self-start" disabled={busy}>Save onboarding</Button>}
+              </form>
+            </section>
+          )}
+          {tab === "Documents" && (
+            <section className="space-y-4">
+              <h3>Private onboarding documents</h3>
+              {canEdit && <label className="tb-panel border-dashed">
+                <span className="font-medium">Attach crew documents</span>
+                <input disabled={busy} type="file" multiple onChange={e => {
+                  const input = e.currentTarget;
+                  void upload(input.files, { profileId: person.id }).finally(() => { input.value = ""; });
+                }} />
+              </label>}
+              {gallery.length ? files(gallery) : <p className="tb-info">No documents attached.</p>}
+            </section>
+          )}
+          {tab === "Performance" && insight && (
+            <section className="space-y-4">
+              <CrewScore {...insight} />
+              <p className="tb-info">Provisional equal-weight score from communication updates, approved work reviews, onsite duration, and mobile milestones. It does not affect pay; supervisors can add an adjustment and reason.</p>
+              <form className="tb-panel" onSubmit={e => form(e, d => canEdit ? saveProfile({
+                performance: Number(d.get("performance")), reviewNote: label(d, "reviewNote"),
+              }) : Promise.resolve(false))}>
+                <label>Supervisor point adjustment (−20 to +20)
+                  <input name="performance" type="number" min={-20} max={20} readOnly={!canEdit} defaultValue={adjustment} />
+                </label>
+                <label>Reason for adjustment
+                  <textarea name="reviewNote" maxLength={3000} readOnly={!canEdit} defaultValue={person.data.reviewNote} />
+                </label>
+                {canEdit && <Button className="justify-self-start" disabled={busy}>Save review</Button>}
+              </form>
+            </section>
+          )}
+          {tab === "Incidents" && (
+            <section className="space-y-4">
+              <h3>Private incident reports</h3>
+              {canEdit && <form className="tb-panel" onSubmit={async e => {
+                e.preventDefault();
+                const element = e.currentTarget;
+                const fields = new FormData(element);
+                const text = label(fields, "incident").trim();
+                if (text.length < 3) {
+                  toast.error("Enter at least three characters for the incident details.");
+                  return;
+                }
+                if (await mutate("/incidents", { crewId: person.id, text: label(fields, "category") + ": " + text })) element.reset();
+              }}>
+                <label>Incident category
+                  <select name="category"><option>Service quality</option><option>Attendance</option><option>Safety</option><option>Conduct</option><option>Other</option></select>
+                </label>
+                <label>Incident details<textarea name="incident" rows={4} required minLength={3} maxLength={9900} /></label>
+                <Button className="justify-self-start" disabled={busy}>Record incident</Button>
+              </form>}
+              {data.incidents.filter(i => i.crew_id === person.id).map(i => (
+                <article className="tb-panel" key={i.id}>
+                  <p className="whitespace-pre-wrap break-words">{i.text}</p>
+                  <small>{new Date(i.at).toLocaleString()}</small>
+                </article>
+              ))}
+              {!data.incidents.some(i => i.crew_id === person.id) && <p className="tb-info">No incidents recorded.</p>}
+            </section>
+          )}
+        </div>
+      </div>
+    );
+  })();
+  const profilePinned = !!person && profileMode === "pinned";
+  const assignmentPinned = !person && !!selected && detailMode === "pinned" && page === "board";
+  return (
+    <div className={"tb-module tb-working tb-workspace-columns " + (profilePinned || assignmentPinned ? "tb-workspace-detail-open" : "")}>
+      <div className="tb-workspace-main">
+      <header className="tb-heading">
+        <div>
+          <div className="tb-kicker">{page === "crew" && office ? "FIELD OPERATIONS / CREW DIRECTORY" : "RELMM / FIELD OPERATIONS"}</div>
+          <h1>{page === "groups" ? "Crew groups" : page === "insights" ? "Crew insights" : page === "time" ? "Time & Attendance" : page === "clock" && me?.role === "crew" ? "Clock summary" : page === "crew" ? (office ? "Crew directory" : "My profile") : me?.role === "crew" ? "My work" : "Task Board"}</h1>
+          <p>{page === "groups" ? "Manage reusable teams for service assignments." : page === "insights" ? "Review recorded field activity and supervisor adjustments." : page === "time" ? "Track shifts, review case hours, and reconcile daily totals." : page === "clock" && me?.role === "crew" ? "Review your work, drive, break, and shift hours." : page === "crew" && office ? "Browse crew members, groups, and onboarding progress." : "Case services, crew updates and reviewed working hours."}</p>
+        </div>
+        <div className="tb-flex">{office && page==='board'&&<Button onClick={()=>setDialog('assignment')}><Plus size={16}/>Add service</Button>}
+        <Button variant="outline" onClick={() => setUnreadOpen(open => !open)}
+          aria-expanded={unreadOpen} aria-label={unreadError ? "Assignment messages: unread count unavailable" : unreadTotal + " unread assignment messages"}>
+          <Bell size={16} aria-hidden="true" />
+          {unreadTotal > 0 ? <span className="rounded-full bg-primary px-1.5 text-primary-foreground">{unreadTotal}</span> : "Assignment messages"}
+        </Button>
+        {office && page === "crew" ? <Button onClick={() => setDialog("crew")}><Plus size={16} />Add crew member</Button> : <Button variant="outline" disabled={busy} onClick={load}>
+          <RefreshCw size={16} />
+          Refresh
+        </Button>}</div>
+      </header>
+      {unreadOpen && (
+        <section className="mb-4 rounded-2xl border bg-card p-4" aria-label="Unread assignment messages">
+          <h2 className="mb-3 font-semibold">Unread assignment messages</h2>
+          {unreadError ? <p role="status" className="text-sm text-destructive">Unable to refresh unread counts. Retrying automatically.</p>
+            : !unreadJobs.length && <p className="text-sm text-muted-foreground">You’re all caught up.</p>}
+          <ul className="max-h-64 divide-y overflow-y-auto">
+            {unreadJobs.map(job => (
+              <li key={job.id}>
+                <button type="button" className="flex w-full items-center justify-between gap-3 px-2 py-3 text-left text-sm hover:bg-muted"
+                  onClick={() => openAssignmentChat(job.id)}>
+                  <span>{job.title}<small className="ml-2 text-muted-foreground">{compactDate(job.date)} {c(job)?.number}</small></span>
+                  <span className="rounded-full bg-primary/10 px-2 py-1 text-primary">{unreadChat[job.id]} unread</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {error && (
+        <div role="alert" className="tb-info">
+          {error}
+        </div>
+      )}
+      {!(page === "clock" && me?.role === "crew") && <nav className="tb-subnav">
+        {[
+          ["board", office ? "Task Board" : "My assignments"],
+          ["crew", office ? "Crew directory" : "My profile"],
+          ["time", "Time & Attendance"],["inbox","Property inbox"],["clock","Clock"],
+          ...(office?[["duties","Property assignments"]]:[]),
+          ...(office
+            ? [
+                ["groups", "Crew groups"],
+                ["review", "Work reviews"],
+                ["insights", "Crew insights"],
+              ]
+            : []),
+        ].map(([id, t]) => (
+          <button key={id} className={page === id ? "active" : ""} onClick={() => id === "time" ? openTime("day") : setPage(id)}>
+            {t}
+            {id === "time" && pendingTime.length > 0 && <small className="ml-1 rounded-full bg-amber-100 px-1.5 text-amber-900">{pendingTime.length}</small>}
+            {id === "review" && pendingServices.length > 0 && <small className="ml-1 rounded-full bg-amber-100 px-1.5 text-amber-900">{pendingServices.length}</small>}
+          </button>
+        ))}
+      </nav>}
+      {me?.role === "crew" && page !== "clock" && (
+        <section className="mb-5 overflow-hidden rounded-2xl border bg-card" aria-label="Shift time clock">
+          <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-5 p-4 sm:p-5">
+            <div className="flex min-w-0 items-start gap-3">
+              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+                <Clock size={21} aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="font-semibold">Shift time clock</h2>
+                  <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-medium ${day?.break_started_at
+                    ? "bg-amber-500/15 text-amber-800 dark:text-amber-200"
+                    : day ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-200"
+                    : "bg-muted text-muted-foreground"}`} role="status">
+                    <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
+                    {day?.break_started_at ? "On break" : day ? "Clocked in" : "Clocked out"}
+                  </span>
+                </div>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {day ? `Started at ${new Date(day.started_at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`
+                    : "Clock in to start tracking your shift."}
+                </p>
+              </div>
+            </div>
+            {day && (
+              <div className="min-w-32">
+                <span className="block text-xs font-medium text-muted-foreground">Net shift time</span>
+                <span className="text-2xl font-semibold tabular-nums tracking-tight sm:text-3xl">
+                  {formatClockHours(hours(day, now))}
+                </span>
+              </div>
+            )}
+            <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:justify-end">
+              {!day ? (
+                <Button className="min-h-11 w-full rounded-xl px-5 sm:w-auto" disabled={busy} onClick={() => clock("day-start")}>
+                  <LogIn size={17} /> Clock in
+                </Button>
+              ) : (
+                <>
+                  {!day.break_started_at && <label>Break duration<select value={breakMinutes} onChange={e=>setBreakMinutes(Number(e.target.value))}>{[15,30,45,60].map(m=><option key={m} value={m}>{m} min</option>)}</select></label>}
+                  <Button className="min-h-11 flex-1 rounded-xl sm:flex-none" variant={day.break_started_at ? "default" : "outline"}
+                    disabled={busy} onClick={() => clock(day.break_started_at ? "resume" : "break")}>
+                    {day.break_started_at ? <Play size={16} /> : <Pause size={16} />}
+                    {day.break_started_at ? "Resume work" : "Start break"}
+                  </Button>
+                  {active && (
+                    <Button className="min-h-11 flex-1 rounded-xl sm:flex-none" variant="outline"
+                      disabled={busy} onClick={() => clock("case-finish")}>
+                      <Square size={15} /> Finish case work
+                    </Button>
+                  )}
+                  <Button className="min-h-11 flex-1 rounded-xl sm:flex-none" variant={day.break_started_at ? "outline" : "default"}
+                    disabled={busy} onClick={() => (active ? setDialog("clockout") : clock("day-finish"))}>
+                    <LogOut size={17} /> Clock out
+                  </Button>
+                </>
+              )}
+            </div>
+          </div>
+          {active && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t bg-muted/30 px-4 py-3 text-sm sm:px-5">
+              <BriefcaseBusiness size={16} className="text-primary" aria-hidden="true" />
+              <span className="font-medium">{data.jobs.find(j => j.id === active.assignment_id)?.title || "Active assignment"}</span>
+              <span className="tabular-nums text-muted-foreground">{formatClockHours(hours(active, now))} case time</span>
+              <span className="text-xs text-muted-foreground">Included in shift time</span>
+            </div>
+          )}
+        </section>
+      )}
+      {office && (page === "board" || page === "time" || page === "review") &&
+        (pendingServices.length + pendingTime.length > 0) && (
+          <section className="mb-5 rounded-2xl border bg-card p-4 sm:p-5" aria-label="Pending approvals">
+            <h2 className="mb-3 flex items-center gap-2 font-semibold">
+              <Clock size={17} className="text-amber-700 dark:text-amber-300" /> Pending approvals
+            </h2>
+            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+              {[
+                { label: "Case hours", count: pendingCases, action: () => openTime("case", true) },
+                { label: "Day attendance", count: pendingDays, action: () => openTime("day", true) },
+                { label: "Submitted services", count: pendingServices.length, action: () => { setJob(""); setPage("review"); } },
+              ].filter(item => item.count > 0).map(({ label, count, action }) => (
+                <button type="button" key={label} onClick={action}
+                  className="flex min-h-12 items-center gap-3 rounded-xl border bg-background px-3 py-2 text-left text-sm font-medium hover:border-primary/40 hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary">
+                  <span className="rounded-md bg-amber-500/15 px-2 py-1 tabular-nums text-amber-800 dark:text-amber-200">{count}</span>
+                  <span className="flex-1">{label}</span>
+                  <ChevronRight size={16} className="shrink-0 text-muted-foreground" />
+                </button>
+              ))}
+            </div>
+            {pendingDays > 0 && <p className="mt-3 text-sm text-muted-foreground">Approve overlapping case hours before approving a working day.</p>}
+          </section>
+      )}
+      {page === "clock" && me?.role === "crew" && <CrewClockSummary userId={me.id} onBack={() => setPage("board")} />}
+      {page === "clock" && office && me && <FieldReport people={Array.from(new Map([...data.people.filter(person=>canProfile(person)),...data.managers].map(person=>[person.id,person])).values())} edit={me.role==="owner" || can(me,"cases.edit")}/>}
+      {page==="inbox" && me && <AssignmentChat userId={me.id} canSend={me.role!=="manager" || can(me,"cases.edit")}/>}
+      {page==="duties" && <section className="tb-panel space-y-4" aria-label="Multi-property duty assignment">
+        <header className="flex flex-wrap items-end justify-between gap-3"><div><h2>Assign duties across properties</h2><p className="text-sm text-muted-foreground">Select several services, then choose a different crew member for each duty at each property. SET-1 and SET-2 must go to different people.</p></div>
+          <Button disabled={busy||!selectedDutyJobs.length} onClick={()=>void savePropertyDutyBatch()}>Save selected properties ({selectedDutyJobs.length})</Button></header>
+        <label>Find property, service, crew, or date<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search properties and assignments"/></label>
+        <div className="overflow-x-auto rounded-xl border"><table className="min-w-[1080px] w-full text-sm"><thead><tr className="border-b bg-muted/40 text-left"><th className="p-3">Select</th><th className="p-3">Property / service</th>{dutyNames.map(kind=><th className="p-3" key={kind}>{kind}</th>)}</tr></thead><tbody>
+          {data.jobs.filter(j=>(office||j.leadId===me?.id) && [j.title,c(j)?.address,j.date,j.crew.map(id=>p(id)?.name||j.crewNames?.[id]||id).join(" ")].join(" ").toLowerCase().includes(query.toLowerCase())).map(j=>{
+            const locked=busy||assignmentLocked(j)||j.status==="Cancelled";
+            const picked=selectedDutyJobs.includes(j.id);
+            return <tr key={j.id} className="border-b last:border-0"><td className="p-3"><input aria-label={`Select ${c(j)?.address||j.title}`} type="checkbox" checked={picked} disabled={locked} onChange={e=>setSelectedDutyJobs(ids=>e.target.checked?[...ids,j.id]:ids.filter(id=>id!==j.id))}/></td>
+              <td className="p-3"><strong>{c(j)?.address||j.title}</strong><div className="text-xs text-muted-foreground">{j.title} · {j.date} {j.time} · {j.status}</div></td>
+              {dutyNames.map(kind=><td className="p-2" key={kind}><select aria-label={`${kind} crew at ${c(j)?.address||j.title}`} value={dutyDrafts[j.id]?.[kind]??j.duties?.[kind]?.member??""} disabled={!picked||locked} className="h-10 min-w-36 rounded-lg border bg-background px-2" onChange={e=>setDutyDrafts(current=>({...current,[j.id]:{...current[j.id],[kind]:e.target.value}}))}>
+                <option value="">Unassigned</option>{j.crew.map(id=><option key={id} value={id}>{p(id)?.name||j.crewNames?.[id]||id}{j.duties?.[kind]?.submitted&&id===j.duties[kind]?.member?" · submitted": ""}</option>)}
+              </select></td>)}
+            </tr>;
+          })}
+          {!data.jobs.some(j=>(office||j.leadId===me?.id) && [j.title,c(j)?.address,j.date].join(" ").toLowerCase().includes(query.toLowerCase()))&&<tr><td colSpan={7} className="p-5 text-center text-muted-foreground">No property assignments match this search.</td></tr>}
+        </tbody></table></div>
+        <p className="text-xs text-muted-foreground">Changes are saved together. A completed assignment remains editable until its configured deadline; an owner can reopen it after the deadline.</p>
+      </section>}
+      {page === "board" && batch && (
+        <section className="grid gap-4" aria-label="Created service assignments">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2>Created service assignments</h2>
+            <Button variant="outline" asChild><a href="/task-board">Show full Task Board</a></Button>
+          </div>
+          <div className="tb-working-cards">{data.jobs.filter(job => batch.split(",").includes(job.id)).map(card)}</div>
+        </section>
+      )}
+      {page === "board" && !batch && (
+        <>
+          <div className="tb-detail-mode"><PanelRight size={16}/><span>Task details</span><Select value={detailMode} onValueChange={setDetailMode}><SelectTrigger aria-label="Task details layout" className="tb-modern-select"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="slide">Slide-out panel</SelectItem><SelectItem value="pinned">Panel beside board</SelectItem></SelectContent></Select></div>
+          {me?.role === "crew" ? (
+            <CrewWorkSummary data={data} week={week} now={now} userId={me.id} person={me}
+              activeId={active?.assignment_id} onOpen={setJob} onClockSummary={() => setPage("clock")} />
+          ) : <div className="tb-metrics">
+            {[
+              {
+                label: "Services this week",
+                value: weekJobs.length,
+                hint: "From linked case files",
+                Icon: BriefcaseBusiness,
+                bars: dailyCount(() => true),
+              },
+              {
+                label: "Crew scheduled",
+                value: new Set(weekJobs.flatMap((j) => j.crew)).size,
+                hint: "Flexible teams, shared work",
+                Icon: Users,
+                bars: dailyCount((j) => j.crew.length > 0),
+              },
+              {
+                label: "In progress",
+                value: weekJobs.filter((j) => j.status === "In Progress").length,
+                hint: "Keeping the office informed",
+                Icon: Play,
+                bars: dailyCount((j) => j.status === "In Progress"),
+              },
+              {
+                label: "Completed",
+                value: weekJobs.filter((j) => j.status === "Completed").length,
+                hint: "Service records in one place",
+                Icon: CheckCircle2,
+                bars: dailyCount((j) => j.status === "Completed"),
+              },
+            ].map(({ label, value, hint, Icon, bars }) => (
+              <section className="tb-metric" key={label}>
+                <div>
+                  <span>{label}</span>
+                  <Icon size={19} />
+                </div>
+                <strong>{value}</strong>
+                <small>{hint}</small>
+                <div className="tb-spark" aria-hidden="true">
+                  {bars.map((v, i) => (
+                    <i
+                      key={i}
+                      style={{
+                        height: (v ? Math.max(5, (v / Math.max(1, ...bars)) * 40) : 3) + "px",
+                        opacity: 0.2 + i / 10,
+                      }}
+                    />
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>}
+          <div className="tb-board-detail-layout">
+          <div className="tb-board-primary">
+          <div className="tb-board-tools tb-reference-toolbar">
+            <div className="tb-flex">
+              <button
+                className="tb-icon-button"
+                aria-label={view === "day" ? "Previous day" : "Previous week"}
+                onClick={() => moveSchedule(-1)}
+              >
+                <ChevronLeft size={18} />
+              </button>
+              <h2>
+                {view === "day"
+                  ? new Date(selectedDay + "T12:00").toLocaleDateString("en-US", { weekday: "short", month: "numeric", day: "numeric", year: "numeric" })
+                  : <>{compactDate(week)} – {compactDate(lastDate)} <small>{weekEnd.getFullYear()}</small></>}
+              </h2>
+              <button
+                className="tb-icon-button"
+                aria-label={view === "day" ? "Next day" : "Next week"}
+                onClick={() => moveSchedule(1)}
+              >
+                <ChevronRight size={18} />
+              </button>
+              <button
+                className="tb-text-button"
+                onClick={() => {
+                  const d = new Date();
+                  if (view === "day") {
+                    selectDay(localDate(d));
+                  } else {
+                    d.setDate(d.getDate() - d.getDay());
+                    setWeek(localDate(d));
+                  }
+                }}
+              >
+                {view === "day" ? "Today" : "This week"}
+              </button>
+              <input
+                className="tb-reference-date"
+                type="date"
+                aria-label={view === "day" ? "Assignment date" : "Week starting"}
+                value={view === "day" ? selectedDay : week}
+                onChange={(e) => {
+                  if (!e.target.value) return;
+                  if (view === "day") selectDay(e.target.value);
+                  else setWeek(e.target.value);
+                }}
+              />
+            </div>
+            <div className="tb-view-switcher">
+              <span className="tb-control-eyebrow">Schedule view</span>
+              <div className="tb-segment" role="group" aria-label="Schedule view">
+              {[
+                { id: "day", label: "Day", Icon: CalendarDays },
+                { id: "week", label: "Week", Icon: CalendarDays },
+                { id: "kanban", label: "Status board", Icon: LayoutGrid },
+                { id: "list", label: "List", Icon: List },
+              ].map(({ id, label, Icon }) => (
+                <button
+                  type="button"
+                  key={id}
+                  className={view === id ? "active" : ""}
+                  aria-pressed={view === id}
+                  title={`Show assignments as ${label.toLowerCase()}`}
+                  onClick={() => {
+                    if (id !== "day") {
+                      setView(id);
+                      return;
+                    }
+                    const today = localDate(new Date());
+                    selectDay(selectedDay >= week && selectedDay <= lastDate
+                      ? selectedDay : today >= week && today <= lastDate ? today : week);
+                  }}
+                >
+                  <Icon size={15} />
+                  {label}
+                </button>
+              ))}
+              </div>
+            </div>
+          </div>
+          <div className="tb-filterbar">
+            <div className="tb-search">
+              <Search size={17} />
+              <input
+                aria-label="Search assignments"
+                placeholder="Search case, tenant, address or crew…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </div>
+            <label className="tb-filter-control">
+              <span>Status</span>
+              <Select value={filter} onValueChange={setFilter}>
+                <SelectTrigger aria-label="Filter assignments by status" className="tb-modern-select"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="All">All statuses</SelectItem>
+                  {statuses.map((status) => <SelectItem key={status} value={status}>{status}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </label>
+            <label className="tb-filter-control">
+              <span>Crew member</span>
+              <Select value={crewFilter || "all"} onValueChange={(value) => setCrewFilter(value === "all" ? "" : value)}>
+                <SelectTrigger aria-label="Filter assignments by crew member" className="tb-modern-select"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All crew members</SelectItem>
+                  {data.people.map((person) => <SelectItem key={person.id} value={person.id}>{person.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </label>
+            <label className="tb-filter-control tb-time-filter">
+              <span>Time format</span>
+              <Select value={use24HourTime ? "24" : "12"} onValueChange={(value) => setUse24HourTime(value === "24")}>
+                <SelectTrigger aria-label="Assignment time format" className="tb-modern-select"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="12">12-hour</SelectItem>
+                  <SelectItem value="24">24-hour</SelectItem>
+                </SelectContent>
+              </Select>
+            </label>
+            <span className="tb-result"><strong>{rows.length}</strong><span>{rows.length === 1 ? "assignment" : "assignments"}</span></span>
+          </div>
+          {view === "week" && (
+            <>
+              <div className="tb-board-scroll">
+                <div className="tb-week">
+                  {Array.from({ length: 7 }, (_, i) => {
+                    const d = new Date(week + "T12:00");
+                    d.setDate(d.getDate() + i);
+                    const date = localDate(d);
+                    return (
+                      <section
+                        className="tb-day"
+                        key={date}
+                        onDragOver={(e) => office && e.preventDefault()}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          const j = data.jobs.find(
+                            (j) => j.id === e.dataTransfer.getData("text/plain"),
+                          );
+                          if (j && canManage(j) && !assignmentLocked(j)) void saveJob(j, { date, followCase: false });
+                        }}
+                      >
+                        <header className="relative">
+                          <button type="button" className="absolute inset-0 w-full rounded-md hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-primary"
+                            aria-label={`Open Day view for ${d.toLocaleDateString()}`} onClick={() => selectDay(date)} />
+                          <span>{d.toLocaleDateString(undefined, { weekday: "short" })}</span>
+                          <b>{d.getDate()}</b>
+                          <small>{rows.filter((j) => j.date === date).length} services</small>
+                        </header>
+                        <div className="tb-day-cards">
+                          {rows.filter((j) => j.date === date).map(card)}
+                          {!rows.some((j) => j.date === date) && (
+                            <p className="tb-day-empty">No services planned</p>
+                          )}
+                        </div>
+                      </section>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          )}
+          {view === "day" && (
+            <div className="grid gap-4" aria-label="Daily assignments">
+              {dayJobs.some(job => c(job)?.address?.trim()) && (
+                <div className="flex justify-end">
+                  <Button type="button" variant="outline" onClick={() => openAssignmentMap(selectedDay)}>
+                    <MapPin size={16} /> View day map
+                  </Button>
+                </div>
+              )}
+              {!rows.length && <p className="rounded-xl border bg-card p-6 text-center text-sm text-muted-foreground">
+                {dayJobs.length ? "No assignments match these filters." : "No assignments planned for this day."}
+              </p>}
+              {[...dayGroups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([location, jobs]) => (
+                <section key={location} className="rounded-xl border bg-card p-4">
+                  <header className="mb-3 flex flex-wrap items-center gap-2">
+                    <MapPin size={16} className="text-primary" aria-hidden="true" />
+                    <h3 className="font-semibold">{location}</h3>
+                    <span className="text-xs text-muted-foreground">{jobs.length} {jobs.length === 1 ? "assignment" : "assignments"}</span>
+                  </header>
+                  <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] items-start gap-3">
+                    {jobs.map(card)}
+                  </div>
+                </section>
+              ))}
+            </div>
+          )}
+          {view === "kanban" && (
+            <div className="tb-status-board">
+              {statuses.map((status) => (
+                <section
+                  className="tb-status-column"
+                  key={status}
+                  onDragOver={(e) => office && e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    const j = data.jobs.find((j) => j.id === e.dataTransfer.getData("text/plain"));
+                    if (j && canManage(j) && !assignmentLocked(j)) void saveJob(j, { status });
+                  }}
+                >
+                  <header>
+                    <span className={"tb-badge " + badgeClass(status)}>{status}</span>
+                    <b>{rows.filter((j) => j.status === status).length}</b>
+                  </header>
+                  {rows.filter((j) => j.status === status).map(card)}
+                  {!rows.some((j) => j.status === status) && (
+                    <div className="tb-day-empty">No assignments</div>
+                  )}
+                </section>
+              ))}
+            </div>
+          )}
+          {view === "list" && <div className="tb-working-cards">{rows.map(card)}</div>}
+          <small>
+            Showing up to {data.limits.jobs} assignments. Refresh to see changes made by other
+            users.
+          </small>
+        </div>
+
+        </div>
+        </>
+      )}
+      {page === "review" && (
+        <section>
+          <h2>Manager review queue</h2>
+          <p>Open a submission to inspect its notes, checklist and evidence before accepting.</p>
+          <div className="tb-working-cards">
+            {pendingServices.map(card)}
+          </div>
+          {!pendingServices.length && (
+            <p>No submissions awaiting review.</p>
+          )}
+        </section>
+      )}
+      {page === "crew" && (
+        <CrewDirectory data={data} office={office} today={localDate(new Date(now))} onOpen={setPerson} />
+      )}
+      {office && page === "groups" && (
+        <section className="grid gap-5" aria-label="Crew groups">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border bg-card p-5">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+                <Users size={20} aria-hidden="true" />
+              </span>
+              <div>
+                <h2 className="font-semibold">Reusable crews</h2>
+                <p className="mt-1 text-sm text-muted-foreground">Apply a crew group to a service, then adjust its members or lead for that assignment.</p>
+              </div>
+            </div>
+            {(me?.role === "owner" || can(me, "cases.edit")) && (
+              <Button type="button" className="shrink-0" onClick={() => setDialog("group")}>
+                <Plus size={16} aria-hidden="true" /> Create group
+              </Button>
+            )}
+          </div>
+          {!data.groups.length && <p className="rounded-2xl border bg-card p-6 text-sm text-muted-foreground">No crew groups yet.</p>}
+          <div className="grid gap-5 lg:grid-cols-2">
+            {data.groups.map(group => {
+              const lead = p(group.lead_id);
+              const members: string[] = group.members;
+              const roster = members.includes(group.lead_id)
+                ? [group.lead_id, ...members.filter(id => id !== group.lead_id)] : members;
+              return (
+                <article key={group.id} className="min-w-0 rounded-2xl border bg-card p-5 sm:p-6">
+                  <header>
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <h2 className="min-w-0 break-words text-lg font-semibold">{group.name}</h2>
+                      <span className="rounded-md bg-muted px-2 py-1 text-xs tabular-nums text-muted-foreground">
+                        {members.length} {members.length === 1 ? "member" : "members"}
+                      </span>
+                    </div>
+                    <p className="mt-3 text-sm text-muted-foreground">Lead · {lead?.name || "Unavailable"}</p>
+                  </header>
+                  <ul className="mt-4 divide-y border-t">
+                    {roster.map((id, index) => {
+                      const name = p(id)?.name || "Crew member unavailable";
+                      return (
+                        <li key={id} className="flex items-center gap-3 py-3">
+                          <span className={"tb-avatar shrink-0 tb-crew-colour-" + (index % 3)} aria-hidden="true">{initial(name)}</span>
+                          <div className="min-w-0">
+                            <p className="break-words text-sm font-medium">{name}</p>
+                            <p className="text-xs text-muted-foreground">{id === group.lead_id ? "Crew lead" : "Crew member"}</p>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {lead && <Button type="button" variant="outline" className="mt-4"
+                    onClick={() => setPerson(lead.id, "Assignments")}>View lead’s assignments</Button>}
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
+      {office && page === "insights" && (
+        <CrewInsights data={data} people={data.people.filter(canProfile)} today={localDate(new Date(now))}
+          onReview={id => setPerson(id, "Performance")} />
+      )}
+      {page === "time" && (
+        <TimeReport
+          data={data}
+          now={now}
+          me={me}
+          key={JSON.stringify(timeView)}
+          initialView={timeView}
+          busy={busy}
+          onApprove={approveTime}
+          onCorrect={(id) => {
+            setJob(id);
+            setDialog("correction");
+          }}
+          onAudit={async (id) => {
+            try {
+              setAudit(await api("/taskboard/audit/" + id));
+              setDialog("audit");
+            } catch (e) {
+              toast.error((e as Error).message);
+            }
+          }}
+        />
+      )}
+      </div>
+      <TaskDetailsDock
+        open={profilePinned || assignmentPinned}
+        label={profilePinned ? "Crew member profile" : "Task details panel"}
+        onClose={() => profilePinned ? setPerson("") : setJob("")}
+      >
+        {profilePinned ? profileDetails : assignmentDetails}
+      </TaskDetailsDock>
+      <Sheet open={!person && !!selected && (detailMode === "slide" || page !== "board")} onOpenChange={v => !v && setJob("")}>
+        <SheetContent className="tb-assignment-sheet" aria-describedby="assignment-description">
+          <SheetTitle className="sr-only">{selected?.title}</SheetTitle>
+          <SheetDescription id="assignment-description" className="sr-only">Assignment details, crew, activity, evidence and working hours.</SheetDescription>
+          {assignmentDetails}
+        </SheetContent>
+      </Sheet>
+      <Sheet open={!!person && profileMode === "slide"} onOpenChange={open => { if (!open) setPerson(""); }}>
+        <SheetContent className="tb-assignment-sheet h-dvh overscroll-contain [&>button]:z-20" aria-describedby="crew-profile-description">
+          <SheetDescription id="crew-profile-description" className="sr-only">
+            Crew member profile, assignments and onboarding records.
+          </SheetDescription>
+          {profileMode === "slide" && profileDetails}
+        </SheetContent>
+      </Sheet>
+      <Dialog open={!!dialog} onOpenChange={(v) => !v && setDialog("")}>
+        <DialogContent className="tb-dialog sm:max-w-[800px] tb-working-modal">
+          <DialogTitle>
+            {(
+              {
+                crew: "Add crew account",
+                assignment: "Add service assignment",
+                edit: "Edit assignment",
+                group: "Create crew group",
+                clockout: "Finish your working day?",
+                correction: "Correct time record",
+                audit: "Review history",
+                "link-case": "Link service to a case file",
+              } as any
+            )[dialog] || "Task Board"}
+          </DialogTitle>
+          <DialogDescription>
+            Changes are saved to relmm. Check the details before continuing.
+          </DialogDescription>
+          {dialog === "clockout" && (
+            <>
+              <p>
+                A case timer is running. This will finish that case timer and submit both the case
+                and day hours for review.
+              </p>
+              <Button
+                disabled={busy}
+                onClick={async () => {
+                  if (await clock("day-finish", undefined, true)) setDialog("");
+                }}
+              >
+                Finish case and clock out
+              </Button>
+            </>
+          )}
+          {dialog === "crew" && (
+            <form
+              onSubmit={(e) => form(e, (d) => mutate("/crew", Object.fromEntries(d.entries())))}
+            >
+              {[
+                ["name", "Full name", "text"],
+                ["email", "Email", "email"],
+                ["phone", "Phone", "tel"],
+                ["username", "Username", "text"],
+                ["password", "Password (at least 10 characters)", "password"],
+                ["area", "Service areas", "text"],
+              ].map(([n, l, t]) => (
+                <label key={n}>
+                  {l}
+                  <input
+                    name={n}
+                    type={t}
+                    required
+                    minLength={n === "password" ? 10 : undefined}
+                    autoComplete={n === "password" ? "new-password" : "off"}
+                  />
+                </label>
+              ))}
+              <label>
+                Crew arrangement
+                <select name="arrangement">
+                  <option>Individual</option>
+                  <option>Own crew lead</option>
+                  <option>Office crew lead</option>
+                </select>
+              </label>
+              <label>
+                Attendance manager
+                <select name="managerId" defaultValue={me?.id}>
+                  {data.managers
+                    .filter((m) => me?.role === "owner" || m.id === me?.id)
+                    .map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <p className="tb-muted">
+                A real crew login will be created. Share credentials securely.
+              </p>
+              <Button disabled={busy}>Create crew account</Button>
+            </form>
+          )}
+          {(dialog === "assignment" || dialog === "edit") && (
+            <AssignmentForm
+              key={dialog + jobId}
+              data={data}
+              job={dialog === "edit" ? selected : undefined}
+              busy={busy}
+              onSave={(body) =>
+                mutate(
+                  dialog === "edit" ? "/assignments/" + selected!.id : "/assignments",
+                  body,
+                  dialog === "edit" ? "PUT" : "POST",
+                )
+              }
+            />
+          )}
+          {dialog === "link-case" && selected && (
+            <div className="space-y-4">
+              <p className="text-sm text-muted-foreground">
+                Attach this service to the case for its customer. The service’s schedule, crew, evidence, and completion status will remain as they are.
+              </p>
+              <AssignmentCasePicker clientId={selected.location?.clientId} selected={caseToLink} onSelect={setCaseToLink} />
+              {caseToLink && (
+                <p className="rounded-lg border bg-muted/30 p-3 text-sm">
+                  Service <strong>{selected.title}</strong> will be linked to <strong>{caseToLink.number}</strong>.
+                </p>
+              )}
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" disabled={busy} onClick={() => setDialog("")}>Cancel</Button>
+                <Button type="button" disabled={busy || !caseToLink} onClick={async () => {
+                  if (!caseToLink) return;
+                  if (await mutate("/assignments/" + encodeURIComponent(selected.id) + "/link-case", { caseId: caseToLink.id })) {
+                    setDialog("");
+                    setCaseToLink(null);
+                  }
+                }}>{busy ? "Linking…" : "Link case file"}</Button>
+              </div>
+            </div>
+          )}
+          {dialog === "group" && (
+            <form
+              onSubmit={(e) =>
+                form(e, (d) =>
+                  mutate("/groups", {
+                    name: label(d, "name"),
+                    members: d.getAll("member"),
+                    leadId: label(d, "leadId"),
+                  }),
+                )
+              }
+            >
+              <label>
+                Group name
+                <input name="name" required />
+              </label>
+              {data.people
+                .filter((p) => canProfile(p))
+                .map((p) => (
+                  <label className="tb-check" key={p.id}>
+                    <input name="member" value={p.id} type="checkbox" />
+                    {p.name}
+                  </label>
+                ))}
+              <label>
+                Crew lead
+                <select name="leadId">
+                  {data.people
+                    .filter((p) => canProfile(p))
+                    .map((p) => (
+                      <option value={p.id} key={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <Button disabled={busy}>Save crew group</Button>
+            </form>
+          )}
+          {dialog === "audit" && (
+            <>
+              {audit.map((a) => (
+                <section key={a.id} className="tb-panel">
+                  <b>{a.action}</b>
+                  <p>
+                    {a.name} · {new Date(a.at).toLocaleString()}
+                  </p>
+                  <pre>
+                    {JSON.stringify({ before: a.before_data, after: a.after_data }, null, 2)}
+                  </pre>
+                </section>
+              ))}
+            </>
+          )}
+          {dialog === "correction" &&
+            (() => {
+              const t = data.times.find((t) => t.id === jobId);
+              return (
+                t && (
+                  <form
+                    onSubmit={(e) =>
+                      form(e, (d) => {
+                        let breaks;
+                        try {
+                          breaks = JSON.parse(label(d, "breaks"));
+                        } catch {
+                          toast.error("Breaks must be a valid JSON array of start/end timestamps.");
+                          return Promise.resolve(false);
+                        }
+                        return mutate(
+                          "/time/" + t.id,
+                          {
+                            start: new Date(label(d, "start")).toISOString(),
+                            end: new Date(label(d, "end")).toISOString(),
+                            breaks,
+                            reason: label(d, "reason"),
+                          },
+                          "PATCH",
+                        );
+                      })
+                    }
+                  >
+                    <label>
+                      Start
+                      <input
+                        name="start"
+                        required
+                        type="datetime-local"
+                        defaultValue={new Date(
+                          Date.parse(t.started_at) -
+                            new Date(t.started_at).getTimezoneOffset() * 60000,
+                        )
+                          .toISOString()
+                          .slice(0, 16)}
+                      />
+                    </label>
+                    <label>
+                      Finish
+                      <input
+                        name="end"
+                        required
+                        type="datetime-local"
+                        defaultValue={new Date(
+                          Date.parse(t.ended_at) - new Date(t.ended_at).getTimezoneOffset() * 60000,
+                        )
+                          .toISOString()
+                          .slice(0, 16)}
+                      />
+                    </label>
+                    <BreakEditor initial={t.breaks} />
+                    <label>
+                      Correction reason
+                      <textarea name="reason" required minLength={3} />
+                    </label>
+                    <Button disabled={busy}>Save correction for review</Button>
+                  </form>
+                )
+              );
+            })()}
+        </DialogContent>
+      </Dialog>
+      <ServiceInvoiceReview
+        assignmentId={invoiceReviewId}
+        open={!!invoiceReviewId}
+        onOpenChange={open => !open && setInvoiceReviewId("")}
+        onCreated={load}
+      />
+      {assignmentMap && <AssignmentMap selection={assignmentMap} onClose={() => setAssignmentMap(null)} />}
+      <Dialog open={!!preview} onOpenChange={(v) => !v && setPreview(null)}>
+        <DialogContent className="tb-dialog sm:max-w-[900px]">
+          <DialogTitle>{preview?.name}</DialogTitle>
+          <DialogDescription>
+            Assignment and profile files are private to authorised users.
+          </DialogDescription>
+          {preview &&
+            (preview.mime.startsWith("image/") ? (
+              <img className="tb-file-preview" src={preview.url} />
+            ) : preview.mime.startsWith("audio/") ? (
+              <audio controls src={preview.url} />
+            ) : preview.mime.startsWith("video/") ? (
+              <video controls className="tb-file-preview" src={preview.url} />
+            ) : (
+              <p>Download this file to open it in your document application.</p>
+            ))}
+          {preview && (
+            <>
+              <a href={preview.url} download={preview.name}>
+                Download file
+              </a>
+              {preview.mime.startsWith("image/") && (
+                <div className="tb-flex">
+                  {[-1, 1].map((step) => (
+                    <Button
+                      key={step}
+                      variant="outline"
+                      onClick={() => {
+                        const images = gallery.filter(
+                          (f) =>
+                            f.mime.startsWith("image/") &&
+                            f.assignment_id ===
+                              gallery.find((f) => f.id === preview.id)?.assignment_id &&
+                            f.profile_id === gallery.find((f) => f.id === preview.id)?.profile_id,
+                        );
+                        const i = images.findIndex((f) => f.id === preview.id);
+                        void openFile(images[(i + step + images.length) % images.length]);
+                      }}
+                    >
+                      {step === -1 ? "Previous" : "Next"}
+                    </Button>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+function CrewDirectory({ data, office, today, onOpen }: {
+  data: Data;
+  office: boolean;
+  today: string;
+  onOpen: (id: string) => void;
+}) {
+  const [search, setSearch] = useState("");
+  const query = search.trim().toLowerCase();
+  const members = data.people.map(person => {
+    const groups = data.groups
+      .filter(group => group.lead_id === person.id || group.members.includes(person.id))
+      .map(group => group.name);
+    return { person, groups };
+  }).filter(({ person, groups }) =>
+    [person.name, ...groups].some(value => value.toLowerCase().includes(query))
+  );
+  const avatarColors = [
+    "bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-200",
+    "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
+    "bg-violet-100 text-violet-900 dark:bg-violet-950 dark:text-violet-200",
+    "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200",
+  ];
+
+  return (
+    <section className="grid gap-4" aria-label={office ? "Crew directory" : "My profile"}>
+      {office && (
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="tb-search">
+            <Search size={16} aria-hidden="true" />
+            <input type="search" aria-label="Search crew name or group" placeholder="Search crew name or group"
+              value={search} onChange={event => setSearch(event.target.value)} />
+          </label>
+          <span className="text-sm tabular-nums" role="status">
+            {members.length} {members.length === 1 ? "member" : "members"}
+          </span>
+        </div>
+      )}
+      {!members.length && (
+        <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">
+          {query ? "No crew members match your search." : "No crew profiles are available."}
+        </p>
+      )}
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+        {members.map(({ person, groups }) => {
+          const jobs = data.jobs.filter(job => job.crew.includes(person.id));
+          const arrangement = person.data.arrangement;
+          const lead = arrangement === "Own crew lead" || arrangement === "Office crew lead" ||
+            jobs.some(job => job.leadId === person.id) || data.groups.some(group => group.lead_id === person.id);
+          const initials = person.name.trim().split(/\s+/).slice(0, 2).map((part: string) => part.charAt(0)).join("").toUpperCase();
+          const color = avatarColors[person.id.charCodeAt(person.id.length - 1) % avatarColors.length];
+          const { score } = crewInsights(data, person.id, today, Number(person.data.performance) || 0);
+          const answered = data.onboardingQuestions.filter(question => person.data.onboarding?.[question]?.trim()).length;
+          const onboarding = data.onboardingQuestions.length
+            ? Math.round(100 * answered / data.onboardingQuestions.length)
+            : null;
+          return (
+            <article key={person.id} className="flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card transition-colors hover:border-primary/60 focus-within:border-primary">
+              <div className="min-h-16 bg-primary/[0.08] px-5 pt-3 pb-7 text-xs font-medium text-primary">
+                {groups.join(", ") || "No crew group"}
+              </div>
+              <div className="flex flex-1 flex-col gap-4 px-5 pb-2">
+                <div className="-mt-4 flex items-end justify-between gap-3">
+                  <span aria-hidden="true" className={`grid size-12 place-items-center rounded-full border-2 border-card text-sm font-semibold ${color}`}>{initials}</span>
+                  {person.status && <span className="tb-badge mb-1">{person.status}</span>}
+                </div>
+                <div className="grid gap-1.5">
+                  <h2 className="break-words text-lg font-semibold">{person.name}</h2>
+                  <p className="text-sm text-muted-foreground">
+                    {lead ? "Crew lead" : "Crew member"}{arrangement === "Own crew lead" && " · Brings own crew"}
+                  </p>
+                  {person.email && <a href={`mailto:${person.email}`} className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground hover:underline">
+                    <Mail className="shrink-0" size={14} aria-hidden="true" /><span className="break-all">{person.email}</span>
+                  </a>}
+                </div>
+                <dl className="mt-auto grid grid-cols-3 gap-2 border-t pt-4 text-xs text-muted-foreground">
+                  <div className="flex flex-col"><dt className="order-2">Assignments</dt><dd className="text-lg font-semibold text-foreground">{jobs.length}</dd></div>
+                  <div className="flex flex-col text-center"><dt className="order-2">Activity score</dt><dd className="text-lg font-semibold text-foreground">{score === null ? "—" : `${score}%`}</dd></div>
+                  <div className="flex flex-col text-right"><dt className="order-2">Onboarding</dt><dd className="text-lg font-semibold text-foreground">{onboarding === null ? "—" : `${onboarding}%`}</dd></div>
+                </dl>
+                <div className="h-1 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                  <div className="h-full rounded-full bg-primary" style={{ width: `${onboarding ?? 0}%` }} />
+                </div>
+                <button type="button" onClick={() => onOpen(person.id)} aria-label={`View crew profile for ${person.name}`}
+                  className="mb-1 flex items-center justify-between gap-2 rounded-md py-2 text-left text-xs font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary">
+                  View crew profile <Eye size={16} aria-hidden="true" />
+                </button>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function crewInsights(data: Data, userId: string, today: string, adjustment: number) {
+  const jobs = data.jobs.filter(job =>
+    job.crew.includes(userId) && job.date <= today && job.status !== "Cancelled");
+  const updates = new Set(data.updates.filter(update => update.user_id === userId)
+    .map(update => update.assignment_id));
+  const communications=jobs.filter(job=>(job.eta&&job.etaBy===userId)||updates.has(job.id)).length;
+  const reviewed=jobs.filter(job=>job.reviewState==="Accepted"||job.reviewState==="Changes requested");
+  const accepted=reviewed.filter(job=>job.reviewState==="Accepted").length;
+  const submissions=jobs.flatMap(job=>Object.values(job.duties??{}).filter(duty=>duty.member===userId&&duty.submitted&&job.onsiteTimes?.[userId]?.end).map(duty=>Math.max(0,Date.parse(duty.submitted!)-Date.parse(job.onsiteTimes![userId].end!))));
+  const submissionScore=submissions.length?submissions.reduce((sum,delay)=>sum+Math.max(0,100-delay/14400000*100),0)/submissions.length:null;
+  const lateDutyEdits=jobs.flatMap(job=>Object.values(job.duties??{}).filter(duty=>duty.member===userId&&duty.lastEditedAt&&job.editUntil).map(duty=>{
+    const windowHours=job.editWindowHours||4,completion=Date.parse(job.editUntil!)-windowHours*3600000;
+    return Math.max(0,100*(1-Math.max(0,Date.parse(duty.lastEditedAt!)-completion)/(windowHours*3600000)));
+  }));
+  const lateEditScore=lateDutyEdits.length?lateDutyEdits.reduce((sum,score)=>sum+score,0)/lateDutyEdits.length:null;
+  const mobileStamps=jobs.flatMap(job=>["arrival","start","end","departure"].map(action=>job.onsiteTimes?.[userId]?.[action as OnsiteMilestone]));
+  const timed=jobs.flatMap(job=>{
+    const start=job.onsiteTimes?.[userId]?.start,end=job.onsiteTimes?.[userId]?.end;
+    if(!start||!end||Date.parse(end)<=Date.parse(start)||!job.minutes)return[];
+    return[Math.min(100,job.minutes*60000/(Date.parse(end)-Date.parse(start))*100)];
+  });
+  const metrics = [
+    { label: "Communication updates", count: communications, total: jobs.length },
+    ...(reviewed.length?[{label:"Work quality approval",count:accepted,total:reviewed.length}]:[]),
+    ...(timed.length?[{label:"Time efficiency",count:timed.reduce((a,b)=>a+b,0)/timed.length,total:100}]:[]),
+    ...(submissionScore!==null?[{label:"Submission turnaround",count:submissionScore,total:100}]:[]),
+    ...(lateEditScore!==null?[{label:"On-time duty edits",count:lateEditScore,total:100}]:[]),
+    ...(mobileStamps.length?[{label:"Mobile milestone tracking",count:mobileStamps.filter(Boolean).length,total:mobileStamps.length}]:[]),
+  ];
+  const measured = metrics.filter(metric => metric.total > 0);
+  const score = measured.length
+    ? Math.round(Math.max(0, Math.min(100,
+      measured.reduce((sum, metric) => sum + metric.count / metric.total, 0) / measured.length * 100 + adjustment)))
+    : null;
+  return { metrics, score };
+}
+
+function CrewScore({ score, metrics }: ReturnType<typeof crewInsights>) {
+  return (
+    <>
+    <div className="mx-auto my-7 grid size-40 place-items-center rounded-full p-3"
+      style={{ background: `conic-gradient(var(--primary) ${score ?? 0}%, var(--muted) 0)` }}>
+      <div className="grid size-full content-center rounded-full bg-card text-center">
+        <strong className="text-3xl font-semibold tabular-nums">{score === null ? "—" : score + "%"}</strong>
+        <span className="mt-1 text-xs text-muted-foreground">{score === null ? "No recorded data" : "Activity score"}</span>
+      </div>
+    </div>
+    <dl className="divide-y border-b">
+      {metrics.map(metric => (
+        <div key={metric.label} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+          <dt>{metric.label}</dt>
+          <dd className="font-medium tabular-nums" title={metric.total ? `${metric.count} of ${metric.total} records` : "No applicable records"}>
+            {metric.total ? Math.round(metric.count / metric.total * 100) + "%" : "—"}
+          </dd>
+        </div>
+      ))}
+    </dl>
+    </>
+  );
+}
+
+function CrewInsights({ data, people, today, onReview }: {
+  data: Data;
+  people: Data["people"];
+  today: string;
+  onReview: (id: string) => void;
+}) {
+  return (
+    <section className="grid gap-5" aria-label="Crew insights">
+      <div className="flex items-start gap-3 rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">
+        <TrendingUp size={18} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
+        <div>
+          <p>Communication updates, approved work reviews, recorded time efficiency, submission turnaround, on-time duty edits, and mobile milestone activity are averaged equally when data is available. Supervisor adjustments add or subtract points.</p>
+          <p className="mt-1 text-xs">This provisional score is for review only and does not affect pay. Submission turnaround scores down to zero over four hours; duty edits score against the assignment’s edit window. Photo review uses office approval until the client supplies a detailed image-quality rubric.</p>
+        </div>
+      </div>
+      {!people.length && <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">No crew profiles are available to review.</p>}
+      <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+        {[...people].sort((a, b) => a.name.localeCompare(b.name)).map(person => {
+          const adjustment = Number(person.data?.performance) || 0;
+          const { metrics, score } = crewInsights(data, person.id, today, adjustment);
+          const lead = data.jobs.some(job => job.leadId === person.id) ||
+            data.groups.some(group => group.lead_id === person.id);
+          const initials = person.name.trim().split(/\s+/).slice(0, 2).map((part: string) => part[0]).join("").toUpperCase();
+          return (
+            <article className="flex min-w-0 flex-col rounded-2xl border bg-card p-5 shadow-sm" key={person.id}>
+              <header className="flex items-center gap-3">
+                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/10 text-sm font-semibold text-primary" aria-hidden="true">{initials}</span>
+                <div className="min-w-0">
+                  <h2 className="break-words text-sm font-semibold">{person.name}</h2>
+                  <p className="text-xs text-muted-foreground">{lead ? "Crew lead" : "Crew member"}</p>
+                </div>
+              </header>
+              <CrewScore score={score} metrics={metrics} />
+              <footer className="mt-4">
+                <p className="mb-3 text-xs text-muted-foreground">Supervisor adjustment: {adjustment > 0 ? "+" : ""}{adjustment} points</p>
+                <Button type="button" variant="outline" size="sm" onClick={() => onReview(person.id)}>Review performance</Button>
+              </footer>
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function hoursInWindow(entry: Data["times"][number], from: number, to: number, now: number) {
+  const start = Math.max(from, Date.parse(entry.started_at));
+  const end = Math.min(to, entry.ended_at ? Date.parse(entry.ended_at) : now);
+  if (!(start < end)) return 0;
+  const overlap = (a: number, b: number) => Math.max(0, Math.min(end, b) - Math.max(start, a));
+  const breaks = (entry.breaks || []).reduce(
+    (sum: number, pause: { start: string; end: string }) =>
+      sum + overlap(Date.parse(pause.start), Date.parse(pause.end)), 0,
+  ) + (entry.break_started_at ? overlap(Date.parse(entry.break_started_at), now) : 0);
+  return Math.max(0, end - start - breaks) / 3600000;
+}
+
+function CrewWorkSummary({ data, week, now, userId, person, activeId, onOpen, onClockSummary }: {
+  data: Data;
+  week: string;
+  now: number;
+  userId: string;
+  person: { name?: string };
+  activeId?: string;
+  onOpen: (id: string) => void;
+  onClockSummary: () => void;
+}) {
+  const shifts = data.times.filter(t => t.user_id === userId && !t.assignment_id);
+  const assignments = data.jobs.filter(j => j.crew.includes(userId) && j.status !== "Cancelled");
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const date = new Date(week + "T00:00");
+    date.setDate(date.getDate() + i);
+    const next = new Date(date);
+    next.setDate(next.getDate() + 1);
+    return { date: localDate(date), label: date.toLocaleDateString(undefined, { weekday: "short" }),
+      hours: shifts.reduce((total, shift) => total + hoursInWindow(shift, +date, +next, now), 0) };
+  });
+  const scheduled = assignments.filter(j => j.date >= week && j.date <= days[6].date);
+  const completed = scheduled.filter(j => j.status === "Completed").length;
+  const pending = scheduled.filter(j => j.status !== "Completed" && j.reviewState === "Pending review").length;
+  const maximum = Math.max(1, ...days.map(d => d.hours));
+  const active = assignments.find(j => j.id === activeId);
+  const today = localDate(new Date(now));
+  const todayJobs = assignments.filter(j => j.date === today).sort((a, b) => a.time.localeCompare(b.time));
+  const next = active ?? assignments.filter(j => j.date >= today && j.status !== "Completed" &&
+    j.reviewState !== "Pending review")
+    .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))[0];
+  const todayShift = shifts.find(t => localDate(new Date(t.started_at)) === today && !t.ended_at);
+  const todayHours = shifts.reduce((sum, entry) => sum + hoursInWindow(entry,
+    new Date(today + "T00:00:00").getTime(), new Date(today + "T23:59:59").getTime(), now), 0);
+  const addressFor = (job: Job) => job.caseId
+    ? data.cases.find((caseFile: any) => caseFile.id === job.caseId)?.address
+    : job.location?.address;
+  const statusStyle = (status: string) => status === "Completed" ? "bg-emerald-500/10 text-emerald-700" : status === "In Progress" ? "bg-blue-500/10 text-blue-700" : "bg-muted text-muted-foreground";
+  return (
+    <section className="mb-6 grid gap-5" aria-label="My work dashboard">
+      <section className="relative isolate overflow-hidden rounded-3xl bg-gradient-to-br from-slate-950 via-slate-900 to-teal-950 p-6 text-white shadow-sm sm:p-8">
+        <div aria-hidden="true" className="absolute -right-12 -top-20 -z-10 size-64 rounded-full border-[36px] border-white/5" />
+        <div className="flex flex-wrap items-end justify-between gap-6">
+          <div className="max-w-2xl">
+            <p className="text-sm font-medium text-teal-200">{new Date(today + "T12:00").toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</p>
+            <h2 className="mt-2 text-3xl font-semibold tracking-tight">Good {new Date(now).getHours() < 12 ? "morning" : new Date(now).getHours() < 18 ? "afternoon" : "evening"}{person.name ? `, ${person.name.split(" ")[0]}` : ""}</h2>
+            <p className="mt-2 max-w-xl text-sm leading-6 text-slate-300">Your field schedule, shift status and work summary are ready here.</p>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <div className="min-w-40 rounded-2xl border border-white/10 bg-white/10 px-4 py-3 backdrop-blur">
+              <div className="flex items-center gap-2 text-sm text-slate-200"><span className={`size-2 rounded-full ${todayShift?.break_started_at ? "bg-amber-300" : todayShift ? "bg-emerald-300" : "bg-slate-400"}`} />{todayShift?.break_started_at ? "On break" : todayShift ? "Shift in progress" : "Clocked out"}</div>
+              <strong className="mt-1 block text-xl tabular-nums">{todayHours.toFixed(1)} <small className="text-sm font-medium text-slate-300">hours today</small></strong>
+            </div>
+            <Button className="min-h-12 rounded-xl bg-white px-5 text-slate-900 hover:bg-slate-100" onClick={onClockSummary}><Clock size={17} /> Clock summary <ChevronRight size={16} /></Button>
+          </div>
+        </div>
+      </section>
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {[
+          { label: "Today's assignments", value: todayJobs.length, note: todayJobs.length ? "Scheduled for today" : "No visits scheduled today", icon: CalendarDays },
+          { label: "Completed this week", value: `${completed} / ${scheduled.length}`, note: "Assignments completed", icon: CheckCircle2 },
+          { label: "Hours this week", value: `${days.reduce((sum, date) => sum + date.hours, 0).toFixed(1)} h`, note: "Recorded shift hours", icon: Clock },
+          { label: "Awaiting review", value: pending, note: "Submitted work", icon: ShieldCheck },
+        ].map(({ label: title, value, note, icon: Icon }) => <article key={title} className="rounded-2xl border bg-card p-4 shadow-sm">
+          <div className="flex items-start justify-between gap-3"><span className="text-sm text-muted-foreground">{title}</span><span className="grid size-9 place-items-center rounded-xl bg-primary/10 text-primary"><Icon size={17} /></span></div>
+          <strong className="mt-3 block text-2xl font-semibold tabular-nums">{value}</strong><p className="mt-1 text-xs text-muted-foreground">{note}</p>
+        </article>)}
+      </div>
+
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(18rem,.85fr)]">
+        <section className="rounded-2xl border bg-card p-5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-semibold">Today's assignments</h2><p className="mt-1 text-sm text-muted-foreground">Open a service to see its instructions and submit updates.</p></div><span className="rounded-full bg-muted px-3 py-1 text-xs font-medium">{todayJobs.length} {todayJobs.length === 1 ? "service" : "services"}</span></div>
+          {todayJobs.length ? <ul className="mt-4 divide-y">{todayJobs.map(job => <li key={job.id}>
+            <button type="button" className="flex w-full flex-wrap items-center gap-3 py-4 text-left hover:bg-muted/40 sm:px-2" onClick={() => onOpen(job.id)}>
+              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><BriefcaseBusiness size={19} /></span>
+              <span className="min-w-0 flex-1"><span className="block truncate font-semibold">{job.title}</span><span className="mt-1 flex flex-wrap items-center gap-1 text-sm text-muted-foreground"><Clock size={13} />{job.time}{addressFor(job) && <><span>·</span><MapPin size={13} />{addressFor(job)}</>}</span></span>
+              <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusStyle(job.status)}`}>{job.status}</span><ChevronRight size={17} className="text-muted-foreground" />
+            </button>
+          </li>)}</ul> : <div className="mt-4 rounded-xl border border-dashed bg-muted/20 p-6 text-center"><CalendarDays size={22} className="mx-auto text-muted-foreground"/><p className="mt-2 font-medium">Nothing scheduled for today</p><p className="mt-1 text-sm text-muted-foreground">Your upcoming services will appear here.</p></div>}
+          {next && <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-primary/5 p-4"><div><p className="text-xs font-semibold uppercase tracking-wide text-primary">{active ? "In progress" : "Coming up"}</p><p className="mt-1 font-medium">{next.title}</p><p className="text-sm text-muted-foreground">{new Date(next.date + "T12:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })} · {next.time}</p></div><Button variant="outline" onClick={() => onOpen(next.id)}>Open service <ChevronRight size={15} /></Button></div>}
+        </section>
+
+        <div className="grid gap-5">
+          <figure className="rounded-2xl border bg-card p-5 shadow-sm">
+            <figcaption className="flex flex-wrap items-baseline justify-between gap-2"><span className="font-semibold">Hours by day</span><span className="font-semibold tabular-nums">{days.reduce((sum, date) => sum + date.hours, 0).toFixed(1)} h this week</span></figcaption>
+            <div className="mt-5 grid h-24 grid-cols-7 gap-2 border-b" aria-hidden="true">{days.map(d => <div key={d.date} className="flex items-end justify-center"><span className="w-full max-w-8 rounded-t-md bg-primary" style={{ height: d.hours ? Math.max(4, d.hours / maximum * 100) + "%" : 0 }} /></div>)}</div>
+            <ul className="mt-2 grid grid-cols-7 gap-1 text-center text-[11px] text-muted-foreground">{days.map(d => <li key={d.date}>{d.label}<span className="block tabular-nums">{d.hours.toFixed(1)} h</span></li>)}</ul>
+          </figure>
+          <section className="rounded-2xl border bg-card p-5 shadow-sm">
+            <div className="flex items-center justify-between gap-3"><div><h2 className="font-semibold">Weekly progress</h2><p className="mt-1 text-sm text-muted-foreground">Week of {new Date(week + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric" })}</p></div><span className="grid size-10 place-items-center rounded-xl bg-emerald-500/10 text-emerald-700"><TrendingUp size={18}/></span></div>
+            <div className="mt-4 flex items-end justify-between gap-3"><strong className="text-3xl tabular-nums">{completed}<span className="text-lg font-normal text-muted-foreground"> / {scheduled.length}</span></strong><span className="text-sm text-muted-foreground">completed</span></div>
+            <div className="mt-3 h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{ width: `${scheduled.length ? Math.min(100, completed / scheduled.length * 100) : 0}%` }} /></div>
+            <dl className="mt-4 grid grid-cols-2 gap-3 text-sm"><div className="rounded-xl bg-muted/40 p-3"><dt className="text-muted-foreground">Waiting for review</dt><dd className="mt-1 font-semibold tabular-nums">{pending}</dd></div><div className="rounded-xl bg-muted/40 p-3"><dt className="text-muted-foreground">Remaining</dt><dd className="mt-1 font-semibold tabular-nums">{Math.max(0, scheduled.length - completed - pending)}</dd></div></dl>
+          </section>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+type CrewClockReport = {
+  locationOnly?: boolean;
+  hours: Record<string, number>;
+  assignmentTotal: number;
+  submissionCount: number;
+  meanSubmissionMinutes: number | null;
+  miles: number;
+  efficiency: number | null;
+  kpi?: { score: number | null; efficiency: number | null; quality: number | null; communications: number | null; mobile: number | null; submission: number | null; lateEdits: number | null; weighting: string };
+  pay: number | null;
+  reimbursement: number | null;
+  fuel: number | null;
+  sites: number;
+  rates: null | { vehicle: string; hourly: number; mpg: number; mileage: number; gallon: number; paid_break: boolean; paid_drive: boolean };
+};
+
+function CrewClockSummary({ userId, onBack }: { userId: string; onBack: () => void }) {
+  const [period, setPeriod] = useState<"day" | "week" | "month">("day");
+  const [day, setDay] = useState(() => localDate(new Date()));
+  const [report, setReport] = useState<CrewClockReport>();
+  const [previous, setPrevious] = useState<CrewClockReport>();
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [reload, setReload] = useState(0);
+  useEffect(() => {
+    let live = true;
+    const start = new Date(day + "T00:00:00");
+    if (period === "week") start.setDate(start.getDate() - start.getDay());
+    if (period === "month") start.setDate(1);
+    const shift = (source: Date, amount: number) => {
+      const result = new Date(source);
+      if (period === "month") result.setMonth(result.getMonth() + amount);
+      else result.setDate(result.getDate() + amount * (period === "week" ? 7 : 1));
+      return result;
+    };
+    const end = shift(start, 1);
+    const prior = shift(start, -1);
+    const url = (from: Date, to: Date) => "/taskboard/field-clock/" + encodeURIComponent(userId) + "?" + new URLSearchParams({ start: from.toISOString(), end: to.toISOString() });
+    setLoading(true); setError(""); setReport(undefined); setPrevious(undefined);
+    void Promise.all([api<CrewClockReport>(url(start, end)), api<CrewClockReport>(url(prior, start))]).then(([current, priorReport]) => {
+      if (live) { setReport(current); setPrevious(priorReport); }
+    }).catch(reason => { if (live) setError((reason as Error).message || "Clock details could not be loaded."); })
+      .finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
+  }, [day, period, userId, reload]);
+  const move = (amount: number) => {
+    const date = new Date(day + "T12:00:00");
+    if (period === "month") date.setMonth(date.getMonth() + amount);
+    else date.setDate(date.getDate() + amount * (period === "week" ? 7 : 1));
+    setDay(localDate(date));
+  };
+  const hours = report?.hours ?? {};
+  const types = [{ key: "work", label: "Work", color: "#0f766e" }, { key: "drive", label: "Drive", color: "#3b82f6" }, { key: "break", label: "Break", color: "#f59e0b" }, { key: "unknown", label: "Unaccounted", color: "#94a3b8" }];
+  const total = types.reduce((sum, item) => sum + (Number(hours[item.key]) || 0), 0);
+  let angle = 0;
+  const stops = types.map(item => { const from = angle; angle += total ? (Number(hours[item.key]) || 0) / total * 360 : 0; return `${item.color} ${from}deg ${angle}deg`; });
+  const money = (value: number | null | undefined) => value == null ? "—" : "$" + Number(value).toFixed(2);
+  const spanLabel = period === "day" ? new Date(day + "T12:00").toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" }) : period === "week" ? `Week of ${new Date(day + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric" })}` : new Date(day + "T12:00").toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  return <section className="mx-auto grid w-full max-w-6xl gap-5 pb-8" aria-label="Crew clock summary">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card p-4 shadow-sm sm:p-5">
+      <div className="flex items-center gap-3"><Button type="button" variant="outline" className="rounded-xl" onClick={onBack}><ArrowLeftIcon />Back to My Work</Button><div className="hidden h-9 w-px bg-border sm:block"/><div><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Clock summary</p><h2 className="font-semibold">Your time and activity</h2></div></div>
+      <div className="inline-flex rounded-xl border bg-muted/40 p-1" aria-label="Summary period">{(["day", "week", "month"] as const).map(item => <button type="button" key={item} aria-pressed={period === item} onClick={() => setPeriod(item)} className={`rounded-lg px-3 py-2 text-sm font-medium capitalize ${period === item ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>{item}</button>)}</div>
+    </div>
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card px-4 py-3">
+      <div className="flex items-center gap-3"><Button type="button" variant="outline" size="icon" aria-label="Previous period" onClick={() => move(-1)}><ChevronLeft size={17}/></Button><strong>{spanLabel}</strong><Button type="button" variant="outline" size="icon" aria-label="Next period" onClick={() => move(1)}><ChevronRight size={17}/></Button></div>
+      <label className="flex items-center gap-2 text-sm text-muted-foreground">Choose date<input type="date" value={day} onChange={event => event.target.value && setDay(event.target.value)} className="h-10 rounded-lg border bg-background px-3 text-foreground" /></label>
+    </div>
+    {loading && <div className="rounded-2xl border bg-card p-8 text-center text-sm text-muted-foreground">Loading your clock summary…</div>}
+    {error && <div role="alert" className="rounded-2xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">{error}<Button type="button" variant="outline" className="ml-3" onClick={() => setReload(value => value + 1)}>Retry</Button></div>}
+    {report && (report.locationOnly ? <div className="rounded-2xl border bg-card p-5 text-sm text-muted-foreground">Clock summary details are not available for this account. Please contact your manager if you think you should have access.</div> : <>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {[
+          { label: "Recorded hours", value: `${total.toFixed(1)} h`, note: "Work, drive, break and unaccounted" },
+          { label: "Assignments", value: report.assignmentTotal, note: `${report.submissionCount} duty submissions` },
+          { label: "Distance", value: `${report.miles.toFixed(1)} mi`, note: `${report.sites} properties visited` },
+          { label: "Efficiency", value: report.efficiency == null ? "—" : `${report.efficiency}%`, note: `Previous ${previous?.efficiency == null ? "—" : `${previous.efficiency}%`}` },
+        ].map(item => <article key={item.label} className="rounded-2xl border bg-card p-4 shadow-sm"><p className="text-sm text-muted-foreground">{item.label}</p><strong className="mt-2 block text-2xl font-semibold tabular-nums">{item.value}</strong><p className="mt-1 text-xs text-muted-foreground">{item.note}</p></article>)}
+      </div>
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,1fr)]">
+        <section className="rounded-2xl border bg-card p-5 shadow-sm sm:p-6"><div><h3 className="text-lg font-semibold">Where your time went</h3><p className="mt-1 text-sm text-muted-foreground">Recorded hours for the selected period</p></div>
+          <div className="mt-5 flex flex-col items-center gap-6 sm:flex-row"><div className="relative grid size-48 shrink-0 place-items-center rounded-full" role="img" aria-label={`Total tracked time ${total.toFixed(1)} hours`} style={{ background: total ? `conic-gradient(${stops.join(",")})` : "var(--muted)" }}><div className="grid size-36 place-content-center rounded-full bg-card text-center"><strong className="text-3xl tabular-nums">{total.toFixed(1)}h</strong><span className="text-xs text-muted-foreground">total tracked</span></div></div>
+            <dl className="grid w-full grid-cols-2 gap-3">{types.map(item => <div key={item.key} className="rounded-xl border bg-background p-3"><dt className="flex items-center gap-2 text-sm text-muted-foreground"><span className="size-2.5 rounded-full" style={{ backgroundColor: item.color }} />{item.label}</dt><dd className="mt-2 text-lg font-semibold tabular-nums">{(Number(hours[item.key]) || 0).toFixed(1)} h</dd></div>)}</dl>
+          </div>
+        </section>
+        <section className="rounded-2xl border bg-card p-5 shadow-sm sm:p-6"><div><h3 className="text-lg font-semibold">Pay and travel estimate</h3><p className="mt-1 text-sm text-muted-foreground">Based on your saved work and vehicle settings</p></div>
+          <dl className="mt-5 divide-y">{[["Estimated pay", money(report.pay)], ["Mileage reimbursement", money(report.reimbursement)], ["Estimated fuel cost", money(report.fuel)], ["Vehicle", report.rates?.vehicle || "Not configured"], ["Time to submit after work", report.meanSubmissionMinutes == null ? "—" : `${Math.round(report.meanSubmissionMinutes)} min average`]].map(([label, value]) => <div key={label} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm"><dt className="text-muted-foreground">{label}</dt><dd className="font-semibold tabular-nums">{value}</dd></div>)}</dl>
+        </section>
+      </div>
+      {report.kpi && <section className="rounded-2xl border bg-card p-5 shadow-sm sm:p-6"><div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-lg font-semibold">Performance snapshot</h3><p className="mt-1 text-sm text-muted-foreground">Provisional activity indicators for this period</p></div><div className="grid size-20 place-content-center rounded-full border-[6px] border-primary/20 text-center"><strong className="text-xl tabular-nums">{report.kpi.score == null ? "—" : `${report.kpi.score}%`}</strong></div></div><div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{[["Efficiency",report.kpi.efficiency],["Photo review",report.kpi.quality],["Communication",report.kpi.communications],["Mobile milestones",report.kpi.mobile],["Submission",report.kpi.submission],["On-time edits",report.kpi.lateEdits]].map(([label,value])=><div key={String(label)} className="flex items-center justify-between rounded-xl bg-muted/40 px-4 py-3 text-sm"><span>{label}</span><strong className="tabular-nums">{value == null ? "—" : `${value}%`}</strong></div>)}</div><p className="mt-4 text-xs text-muted-foreground">Available measures are weighted equally. This provisional score is for office review only and does not affect pay.</p><details className="mt-4 rounded-xl border bg-muted/20 p-4"><summary className="cursor-pointer text-sm font-semibold">How is this score calculated?</summary><div className="mt-3 space-y-3 text-sm text-muted-foreground"><p><strong className="text-foreground">Overall score:</strong> the average of the measures that have data for the selected period. Each available measure has equal weight. Measures shown as “—” are not counted. The result is rounded to a whole percent.</p><ul className="list-disc space-y-2 pl-5"><li><strong className="text-foreground">Efficiency:</strong> planned work and drive time divided by recorded actual time, multiplied by 100. It is capped at 100%; both planned and actual time must be recorded.</li><li><strong className="text-foreground">Photo review:</strong> accepted assignments divided by all assignments reviewed by the office. This is an approval measure; a detailed photo-quality rubric has not been configured.</li><li><strong className="text-foreground">Communication:</strong> the percentage of messages sent to the crew member that receive a crew reply within 15 minutes.</li><li><strong className="text-foreground">Submission:</strong> average time from the recorded end of site work to submission. The score starts at 100 and decreases to 0 over four hours; longer delays score 0.</li><li><strong className="text-foreground">On-time edits:</strong> crew duty edits are scored against the assignment’s configured edit window. Edits made before the configured edit window receive full points; the score decreases linearly to 0 at the lock deadline. Office edits are excluded.</li><li><strong className="text-foreground">Mobile activity:</strong> the percentage of recorded arrival, start, end, and departure milestones across assignments in this period.</li></ul><p>This score is provisional, for office review only, and does not affect pay.</p></div></details></section>}
+    </>)}
+  </section>;
+}
+
+function ArrowLeftIcon() { return <ChevronLeft size={16} aria-hidden="true" />; }
+
+type AssignmentCase = {
+  id: string;
+  number: string;
+  clientId?: string | null;
+  tenant?: string | null;
+  address?: string | null;
+  ref?: string | null;
+  date?: string | null;
+  time?: string | null;
+};
+
+function AssignmentCasePicker({ selected, onSelect, clientId }: {
+  selected: AssignmentCase | null;
+  onSelect: (selected: AssignmentCase | null) => void;
+  clientId?: string;
+}) {
+  const inputId = useId();
+  const [query, setQuery] = useState("");
+  const search = query.trim();
+  const [result, setResult] = useState<{
+    query: string;
+    cases: AssignmentCase[];
+    hasMore: boolean;
+    error?: string;
+  } | null>(null);
+  useEffect(() => {
+    if (!search || selected) return;
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await api<{ cases: AssignmentCase[]; hasMore: boolean }>(
+          "/taskboard/case-search?" + new URLSearchParams({ q: search, ...(clientId ? { clientId } : {}) }),
+        );
+        if (active) setResult({ query: search, ...response });
+      } catch (error) {
+        if (active) setResult({
+          query: search,
+          cases: [],
+          hasMore: false,
+          error: error instanceof Error ? error.message : "Could not search cases.",
+        });
+      }
+    }, 250);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [search, selected, clientId]);
+
+  if (selected) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3">
+        <span className="text-sm">Linked case: {[selected.number, selected.tenant, selected.address].filter(Boolean).join(" · ")}</span>
+        <Button type="button" variant="outline" size="sm" onClick={() => {
+          setQuery("");
+          setResult(null);
+          onSelect(null);
+        }}>Change case</Button>
+      </div>
+    );
+  }
+
+  const current = result?.query === search ? result : null;
+  return (
+    <div className="grid gap-2">
+      <label htmlFor={inputId}>Linked case</label>
+      <input id={inputId} type="search" placeholder="Search case number, tenant, address, or reference"
+        value={query} maxLength={120} autoComplete="off"
+        onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }} />
+      {search && <small role="status">
         {current?.error || (current
           ? current.hasMore ? "Showing 25 matches. Narrow your search for more specific results."
             : current.cases.length ? `${current.cases.length} matching cases` : "No matching cases."

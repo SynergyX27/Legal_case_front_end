@@ -1,0 +1,52 @@
+/* Relmm-inspired workspace finish and optional user-selected surface gradients. */
+:root[data-palette="relmm"] {
+  --hero-start: #6d28d9;
+  --hero-end: #075985;
+}
+:root.dark[data-palette="relmm"] {
+  --hero-start: #9a36e8;
+  --hero-end: #075ca8;
+}
+:root[data-palette="relmm"] .app-main {
+  background-color: var(--background);
+  background-image:
+    radial-gradient(ellipse at 4% 8%, color-mix(in srgb, var(--primary) 15%, transparent), transparent 36%),
+    radial-gradient(ellipse at 96% 80%, color-mix(in srgb, var(--chart-2) 10%, transparent), transparent 32%);
+}
+:root[data-palette="relmm"] .app-main :is(.rounded-lg.border.bg-card, .rounded-xl.border.bg-card, .rounded-2xl.border.bg-card, .metric-card, .visual-panel, .overview-card) {
+  border-color: color-mix(in srgb, var(--primary) 15%, var(--border));
+  box-shadow: 0 12px 30px -24px color-mix(in srgb, var(--primary) 45%, transparent);
+}
+:root[data-palette="relmm"].dark .app-main :is(.rounded-lg.border.bg-card, .rounded-xl.border.bg-card, .rounded-2xl.border.bg-card, .metric-card, .visual-panel, .overview-card) {
+  background-image: linear-gradient(145deg, color-mix(in srgb, var(--card) 91%, var(--primary)), var(--card));
+}
+:root[data-custom-appearance="true"][data-card-style="gradient"] .app-main :is(.rounded-lg.border.bg-card, .rounded-xl.border.bg-card, .rounded-2xl.border.bg-card, .metric-card, .visual-panel, .overview-card, .workspace-card) {
+  background-image: var(--custom-card-gradient) !important;
+  border-color: color-mix(in srgb, var(--primary) 17%, var(--border));
+}
+:root[data-custom-appearance="true"][data-card-style="solid"] .app-main :is(.rounded-lg.border.bg-card, .rounded-xl.border.bg-card, .rounded-2xl.border.bg-card, .metric-card, .visual-panel, .overview-card, .workspace-card) {
+  background-image: none;
+}
+:root[data-custom-appearance="true"] .app-main {
+  background-color: var(--background);
+  background-image: var(--custom-app-background);
+}
+:root[data-custom-sidebar="true"] .workspace-sidebar {
+  background: var(--custom-sidebar-gradient) !important;
+  color: var(--sidebar-foreground);
+}
+:root[data-custom-sidebar="true"] .workspace-sidebar .sidebar-link {
+  color: var(--sidebar-foreground);
+}
+:root[data-custom-sidebar="true"] .workspace-sidebar .sidebar-link:is(:hover, .is-active) {
+  background: var(--sidebar-accent);
+  color: var(--sidebar-accent-foreground);
+}
+:root[data-custom-sidebar="true"] .workspace-sidebar :is(.sidebar-section-label, .sidebar-profile .text-muted-foreground, .sidebar-note .text-muted-foreground) {
+  color: var(--sidebar-muted-foreground);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .app-main :is(.rounded-lg.border.bg-card, .rounded-xl.border.bg-card, .rounded-2xl.border.bg-card, .metric-card, .visual-panel, .overview-card) {
+    transition: background-color .2s ease, background-image .2s ease, border-color .2s ease, box-shadow .2s ease;
+  }
+}

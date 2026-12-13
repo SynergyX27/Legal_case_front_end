@@ -1,14 +1,40 @@
 import { useState } from "react";
 import { palettes, themeColors, type PaletteId } from "@/lib/themes";
 import { sidebarStyles, sidebarStyleTokens, type SidebarStyleId } from "@/lib/sidebar-themes";
-import { useTheme } from "./theme-provider";
+import { defaultAppearanceColors, useTheme, type AppearanceColors } from "./theme-provider";
+type AppearanceColorField = Exclude<keyof AppearanceColors, "gradients" | "customSidebar">;
 export function ThemePicker() {
-  const { palette, theme, sidebarStyle, setAppearance } = useTheme();
+  const { palette, theme, sidebarStyle, customColors, setAppearance } = useTheme();
   const [draft, setDraft] = useState<PaletteId | null>(null),
     [sidebarDraft, setSidebarDraft] = useState<SidebarStyleId | null>(null),
+    [colorsDraft, setColorsDraft] = useState<AppearanceColors | null>(null),
     [notice, setNotice] = useState("");
   const selected = draft ?? palette;
   const selectedSidebar = sidebarDraft ?? sidebarStyle;
+  const shownColors = colorsDraft ?? customColors ?? (selected === "relmm" && theme === "dark" ? defaultAppearanceColors : null);
+  const colorFields: Array<[AppearanceColorField, string]> = [
+    ["background", "Page background"],
+    ["cardStart", "Card color"],
+    ["cardEnd", "Card gradient end"],
+    ["accent", "Accent color"],
+  ];
+  const setColor = (key: keyof AppearanceColors, value: string | boolean) => {
+    const base = shownColors ?? {
+      background: themeColors(selected, theme === "dark").bg,
+      cardStart: themeColors(selected, theme === "dark").card,
+      cardEnd: themeColors(selected, theme === "dark").card,
+      accent: themeColors(selected, theme === "dark").primary,
+      gradients: false,
+      customSidebar: false,
+      sidebarStart: defaultAppearanceColors.sidebarStart,
+      sidebarEnd: defaultAppearanceColors.sidebarEnd,
+    };
+    const next: AppearanceColors = { ...base };
+    if (key === "gradients" || key === "customSidebar") next[key] = value as boolean;
+    else next[key] = value as string;
+    setColorsDraft(next);
+    setNotice("");
+  };
   return (
     <div className="p-5 space-y-4">
       <p className="text-sm text-muted-foreground">
@@ -80,15 +106,85 @@ export function ThemePicker() {
           })}
         </div>
       </section>
-      <ThemeSample id={selected} dark={theme === "dark"} sidebarStyle={selectedSidebar} />
+      <section className="border-t pt-4" aria-labelledby="workspace-colors-title">
+        <h3 id="workspace-colors-title" className="text-sm font-semibold">Workspace colors</h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Adjust the page backdrop, card surfaces, and accent. These appearance preferences are saved only for your account.
+        </p>
+        <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {colorFields.map(([key, label]) => {
+            const base = shownColors ?? {
+              background: themeColors(selected, theme === "dark").bg,
+              cardStart: themeColors(selected, theme === "dark").card,
+              cardEnd: themeColors(selected, theme === "dark").card,
+              accent: themeColors(selected, theme === "dark").primary,
+              gradients: false,
+              customSidebar: false,
+              sidebarStart: defaultAppearanceColors.sidebarStart,
+              sidebarEnd: defaultAppearanceColors.sidebarEnd,
+            };
+            return (
+              <label key={key} className="grid gap-1.5 text-xs font-medium text-foreground">
+                {label}
+                <span className="flex items-center gap-2 rounded-lg border bg-card px-2 py-1.5">
+                  <input
+                    type="color"
+                    aria-label={label}
+                    value={base[key]}
+                    onChange={(event) => setColor(key, event.target.value)}
+                    className="h-7 w-9 cursor-pointer rounded border-0 bg-transparent p-0"
+                  />
+                  <span className="font-mono text-[10px] text-muted-foreground">{base[key].toUpperCase()}</span>
+                </span>
+              </label>
+            );
+          })}
+        </div>
+        <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+          <input
+            type="checkbox"
+            checked={(shownColors ?? { gradients: false }).gradients}
+            onChange={(event) => setColor("gradients", event.target.checked)}
+            className="accent-[var(--primary)]"
+          />
+          Use subtle gradients on the workspace and cards
+        </label>
+        <label className="mt-2 flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+          <input
+            type="checkbox"
+            checked={(shownColors ?? defaultAppearanceColors).customSidebar}
+            onChange={(event) => setColor("customSidebar", event.target.checked)}
+            className="accent-[var(--primary)]"
+          />
+          Use a custom sidebar gradient
+        </label>
+        {(shownColors ?? defaultAppearanceColors).customSidebar && (
+          <div className="mt-3 grid max-w-xl grid-cols-2 gap-3">
+            {([ ["sidebarStart", "Sidebar gradient start"], ["sidebarEnd", "Sidebar gradient end"] ] as Array<["sidebarStart" | "sidebarEnd", string]>).map(([key, label]) => {
+              const colors = shownColors ?? defaultAppearanceColors;
+              return (
+                <label key={key} className="grid gap-1.5 text-xs font-medium text-foreground">
+                  {label}
+                  <span className="flex items-center gap-2 rounded-lg border bg-card px-2 py-1.5">
+                    <input type="color" aria-label={label} value={colors[key]} onChange={(event) => setColor(key, event.target.value)} className="h-7 w-9 cursor-pointer rounded border-0 bg-transparent p-0" />
+                    <span className="font-mono text-[10px] text-muted-foreground">{colors[key].toUpperCase()}</span>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        )}
+      </section>
+      <ThemeSample id={selected} dark={theme === "dark"} sidebarStyle={selectedSidebar} customColors={shownColors} />
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
           className="rounded-full bg-primary text-primary-foreground px-4 py-2 text-sm font-semibold"
           onClick={() => {
-            setAppearance(selected, selectedSidebar);
+            setAppearance(selected, selectedSidebar, colorsDraft ?? customColors);
             setDraft(null);
             setSidebarDraft(null);
+            setColorsDraft(null);
             setNotice("Theme applied.");
           }}
         >
@@ -100,6 +196,7 @@ export function ThemePicker() {
           onClick={() => {
             setDraft(null);
             setSidebarDraft(null);
+            setColorsDraft(null);
             setNotice("");
           }}
         >
@@ -109,9 +206,10 @@ export function ThemePicker() {
           type="button"
           className="rounded-full border px-4 py-2 text-sm font-semibold"
           onClick={() => {
-            setAppearance("grey", "default");
+            setAppearance("grey", "default", null);
             setDraft(null);
             setSidebarDraft(null);
+            setColorsDraft(null);
             setNotice("Default theme restored.");
           }}
         >
@@ -124,8 +222,11 @@ export function ThemePicker() {
     </div>
   );
 }
-function ThemeSample({ id, dark, sidebarStyle }: { id: PaletteId; dark: boolean; sidebarStyle: SidebarStyleId }) {
-  const c = themeColors(id, dark);
+function ThemeSample({ id, dark, sidebarStyle, customColors }: { id: PaletteId; dark: boolean; sidebarStyle: SidebarStyleId; customColors: AppearanceColors | null }) {
+  const base = themeColors(id, dark);
+  const c = customColors
+    ? { ...base, bg: customColors.background, card: customColors.cardStart, primary: customColors.accent, button: customColors.accent }
+    : base;
   const side = sidebarStyleTokens(sidebarStyle);
   const cardAccents = [c.button, c.secondary, c.highlight];
   return (
@@ -140,12 +241,12 @@ function ThemeSample({ id, dark, sidebarStyle }: { id: PaletteId; dark: boolean;
         fontSize: 12,
       }}
     >
-      <div style={{ background: c.card, padding: 12, borderBottom: `1px solid ${c.border}` }}>
+      <div style={{ background: customColors?.gradients ? `linear-gradient(145deg, ${customColors.cardStart}, ${customColors.cardEnd})` : c.card, padding: 12, borderBottom: `1px solid ${c.border}` }}>
         <b>LegalFlow · Sample preview</b>
       </div>
       <div style={{ display: "flex", minHeight: 190 }}>
-        <div style={{ background: side?.backgroundImage ?? c.card, padding: 12, width: "28%", color: side?.foreground ?? c.muted }}>
-          <div style={{ color: side?.accentForeground ?? c.primary, background: side?.accent ?? c.soft, padding: 7, borderRadius: 6 }}>
+        <div style={{ background: customColors?.customSidebar ? `linear-gradient(165deg, ${customColors.sidebarStart}, ${customColors.sidebarEnd})` : side?.backgroundImage ?? c.card, padding: 12, width: "28%", color: customColors?.customSidebar ? "#f8f7ff" : side?.foreground ?? c.muted }}>
+          <div style={{ color: customColors?.customSidebar ? "#ffffff" : side?.accentForeground ?? c.primary, background: customColors?.customSidebar ? "rgba(255,255,255,.15)" : side?.accent ?? c.soft, padding: 7, borderRadius: 6 }}>
             Overview
           </div>
           <p>Case files</p>
@@ -158,7 +259,7 @@ function ThemeSample({ id, dark, sidebarStyle }: { id: PaletteId; dark: boolean;
               <div
                 key={color}
                 style={{
-                  background: id === "grey" ? c.card : cardAccents[i],
+                  background: customColors?.gradients ? `linear-gradient(145deg, ${customColors.cardStart}, ${customColors.cardEnd})` : id === "grey" ? c.card : cardAccents[i],
                   border: `1px solid ${c.border}`,
                   borderTop: `3px solid ${color}`,
                   borderRadius: 7,

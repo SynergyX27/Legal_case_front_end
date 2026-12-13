@@ -67,7 +67,7 @@ export function CaseImportDialog() {
     );
     const a = document.createElement("a");
     a.href = url;
-    a.download = "legalflow-case-import-template.csv";
+    a.download = "relmm-case-import-template.csv";
     a.click();
     URL.revokeObjectURL(url);
   };

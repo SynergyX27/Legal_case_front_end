@@ -1,4 +1,4 @@
-/* Prototype styles are scoped; all colours follow LegalFlow's existing theme tokens. */
+/* Prototype styles are scoped; all colours follow relmm's existing theme tokens. */
 .tb-module {
   font-size: 14px;
   line-height: 1.5;
@@ -1527,7 +1527,7 @@ input[role="switch"]:checked:before {
 .tb-dialog .tb-flex {
   flex-wrap: wrap;
 }
-/* Standalone presentation reuses LegalFlow's workspace structure and theme provider. */
+/* Standalone presentation reuses relmm's workspace structure and theme provider. */
 .tb-presentation-shell .desktop-sidebar {
   display: flex;
   flex-direction: column;

@@ -242,7 +242,7 @@ function ThemeSample({ id, dark, sidebarStyle, customColors }: { id: PaletteId; 
       }}
     >
       <div style={{ background: customColors?.gradients ? `linear-gradient(145deg, ${customColors.cardStart}, ${customColors.cardEnd})` : c.card, padding: 12, borderBottom: `1px solid ${c.border}` }}>
-        <b>LegalFlow · Sample preview</b>
+        <b>relmm · Sample preview</b>
       </div>
       <div style={{ display: "flex", minHeight: 190 }}>
         <div style={{ background: customColors?.customSidebar ? `linear-gradient(165deg, ${customColors.sidebarStart}, ${customColors.sidebarEnd})` : side?.backgroundImage ?? c.card, padding: 12, width: "28%", color: customColors?.customSidebar ? "#f8f7ff" : side?.foreground ?? c.muted }}>

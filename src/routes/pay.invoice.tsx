@@ -230,6 +230,9 @@ export function PublicInvoice() {
       setBusy("");
     }
   }
+  const companyName = data?.company.name?.trim().toLowerCase() === "legalflow"
+    ? "relmm"
+    : data?.company.name || "relmm";
   const i = data?.invoice,
     t = i?.totals,
     paid = i?.status === "Paid";
@@ -240,7 +243,7 @@ export function PublicInvoice() {
           <span className="pi-brand-icon">
             <FileText size={19} />
           </span>
-          {data?.company.name || "LegalFlow"}
+          {companyName}
         </div>
         <span className="pi-private">
           <LockKeyhole size={13} />

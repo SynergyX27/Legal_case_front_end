@@ -18,10 +18,10 @@ import { clientMetrics } from "@/lib/client-calendar";
 export const Route = createFileRoute("/_authenticated/clients/$id")({
   head: () => ({
     meta: [
-      { title: "Client detail – LegalFlow" },
-      { name: "description", content: "Client detail in the LegalFlow workspace." },
-      { property: "og:title", content: "Client detail – LegalFlow" },
-      { property: "og:description", content: "Client detail in the LegalFlow workspace." },
+      { title: "Client detail – relmm" },
+      { name: "description", content: "Client detail in the relmm workspace." },
+      { property: "og:title", content: "Client detail – relmm" },
+      { property: "og:description", content: "Client detail in the relmm workspace." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],

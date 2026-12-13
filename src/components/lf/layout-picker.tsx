@@ -32,7 +32,7 @@ export function LayoutPicker() {
     <section className="border-t p-5 sm:p-6" aria-label="Navigation layout">
       <h3 className="font-semibold">Navigation layout</h3>
       <p className="mt-1 text-sm text-muted-foreground">
-        Choose how you move around LegalFlow. Saved for your account on this browser. Color themes
+        Choose how you move around relmm. Saved for your account on this browser. Color themes
         stay separate.
       </p>
       <div className="mt-4 grid gap-3 lg:grid-cols-3" role="group" aria-label="Layout options">

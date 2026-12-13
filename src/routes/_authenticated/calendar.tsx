@@ -44,13 +44,13 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/_authenticated/calendar")({
   head: () => ({
     meta: [
-      { title: "Calendar – LegalFlow" },
+      { title: "Calendar – relmm" },
       {
         name: "description",
-        content: "Plan legal service dates, team events and daily schedules in LegalFlow.",
+        content: "Plan legal service dates, team events and daily schedules in relmm.",
       },
-      { property: "og:title", content: "Calendar – LegalFlow" },
-      { property: "og:description", content: "Service dates and team events in LegalFlow." },
+      { property: "og:title", content: "Calendar – relmm" },
+      { property: "og:description", content: "Service dates and team events in relmm." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],

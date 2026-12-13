@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { canAccess, useMe, useStore, useVisibleCases, money } from "@/lib/store";
 import { buildReports, reportCsv } from "@/lib/reports";
 export const Route = createFileRoute("/_authenticated/reports")({
-  head: () => ({ meta: [{ title: "Reports – LegalFlow" }] }),
+  head: () => ({ meta: [{ title: "Reports – relmm" }] }),
   component: Page,
 });
 function Page() {
@@ -39,7 +39,7 @@ function Page() {
     );
     const a = document.createElement("a");
     a.href = url;
-    a.download = "legalflow-reports.csv";
+    a.download = "relmm-reports.csv";
     a.click();
     URL.revokeObjectURL(url);
   };

@@ -203,6 +203,7 @@ function TopNavigation() {
           (item) => item.group === group && !primaryKeys.includes(item.key),
         );
         if (!items.length) return null;
+        const groupLabel = me.role === "customer" && group === "Workspace" ? "My account" : group;
         return (
           <DropdownMenu key={group}>
             <DropdownMenuTrigger asChild>
@@ -218,7 +219,7 @@ function TopNavigation() {
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-60">
-              <DropdownMenuLabel>{group}</DropdownMenuLabel>
+              <DropdownMenuLabel>{groupLabel}</DropdownMenuLabel>
               {items.map((item) => link(item, true))}
             </DropdownMenuContent>
           </DropdownMenu>
@@ -252,7 +253,7 @@ function Sidebar({ collapsed, onNavigate, onAppearance }: {
           </span>
           <div className="min-w-0">
             <p className="truncate text-xs font-semibold">
-              {me.role === "customer" ? "My workspace" : me.role === "crew" ? "Crew workspace" : "LegalFlow workspace"}
+              {me.role === "customer" ? "Customer portal" : me.role === "crew" ? "Crew workspace" : "relmm workspace"}
             </p>
             <p className="mt-0.5 text-[11px] text-muted-foreground">{roleLabel(me)}</p>
           </div>
@@ -264,7 +265,7 @@ function Sidebar({ collapsed, onNavigate, onAppearance }: {
           return (
             items.length > 0 && (
               <div key={group} className="mb-5">
-                {!collapsed && <p className="sidebar-section-label">{group}</p>}
+                {!collapsed && <p className="sidebar-section-label">{me.role === "customer" && group === "Workspace" ? "My account" : group}</p>}
                 {items.map((n) => {
                   if (n.key === "users" && !can(me, "users.manage")) return null;
                   if (n.key === "permissions" && !can(me, "permissions.manage")) return null;
@@ -324,10 +325,14 @@ function Sidebar({ collapsed, onNavigate, onAppearance }: {
         <div className="sidebar-note">
           <div className="mb-2 flex items-center gap-2 text-primary">
             <MessagesSquare className="size-4" />
-            <span className="text-xs font-semibold">A connected workspace</span>
+            <span className="text-xs font-semibold">
+              {me.role === "customer" ? "Your case team" : "A connected workspace"}
+            </span>
           </div>
           <p className="text-[11px] leading-relaxed text-muted-foreground">
-            Your case team is always within reach.
+            {me.role === "customer"
+              ? "Your case details and conversations are easy to reach."
+              : "Your case team is always within reach."}
           </p>
           <button
             onClick={() => {
@@ -482,7 +487,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </div>
               )}
               <div className="layout-breadcrumb hidden items-center gap-2 text-xs sm:flex">
-                <span className="text-muted-foreground">Workspace</span>
+                <span className="text-muted-foreground">{me.role === "customer" ? "Customer portal" : "relmm"}</span>
                 <ChevronRight className="size-3 text-muted-foreground/60" />
                 <span className="font-semibold">{section?.label ?? "Overview"}</span>
               </div>
@@ -492,7 +497,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <button
                 className="topbar-search"
                 onClick={() => setSearchOpen(true)}
-                aria-label="Search workspace"
+                aria-label={me.role === "customer" ? "Search cases and messages" : "Search workspace"}
               >
                 <Search className="size-4" />
                 <span className="hidden lg:inline">Search anything…</span>
@@ -664,11 +669,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             <div className="workspace-content">{children}</div>
             <footer className="workspace-footer">
               <span>
-                LegalFlow <span className="mx-2 text-border">/</span> Built around your cases.
+                relmm <span className="mx-2 text-border">/</span> Built around your cases.
               </span>
               <span className="flex items-center gap-1.5">
                 <span className="size-1.5 rounded-full bg-primary/60" />
-                Your workspace
+                {me.role === "customer" ? "Customer portal" : "Your workspace"}
               </span>
             </footer>
           </main>

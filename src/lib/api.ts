@@ -51,7 +51,7 @@ export async function api<T = any>(
     });
   } catch {
     throw new Error(
-      "LegalFlow could not connect. Check your internet connection, then reopen the item and check whether your earlier change was saved before trying again.",
+      "relmm could not connect. Check your internet connection, then reopen the item and check whether your earlier change was saved before trying again.",
     );
   }
   const data = await response.json().catch(() => {
@@ -126,7 +126,7 @@ export async function apiUpload(
     const network = () =>
       reject(
         new Error(
-          "Upload connection interrupted. Your file remains in the queue and will retry with the same upload reference. Keep LegalFlow open and check your connection.",
+          "Upload connection interrupted. Your file remains in the queue and will retry with the same upload reference. Keep relmm open and check your connection.",
         ),
       );
     xhr.onerror = network;

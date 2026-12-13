@@ -127,7 +127,7 @@ export function Logo({ light, compact }: { light?: boolean; compact?: boolean })
             light ? "text-white" : "text-foreground",
           )}
         >
-          LegalFlow<span className="ml-0.5 text-primary">.</span>
+          relmm<span className="ml-0.5 text-primary">.</span>
         </span>
       )}
     </span>

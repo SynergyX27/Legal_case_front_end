@@ -50,16 +50,16 @@ import type { Invoice } from "@/lib/domain";
 export const Route = createFileRoute("/_authenticated/invoices")({
   head: () => ({
     meta: [
-      { title: "Invoices – LegalFlow" },
+      { title: "Invoices – relmm" },
       {
         name: "description",
         content:
-          "Manage legal service invoices, billing totals and recorded payments in LegalFlow.",
+          "Manage legal service invoices, billing totals and recorded payments in relmm.",
       },
-      { property: "og:title", content: "Invoices – LegalFlow" },
+      { property: "og:title", content: "Invoices – relmm" },
       {
         property: "og:description",
-        content: "Legal service invoices and billing totals in LegalFlow.",
+        content: "Legal service invoices and billing totals in relmm.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -219,7 +219,7 @@ function Page() {
     const url = URL.createObjectURL(new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = "legalflow-invoices.csv";
+    a.download = "relmm-invoices.csv";
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -560,7 +560,7 @@ function Page() {
               />
               <div className="flex flex-wrap justify-between gap-4 border-b pb-4">
                 <div>
-                  <div className="font-display text-xl font-semibold">LegalFlow</div>
+                  <div className="font-display text-xl font-semibold">relmm</div>
                   <p className="mt-1 text-xs text-muted-foreground">
                     {cases.find((c) => c.id === preview.caseId)?.number}
                   </p>

@@ -20,13 +20,13 @@ import { clientMetrics, filterClients } from "@/lib/client-calendar";
 export const Route = createFileRoute("/_authenticated/clients/")({
   head: () => ({
     meta: [
-      { title: "Clients – LegalFlow" },
+      { title: "Clients – relmm" },
       {
         name: "description",
-        content: "Browse legal service clients, contacts, case volume and billing in LegalFlow.",
+        content: "Browse legal service clients, contacts, case volume and billing in relmm.",
       },
-      { property: "og:title", content: "Clients – LegalFlow" },
-      { property: "og:description", content: "Client contacts, cases and billing in LegalFlow." },
+      { property: "og:title", content: "Clients – relmm" },
+      { property: "og:description", content: "Client contacts, cases and billing in relmm." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],

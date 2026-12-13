@@ -221,7 +221,7 @@ export function CasesTable() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "legalflow-cases.csv";
+    a.download = "relmm-cases.csv";
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -885,7 +885,7 @@ export function CasesTable() {
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
             The selected cases and all linked email conversations, messages and email attachments
-            will be permanently deleted from LegalFlow. Queued emails will be removed. Emails
+            will be permanently deleted from relmm. Queued emails will be removed. Emails
             already delivered to external mailboxes cannot be recalled. Cases with invoices or case
             documents cannot be deleted. This cannot be undone.
           </p>

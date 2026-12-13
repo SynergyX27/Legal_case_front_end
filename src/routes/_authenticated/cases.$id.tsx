@@ -285,7 +285,7 @@ function Page() {
               </div>
               <p className="mb-4 text-xs text-muted-foreground">
                 Invoice balance only; excludes drafts. Tenant rent arrears are not tracked in this
-                workspace.
+                this account.
               </p>
               <div className="divide-y">
                 {invoices.map((i) => (

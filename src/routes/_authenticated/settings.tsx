@@ -113,7 +113,7 @@ function Page() {
   }, [me?.role]);
   return (
     <div className="space-y-6">
-      <PageHeader title="Settings" subtitle="Make LegalFlow work the way you do." />
+      <PageHeader title="Settings" subtitle="Make relmm work the way you do." />
       <div className="grid items-start gap-6 xl:grid-cols-[250px_minmax(0,1fr)]">
         <aside className="rounded-2xl border bg-card p-3 xl:sticky xl:top-6">
           <p className="px-3 pb-3 pt-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground">

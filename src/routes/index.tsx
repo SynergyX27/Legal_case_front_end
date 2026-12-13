@@ -19,7 +19,7 @@ import { UserFields, blankUser } from "@/components/lf/user-editor";
 import { useStore } from "@/lib/store";
 import { useStoreHydrated } from "@/lib/use-hydrated-store";
 export const Route = createFileRoute("/")({
-  head: () => ({ meta: [{ title: "LegalFlow — Your work, in order" }] }),
+  head: () => ({ meta: [{ title: "relmm — Your work, in order" }] }),
   component: Login,
 });
 function Login() {
@@ -59,7 +59,7 @@ function Login() {
   };
   return (
     <div className="entry-page photo-entry">
-      <aside className="photo-entry-visual" aria-label="LegalFlow welcome">
+      <aside className="photo-entry-visual" aria-label="relmm welcome">
         <img
           src="/images/legal-architecture-v1.png"
           alt="Contemporary courthouse-inspired architecture with stone columns and glass"
@@ -103,7 +103,7 @@ function Login() {
           </div>
         </div>
         <div className="photo-entry-visual-footer">
-          <span>LegalFlow · Built around your cases.</span>
+          <span>relmm · Built around your cases.</span>
           <span className="photo-entry-scroll-mark">
             <ArrowUpRight className="size-4" />
           </span>
@@ -153,7 +153,7 @@ function Login() {
             </div>
             <div className="entry-form-heading">
               <span className="entry-form-kicker">
-                {signup ? "CUSTOMER REGISTRATION" : "WELCOME TO LEGALFLOW"}
+                {signup ? "CUSTOMER REGISTRATION" : "WELCOME TO RELMM"}
               </span>
               <h2 id="entry-form-title">{signup ? "Create your account." : "Welcome back."}</h2>
               <p>
@@ -257,7 +257,7 @@ function Login() {
               </Button>
             </form>
             <p className="entry-account-prompt">
-              {signup ? "Already part of LegalFlow?" : "Don’t have an account yet?"}{" "}
+              {signup ? "Already part of relmm?" : "Don’t have an account yet?"}{" "}
               <button type="button" disabled={!ready || busy} onClick={() => changeMode(!signup)}>
                 {signup ? "Sign in" : "Create an account"}
               </button>
@@ -265,7 +265,7 @@ function Login() {
           </section>
         </div>
         <footer className="photo-entry-footer">
-          <span>© {new Date().getFullYear()} LegalFlow</span>
+          <span>© {new Date().getFullYear()} relmm</span>
           <span>Case management, with clarity.</span>
         </footer>
       </main>

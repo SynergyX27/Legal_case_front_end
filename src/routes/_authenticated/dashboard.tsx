@@ -25,7 +25,7 @@ import { summarizeCases } from "@/lib/case-management";
 import { caseBilling } from "@/lib/billing";
 import { can } from "@/lib/access";
 export const Route = createFileRoute("/_authenticated/dashboard")({
-  head: () => ({ meta: [{ title: "Overview – LegalFlow" }] }),
+  head: () => ({ meta: [{ title: "Overview – relmm" }] }),
   component: Page,
 });
 function Page() {
@@ -106,7 +106,7 @@ function Page() {
       <section className="overview-hero">
         <div>
           <p className="hero-kicker">
-            {customer ? "Your personal case workspace" : "Your workspace, at a glance"}
+            {customer ? "Your case overview" : "Your workspace, at a glance"}
           </p>
           <h1>
             Good{" "}
@@ -225,7 +225,7 @@ function Page() {
             {!cases.length && (
               <div className="py-14 text-center">
                 <FolderOpen className="mx-auto mb-3 size-8 text-primary/40" />
-                <h3 className="text-sm font-semibold">Your workspace is ready</h3>
+                <h3 className="text-sm font-semibold">Your relmm portal is ready</h3>
                 <p className="mt-2 text-xs text-muted-foreground">
                   Your team will link your cases to this account.
                 </p>

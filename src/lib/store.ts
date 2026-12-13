@@ -144,7 +144,7 @@ interface Data {
 }
 const emptyData = (): Data => ({
   rolePermissions: [],
-  accounts: [{ id: "company", name: "LegalFlow" }],
+  accounts: [{ id: "company", name: "relmm" }],
   users: [],
   clients: [],
   cases: [],
@@ -514,7 +514,6 @@ export const canAccess = (subject: string | User | null | undefined, section: st
       "invoices",
       "communications",
       "email",
-      "workspaces",
       "reports",
       "settings",
       "notifications",

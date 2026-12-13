@@ -17,7 +17,7 @@ export function IncomingEmailSettings() {
     <section className="space-y-3 rounded-xl border bg-card p-6">
       <h2 className="font-semibold">Incoming customer email</h2>
       <p className="text-sm text-muted-foreground">
-        Gmail IMAP receives replies to LegalFlow conversations. Configure IMAP credentials in the
+        Gmail IMAP receives replies to relmm conversations. Configure IMAP credentials in the
         backend Render environment.
       </p>
       {v && (

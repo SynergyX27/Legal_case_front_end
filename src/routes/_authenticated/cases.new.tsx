@@ -5,7 +5,7 @@ import { useMe } from "@/lib/store";
 import { PageHeader } from "@/components/lf/ui-bits";
 
 export const Route = createFileRoute("/_authenticated/cases/new")({
-  head: () => ({ meta: [{ title: "Create case – LegalFlow" }] }),
+  head: () => ({ meta: [{ title: "Create case – relmm" }] }),
   component: CreateCasePage,
 });
 function CreateCasePage() {

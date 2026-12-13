@@ -12,7 +12,7 @@ import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/service-invoices")({
   validateSearch: (search: Record<string, unknown>): { caseId?: string } => ({ caseId: typeof search["caseId"] === "string" ? search["caseId"] : undefined }),
-  head: () => ({ meta: [{ title: "Service invoices – LegalFlow" }] }),
+  head: () => ({ meta: [{ title: "Service invoices – relmm" }] }),
   component: Page,
 });
 

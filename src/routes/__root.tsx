@@ -75,13 +75,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "LegalFlow – Legal Case Management" },
+      { title: "relmm – Legal Case Management" },
       {
         name: "description",
         content:
-          "LegalFlow helps legal teams manage cases, clients, service dates, documents and invoices in one place.",
+          "relmm helps legal teams manage cases, clients, service dates, documents and invoices in one place.",
       },
-      { property: "og:title", content: "LegalFlow – Legal Case Management" },
+      { property: "og:title", content: "relmm – Legal Case Management" },
       {
         property: "og:description",
         content: "Manage cases, clients, service dates, documents and invoices in one place.",

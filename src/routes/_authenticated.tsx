@@ -29,7 +29,7 @@ function AuthLayout() {
             <div className="absolute inset-0 rounded-full border-2 border-transparent border-t-primary border-r-primary/50 motion-safe:animate-spin" />
             <Logo compact />
           </div>
-          <p className="text-sm font-medium text-muted-foreground">Loading LegalFlow…</p>
+          <p className="text-sm font-medium text-muted-foreground">Loading relmm…</p>
         </div>
       </div>
     );

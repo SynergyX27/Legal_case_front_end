@@ -95,7 +95,7 @@ export function UploadProgressDialog({
                   : "Upload summary"}
             </DialogTitle>
             <DialogDescription>
-              Keep LegalFlow open while files upload. The gallery refreshes after the upload run,
+              Keep relmm open while files upload. The gallery refreshes after the upload run,
               rather than after each file.
             </DialogDescription>
           </DialogHeader>

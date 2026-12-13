@@ -4,13 +4,13 @@ import { CasesTable } from "@/components/lf/cases-table";
 export const Route = createFileRoute("/_authenticated/cases/")({
   head: () => ({
     meta: [
-      { title: "Case Files – LegalFlow" },
+      { title: "Case Files – relmm" },
       {
         name: "description",
         content:
-          "Manage legal case files, assignments and service dates in the LegalFlow workspace.",
+          "Manage legal case files, assignments and service dates in the relmm workspace.",
       },
-      { property: "og:title", content: "Case Files – LegalFlow" },
+      { property: "og:title", content: "Case Files – relmm" },
       { property: "og:description", content: "Legal case files, assignments and service dates." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

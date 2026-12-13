@@ -2,7 +2,7 @@ export const palettes = [
   { id: "grey", name: "Grey", description: "Original corporate grey and white · Default" },
   {
     id: "classic",
-    name: "LegalFlow Classic",
+    name: "relmm Classic",
     description: "Navy, soft cyan and warm accents",
   },
   {

@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { FileManager } from "@/components/lf/file-manager";
 export const Route = createFileRoute("/_authenticated/documents")({
-  head: () => ({ meta: [{ title: "File Manager – LegalFlow" }] }),
+  head: () => ({ meta: [{ title: "File Manager – relmm" }] }),
   validateSearch: (
     s: Record<string, unknown>,
   ): { caseId?: string; collectionId?: string; approval?: string } => ({

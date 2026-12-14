@@ -1056,7 +1056,9 @@ export function TaskBoard() {
   const profileDetails = person && (() => {
     const supervisor = office && canProfile(person);
     const self = person.id === me?.id;
-    const canEdit = (supervisor || self) && (me?.role !== "manager" || can(me, "cases.edit"));
+    const canManageAccount = supervisor && can(me, "crew.edit");
+    const canEdit = (self || (supervisor && (can(me, "cases.edit") || canManageAccount))) &&
+      (me?.role !== "manager" || can(me, "cases.edit") || canManageAccount);
     const tabs: CrewProfileTab[] = ["Overview", "Assignments", "Onboarding", "Documents", "Performance", "Incidents"];
     const allowedTabs = tabs.filter(tab =>
       tab === "Performance" || tab === "Incidents" ? supervisor :
@@ -1123,15 +1125,16 @@ export function TaskBoard() {
                 <form onSubmit={e => form(e, d => saveProfile({
                   phone: label(d, "phone"),
                   area: label(d, "area"),
-                  ...(supervisor ? { name: label(d, "name"), status: label(d, "status") } : {}),
-                  ...(me?.role === "owner" && label(d, "managerId") && label(d, "managerId") !== person.manager_id
+                  ...(canManageAccount ? { name: label(d, "name"), status: label(d, "status"), arrangement: label(d, "arrangement") } : {}),
+                  ...(canManageAccount && me?.role === "owner" && label(d, "managerId") && label(d, "managerId") !== person.manager_id
                     ? { managerId: label(d, "managerId") } : {}),
                 }))}>
-                  {supervisor && <>
+                  {canManageAccount && <>
                     <label>Full name<input name="name" required maxLength={200} defaultValue={person.name} /></label>
                     <label>Account status<select name="status" defaultValue={person.status}><option>Active</option><option>Inactive</option></select></label>
+                    <label>Crew arrangement<select name="arrangement" defaultValue={arrangement}><option>Individual</option><option>Own crew lead</option><option>Office crew lead</option></select></label>
                   </>}
-                  {me?.role === "owner" && (
+                  {canManageAccount && me?.role === "owner" && (
                     <label>Attendance manager
                       <select name="managerId" defaultValue={person.manager_id}>
                         {!manager && <option value={person.manager_id}>Current attendance manager</option>}
@@ -1143,6 +1146,25 @@ export function TaskBoard() {
                   <label>Service areas<input name="area" maxLength={500} defaultValue={person.data.area} /></label>
                   <Button className="justify-self-start" disabled={busy}>Save changes</Button>
                 </form>
+                {canManageAccount && <form className="mt-5 border-t pt-5" onSubmit={e => form(e, d => saveProfile({
+                  email: label(d, "email"),
+                  username: label(d, "username"),
+                  ...(label(d, "password") ? { password: label(d, "password") } : {}),
+                }))}>
+                  <h3>Login credentials</h3>
+                  <p className="mb-3 text-sm text-muted-foreground">Change the crew member’s sign-in email, username, or password. Leave password empty to keep the current one.</p>
+                  <label>Email address<input name="email" type="email" required maxLength={254} defaultValue={person.email} /></label>
+                  <label>Username<input name="username" required minLength={3} maxLength={64} pattern="[A-Za-z0-9._-]+" defaultValue={person.username} /></label>
+                  <label>New password<input name="password" type="password" minLength={10} maxLength={128} autoComplete="new-password" /></label>
+                  <Button className="justify-self-start" disabled={busy}>Update login credentials</Button>
+                </form>}
+                {supervisor && can(me, "crew.delete") && person.status === "Active" && <div className="mt-5 border-t pt-5">
+                  <Button type="button" variant="outline" disabled={busy} onClick={async () => {
+                    if (!window.confirm(`Deactivate ${person.name}'s crew account? They will lose sign-in access, and historical assignments will be retained.`)) return;
+                    await mutate("/crew/" + person.id, undefined, "DELETE");
+                    setPerson("");
+                  }}>Deactivate crew account</Button>
+                </div>}
               </section>
             )}
           </>}
@@ -1249,7 +1271,7 @@ export function TaskBoard() {
           <Bell size={16} aria-hidden="true" />
           {unreadTotal > 0 ? <span className="rounded-full bg-primary px-1.5 text-primary-foreground">{unreadTotal}</span> : "Assignment messages"}
         </Button>
-        {office && page === "crew" ? <Button onClick={() => setDialog("crew")}><Plus size={16} />Add crew member</Button> : <Button variant="outline" disabled={busy} onClick={load}>
+        {office && page === "crew" && can(me, "crew.create") ? <Button onClick={() => setDialog("crew")}><Plus size={16} />Add crew member</Button> : <Button variant="outline" disabled={busy} onClick={load}>
           <RefreshCw size={16} />
           Refresh
         </Button>}</div>

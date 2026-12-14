@@ -181,7 +181,7 @@ export function OwnerUserForm({
           className="h-10 w-full rounded-xl border bg-card px-3 text-sm"
           value={draft.roleProfile || role}
           onChange={(e) => {
-            const p = roleProfiles.find((p) => p.id === e.target.value);
+            const p = roleProfiles.find((p) => p.id === e.target.value && !p.id.startsWith("crew_"));
             if (p)
               setDraft({
                 ...draft,
@@ -197,7 +197,7 @@ export function OwnerUserForm({
           ) : (
             <>
               {roleProfiles
-                .filter((p) => me?.roleProfile !== "admin" || p.baseRole !== "owner")
+                .filter((p) => !p.id.startsWith("crew_") && (me?.roleProfile !== "admin" || p.baseRole !== "owner"))
                 .map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.label}

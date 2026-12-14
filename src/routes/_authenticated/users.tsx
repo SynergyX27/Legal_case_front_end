@@ -37,6 +37,7 @@ function Page() {
   const rows = s.users.filter(
     (u) =>
       u.role !== "customer" &&
+      u.role !== "crew" &&
       (filter === "all" ||
         (u.roleProfile || (u.role === "owner" ? "super_admin" : u.role)) === filter) &&
       [u.name, u.email, u.username].join(" ").toLowerCase().includes(query.toLowerCase()),
@@ -66,7 +67,7 @@ function Page() {
             <p className="metric-value">
               {
                 s.users.filter(
-                  (u) => (u.roleProfile || (u.role === "owner" ? "super_admin" : u.role)) === p.id,
+                  (u) => u.role !== "crew" && (u.roleProfile || (u.role === "owner" ? "super_admin" : u.role)) === p.id,
                 ).length
               }
             </p>
@@ -88,7 +89,7 @@ function Page() {
           onChange={(e) => setFilter(e.target.value)}
         >
           <option value="all">All roles</option>
-          {[...roleProfiles.map((p) => p.id), "staff"].map((r) => (
+          {[...roleProfiles.filter((p) => !p.id.startsWith("crew_")).map((p) => p.id), "staff"].map((r) => (
             <option key={r} value={r}>
               {roleProfiles.find((p) => p.id === r)?.label || r}
             </option>
@@ -248,8 +249,9 @@ function Page() {
                 {!profile && (
                   <option value={"legacy:" + role}>{roleLabel({ role })} (existing)</option>
                 )}
+                {profile?.startsWith("crew_") && <option value={profile}>{roleLabel({ role, roleProfile: profile } as User)} (existing)</option>}
                 {roleProfiles
-                  .filter((p) => me?.roleProfile !== "admin" || p.baseRole !== "owner")
+                  .filter((p) => !p.id.startsWith("crew_") && (me?.roleProfile !== "admin" || p.baseRole !== "owner"))
                   .map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.label}

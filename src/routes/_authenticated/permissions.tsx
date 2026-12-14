@@ -147,6 +147,7 @@ function Page() {
               .filter(
                 (u) =>
                   u.role !== "customer" &&
+                  u.role !== "crew" &&
                   !(u.role === "owner" && (!u.roleProfile || u.roleProfile === "super_admin")),
               )
               .map((u) => (

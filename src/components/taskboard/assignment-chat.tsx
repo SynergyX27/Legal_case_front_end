@@ -158,12 +158,12 @@ function PrivateThread({ assignmentId, member,userId, canSend, fullScreen = fals
             {loading && <p role="status" className="m-auto text-sm text-muted-foreground">Loading messages…</p>}
             {!loading && !loadError && !messages.length && <p className="m-auto text-sm text-muted-foreground">No messages yet. Start the conversation below.</p>}
             {messages.map(message => (
-              <article key={message.id} className={`w-fit max-w-[88%] rounded-2xl px-4 py-2.5 shadow-sm ${message.authorId === userId ? "ml-auto rounded-br-md bg-primary text-primary-foreground" : "rounded-bl-md border bg-card"}`}>
-                <div className={`mb-1 flex flex-wrap items-baseline gap-x-2 text-xs ${message.authorId === userId ? "text-primary-foreground/75" : "text-muted-foreground"}`}>
-                  <strong className={message.authorId === userId ? "text-primary-foreground" : "text-foreground"}>{message.authorId === userId ? "You" : message.authorName}</strong>
+              <article key={message.id} className={`w-fit max-w-[88%] rounded-2xl px-4 py-2.5 shadow-sm ${message.authorId === userId ? "ml-auto rounded-br-md bg-primary !text-white" : "rounded-bl-md border bg-card"}`}>
+                <div className={`mb-1 flex flex-wrap items-baseline gap-x-2 text-xs ${message.authorId === userId ? "!text-white" : "text-muted-foreground"}`}>
+                  <strong className={message.authorId === userId ? "!text-white" : "text-foreground"}>{message.authorId === userId ? "You" : message.authorName}</strong>
                   <time dateTime={message.sentAt}>{new Date(message.sentAt).toLocaleString([], {dateStyle:"medium",timeStyle:"short"})}</time>
                 </div>
-                <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{message.body}</p>
+                <p className={`whitespace-pre-wrap break-words text-sm leading-relaxed ${message.authorId === userId ? "!text-white" : ""}`}>{message.body}</p>
               </article>
             ))}
           </div>

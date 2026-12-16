@@ -1,3 +1,4 @@
+import {CrewStandingPanel} from "./crew-standing";
 import {FieldReport} from "./field-report";
 import {PropertyDuties,dutyNames,type Duties} from "./property-duties";
 import { useEffect, useId, useRef, useState } from "react";
@@ -1206,6 +1207,7 @@ export function TaskBoard() {
           )}
           {tab === "Performance" && insight && (
             <section className="space-y-4">
+              <CrewStandingPanel member={person.id}/>
               <CrewScore {...insight} />
               <p className="tb-info">Provisional equal-weight score from communication updates, approved work reviews, onsite duration, and mobile milestones. It does not affect pay; supervisors can add an adjustment and reason.</p>
               <form className="tb-panel" onSubmit={e => form(e, d => canEdit ? saveProfile({

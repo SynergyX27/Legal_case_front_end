@@ -76,6 +76,7 @@ export function FieldReport({
   const [last, setLast] = useState<Report>();
   const [trips, setTrips] = useState<Trip[]>([]);
   const [trip, selectTrip] = useState("");
+  const [driveSearch,setDriveSearch]=useState(""),[driveStatus,setDriveStatus]=useState("all"),[driveFrom,setDriveFrom]=useState(""),[driveThrough,setDriveThrough]=useState(""),[drivePage,setDrivePage]=useState(1),[driveTotal,setDriveTotal]=useState(0),[driveLoading,setDriveLoading]=useState(false),[driveError,setDriveError]=useState("");
   const [points, setPoints] = useState<Point[]>([]);
   const [visits, setVisits] = useState<Visit[]>([]);
   const [error, fail] = useState("");
@@ -125,7 +126,6 @@ export function FieldReport({
     let active = true;
     setData(undefined);
     setLast(undefined);
-    setTrips([]);
     selectTrip("");
     fail("");
 
@@ -148,22 +148,12 @@ export function FieldReport({
     void Promise.all([
       api<Report>(endpoint(start, shift(start, 1))),
       api<Report>(endpoint(shift(start, -1), start)),
-      api<Trip[]>("/taskboard/drive"),
     ])
-      .then(([current, previous, allTrips]) => {
+      .then(([current, previous]) => {
         if (!active) return;
         setData(current);
         setLast(previous);
-        const memberTrips = allTrips
-          .filter((item) => item.user_id === member)
-          .sort((a, b) => b.started_at.localeCompare(a.started_at));
-        setTrips(memberTrips);
-        // Put the currently active or most recent drive first for quick review.
-        selectTrip(
-          memberTrips.find((item) => !item.ended_at)?.id ||
-            memberTrips[0]?.id ||
-            "",
-        );
+
       })
       .catch((reason) => {
         if (active) fail((reason as Error).message);
@@ -173,6 +163,22 @@ export function FieldReport({
       active = false;
     };
   }, [day, period, member, revision]);
+
+  useEffect(()=>{
+    if(!member)return;
+    let live=true;setDriveLoading(true);setDriveError("");
+    const timer=window.setTimeout(()=>{
+      const params=new URLSearchParams({member,page:String(drivePage),limit:"25",search:driveSearch,status:driveStatus});
+      if(driveFrom)params.set("from",driveFrom);
+      if(driveThrough)params.set("through",driveThrough);
+      void api<{rows:Trip[];total:number}>("/taskboard/drive/history?"+params).then(r=>{
+        if(!live)return;setTrips(r.rows);setDriveTotal(r.total);
+        selectTrip(previous=>r.rows.some(t=>t.id===previous)?previous:r.rows[0]?.id||"");
+      }).catch(e=>{if(live){setDriveError(e.message);setTrips([]);setDriveTotal(0);selectTrip("");}})
+      .finally(()=>{if(live)setDriveLoading(false);});
+    },250);
+    return()=>{live=false;window.clearTimeout(timer);};
+  },[member,drivePage,driveSearch,driveStatus,driveFrom,driveThrough,revision]);
 
   useEffect(() => {
     let active = true;
@@ -195,13 +201,11 @@ export function FieldReport({
     const timer = selected && !selected.ended_at
       ? window.setInterval(() => {
           loadPoints();
-          void api<Trip[]>("/taskboard/drive")
-            .then((result) => {
-              if (!active) return;
-              setTrips(result
-                .filter((item) => item.user_id === member)
-                .sort((a, b) => b.started_at.localeCompare(a.started_at)));
-            })
+          const params=new URLSearchParams({member,page:String(drivePage),limit:"25",search:driveSearch,status:driveStatus});
+          if(driveFrom)params.set("from",driveFrom);
+          if(driveThrough)params.set("through",driveThrough);
+          void api<{rows:Trip[];total:number}>("/taskboard/drive/history?"+params)
+            .then(result=>{if(active){setTrips(result.rows);setDriveTotal(result.total);}})
             .catch(() => {});
         }, 10000)
       : undefined;
@@ -209,7 +213,7 @@ export function FieldReport({
       active = false;
       if (timer) window.clearInterval(timer);
     };
-  }, [trip, member, trips.find((item) => item.id === trip)?.ended_at]);
+  }, [trip, member, drivePage, driveSearch, driveStatus, driveFrom, driveThrough, trips.find((item) => item.id === trip)?.ended_at]);
 
   async function put(url: string, body: object) {
     try {
@@ -497,11 +501,15 @@ export function FieldReport({
               Select a drive to view its recorded route, timestamps, and nearby site visits.
             </p>
           </div>
-          <span className="rounded-full bg-muted px-3 py-1 text-xs font-semibold">
-            {trips.length} {trips.length === 1 ? "drive" : "drives"}
-          </span>
+          <span className="rounded-full bg-muted px-3 py-1 text-xs font-semibold">{driveTotal} drives</span>
         </div>
-        {trips.length ? (
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <label className="text-sm">Search title or ID<input className={fieldInput} value={driveSearch} onChange={e=>{setDriveSearch(e.target.value);setDrivePage(1);}}/></label>
+          <label className="text-sm">Status<select className={fieldInput} value={driveStatus} onChange={e=>{setDriveStatus(e.target.value);setDrivePage(1);}}><option value="all">All drives</option><option value="live">Live</option><option value="recorded">Recorded</option></select></label>
+          <label className="text-sm">From<input className={fieldInput} type="date" value={driveFrom} onChange={e=>{setDriveFrom(e.target.value);setDrivePage(1);}}/></label>
+          <label className="text-sm">Through<input className={fieldInput} type="date" value={driveThrough} onChange={e=>{setDriveThrough(e.target.value);setDrivePage(1);}}/></label>
+        </div>
+        {driveLoading?<p className="mt-4 text-sm">Loading drives…</p>:driveError?<p role="alert" className="mt-4 text-destructive">{driveError}</p>:trips.length ? (
           <div className="mt-4 grid gap-2">
             {trips.map((item) => {
               const isSelected = trip === item.id;
@@ -533,7 +541,11 @@ export function FieldReport({
           </div>
         )}
 
-        {selectedTrip && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-sm text-muted-foreground">Page {drivePage} · {driveTotal} records</span>
+          <div className="flex gap-2"><Button variant="outline" disabled={drivePage===1||driveLoading} onClick={()=>setDrivePage(p=>p-1)}>Previous</Button><Button variant="outline" disabled={driveLoading||drivePage*25>=driveTotal} onClick={()=>setDrivePage(p=>p+1)}>Next</Button></div>
+        </div>
+        {selectedTrip && !driveLoading && (
           <div className="mt-5 rounded-xl border bg-muted/20 p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
@@ -684,57 +696,7 @@ export function FieldReport({
         </details>
       )}
 
-      {edit && data && !data.locationOnly && (
-        <details className={panel}>
-          <summary className="cursor-pointer list-none font-semibold">
-            Vehicle and pay settings
-            <span className="mt-1 block text-sm font-normal text-muted-foreground">
-              Used to calculate estimated pay, mileage reimbursement, and fuel cost.
-            </span>
-          </summary>
-          <form
-            className="mt-4 grid gap-3 sm:grid-cols-2"
-            key={revision + member}
-            onSubmit={(event) => {
-              event.preventDefault();
-              const form = new FormData(event.currentTarget);
-              void put("/taskboard/field-clock/" + member + "/rates", {
-                vehicle: form.get("vehicle"),
-                hourly: Number(form.get("hourly")),
-                mileage: Number(form.get("mileage")),
-                mpg: Number(form.get("mpg")),
-                gallon: Number(form.get("gallon")),
-                paidDrive: form.has("drive"),
-                paidBreak: form.has("break"),
-              });
-            }}
-          >
-            <label className="text-sm font-medium sm:col-span-2">
-              Vehicle type, make, and model
-              <input className={fieldInput} name="vehicle" required defaultValue={data.rates?.vehicle} />
-            </label>
-            {(["hourly", "mileage", "mpg", "gallon"] as const).map((key, index) => (
-              <label key={key} className="text-sm font-medium">
-                {["Hourly pay ($/hour)", "Mileage reimbursement ($/mile)", "Fuel efficiency (miles/gallon)", "Fuel price ($/gallon)"][index]}
-                <input
-                  className={fieldInput}
-                  name={key}
-                  type="number"
-                  min={key === "mpg" ? 0.01 : 0}
-                  step="0.01"
-                  required
-                  defaultValue={data.rates?.[key]}
-                />
-              </label>
-            ))}
-            <div className="flex flex-wrap gap-4 sm:col-span-2">
-              <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="drive" defaultChecked={data.rates?.paid_drive} />Pay drive time</label>
-              <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="break" defaultChecked={data.rates?.paid_break} />Pay break time</label>
-            </div>
-            <div className="sm:col-span-2"><Button>Save vehicle and pay settings</Button></div>
-          </form>
-        </details>
-      )}
+
     </section>
   );
 }

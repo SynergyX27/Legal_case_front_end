@@ -35,7 +35,7 @@ export const violationTypes=[
  "Incomplete duties","Missing clock-in/out","Poor work quality",
  "Communication delay","Missing location updates"
 ];
-export function CrewStandingPanel({member}:{member:string}){
+export function CrewStandingPanel({member,section="all"}:{member:string;section?:"all"|"settings"|"violations"}){
  const {data,error}=useCrewStanding(member);
  const [busy,setBusy]=useState(false);
  const violationListId=useId();
@@ -50,16 +50,16 @@ export function CrewStandingPanel({member}:{member:string}){
  const panel="grid gap-4 rounded-xl border bg-card p-5 [&_label]:grid [&_label]:gap-2";
  return <section className="grid gap-5">
  <div className="rounded-xl border p-4"><strong style={{color:data.color}}>{data.score===null?"—":data.score+"%"} · {data.status}</strong><p>Rank {data.rank||"Unassigned"}</p><p className="text-sm text-muted-foreground">Base KPI {data.baseScore??"—"} · Standing adjustment {data.adjustment} points</p></div>
- <form className={panel} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void send("","PUT",{rank:f.get("rank")||null,recovery:Number(f.get("recovery")),inactivityDays:Number(f.get("days"))});}}>
+ {section!=="violations"&&<form className={panel} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void send("","PUT",{rank:f.get("rank")||null,recovery:Number(f.get("recovery")),inactivityDays:Number(f.get("days"))});}}>
  <h3 className="font-semibold">Standing settings</h3>
  <label>Management rank<select name="rank" defaultValue={data.rank||""}><option value="">Unassigned</option>{["C1","C2","C3","L1","L2","L3"].map(r=><option key={r}>{r}</option>)}</select></label>
  <label>Daily recovery points<input name="recovery" type="number" min=".1" max="1" step=".1" defaultValue={data.recovery} required/></label>
  <label>Inactive after days<input name="days" type="number" min="1" max="365" defaultValue={data.inactivityDays} required/></label>
- <Button disabled={busy}>Save standing settings</Button></form>
- <form className={panel} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void send("/adjust","POST",{amount:Number(f.get("amount")),reason:f.get("reason")});}}>
+ <Button disabled={busy}>Save standing settings</Button></form>}
+ {section!=="violations"&&<form className={panel} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void send("/adjust","POST",{amount:Number(f.get("amount")),reason:f.get("reason")});}}>
  <h3 className="font-semibold">KPI adjustment</h3>
- <label>Adjust KPI (−20 to +20)<input name="amount" type="number" min="-20" max="20" step=".1" required/></label><label>Reason<input name="reason" minLength={3} required/></label><Button disabled={busy}>Apply adjustment</Button></form>
- <form className={panel} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void send("/violation","POST",{category:f.get("category"),reason:f.get("reason"),deduction:Number(f.get("deduction")),requirements:String(f.get("requirements")||"").split("\n").map(x=>x.trim()).filter(Boolean)});}}>
+ <label>Adjust KPI (−20 to +20)<input name="amount" type="number" min="-20" max="20" step=".1" required/></label><label>Reason<input name="reason" minLength={3} required/></label><Button disabled={busy}>Apply adjustment</Button></form>}
+ {section!=="settings"&&<><form className={panel} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void send("/violation","POST",{category:f.get("category"),reason:f.get("reason"),deduction:Number(f.get("deduction")),requirements:String(f.get("requirements")||"").split("\n").map(x=>x.trim()).filter(Boolean)});}}>
  <h3 className="font-semibold">Record restriction</h3>
  <label>Violation type
   <input name="category" list={violationListId} placeholder="Select or enter a violation type" minLength={2} maxLength={100} autoComplete="off" required/>
@@ -67,7 +67,9 @@ export function CrewStandingPanel({member}:{member:string}){
   <span className="text-xs text-muted-foreground">Choose a suggested type or enter a custom one.</span>
  </label><label>Reason<input name="reason" minLength={3} required/></label><label>KPI deduction<input name="deduction" type="number" min="0" max="20" step=".1" defaultValue="0" required/></label><label>Required actions (one per line)<textarea name="requirements"/></label><Button disabled={busy}>Record violation</Button></form>
  {data.violations.map(v=><form key={v.id} className={panel} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void send("/resolve/"+v.id,"POST",{reason:f.get("reason"),waive:true});}}><strong>{v.category}</strong><p>{v.reason}</p><label>Management resolution reason<input name="reason" minLength={3} required/></label><Button disabled={busy}>Clear restriction</Button></form>)}
- <section className="grid gap-2"><h3 className="font-semibold">Violation totals</h3>{data.counts.map(c=><p key={c.category}>{c.category} · 24h {c.day} · 7d {c.week} · 30d {c.month} · 365d {c.year}</p>)}</section>
+ </>}
+ {section==="all"&&<><section className="grid gap-2"><h3 className="font-semibold">Violation totals</h3>{data.counts.map(c=><p key={c.category}>{c.category} · 24h {c.day} · 7d {c.week} · 30d {c.month} · 365d {c.year}</p>)}</section>
  <section className="grid gap-2"><h3 className="font-semibold">Standing history</h3>{data.history.map(h=><p key={h.id} className="text-sm">{new Date(h.created_at).toLocaleString()} · {h.kind} · {h.reason}</p>)}</section>
+ </>}
  </section>;
 }

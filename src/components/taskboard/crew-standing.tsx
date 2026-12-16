@@ -1,4 +1,4 @@
-import {useEffect,useState} from "react";
+import {useEffect,useId,useState} from "react";
 import {api} from "@/lib/api";
 import {Button} from "@/components/ui/button";
 import {toast} from "sonner";
@@ -28,9 +28,17 @@ export function useCrewStanding(member:string){
  return {data,error};
 }
 export const metricLabels:Record<string,string>={communications:"Communication updates",quality:"Work quality approval",efficiency:"Time efficiency",submission:"Submission turnaround",lateEdits:"On-time duty edits",mobile:"Mobile milestone tracking"};
+// Suggestions remain editable so management can enter a custom category.
+export const violationTypes=[
+ "Late arrival","Missing photos","Missing documents","Late submission",
+ "Dress code violation","Lunch break violation","Missed assignment",
+ "Incomplete duties","Missing clock-in/out","Poor work quality",
+ "Communication delay","Missing location updates"
+];
 export function CrewStandingPanel({member}:{member:string}){
  const {data,error}=useCrewStanding(member);
  const [busy,setBusy]=useState(false);
+ const violationListId=useId();
  const url="/taskboard/standing/"+encodeURIComponent(member);
  async function send(path:string,method:string,body:unknown){
   setBusy(true);
@@ -53,7 +61,11 @@ export function CrewStandingPanel({member}:{member:string}){
  <label>Adjust KPI (−20 to +20)<input name="amount" type="number" min="-20" max="20" step=".1" required/></label><label>Reason<input name="reason" minLength={3} required/></label><Button disabled={busy}>Apply adjustment</Button></form>
  <form className={panel} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void send("/violation","POST",{category:f.get("category"),reason:f.get("reason"),deduction:Number(f.get("deduction")),requirements:String(f.get("requirements")||"").split("\n").map(x=>x.trim()).filter(Boolean)});}}>
  <h3 className="font-semibold">Record restriction</h3>
- <label>Violation type<input name="category" placeholder="Late arrival, missing photos…" required/></label><label>Reason<input name="reason" minLength={3} required/></label><label>KPI deduction<input name="deduction" type="number" min="0" max="20" step=".1" defaultValue="0" required/></label><label>Required actions (one per line)<textarea name="requirements"/></label><Button disabled={busy}>Record violation</Button></form>
+ <label>Violation type
+  <input name="category" list={violationListId} placeholder="Select or enter a violation type" minLength={2} maxLength={100} autoComplete="off" required/>
+  <datalist id={violationListId}>{violationTypes.map(type=><option key={type} value={type}/>)}</datalist>
+  <span className="text-xs text-muted-foreground">Choose a suggested type or enter a custom one.</span>
+ </label><label>Reason<input name="reason" minLength={3} required/></label><label>KPI deduction<input name="deduction" type="number" min="0" max="20" step=".1" defaultValue="0" required/></label><label>Required actions (one per line)<textarea name="requirements"/></label><Button disabled={busy}>Record violation</Button></form>
  {data.violations.map(v=><form key={v.id} className={panel} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void send("/resolve/"+v.id,"POST",{reason:f.get("reason"),waive:true});}}><strong>{v.category}</strong><p>{v.reason}</p><label>Management resolution reason<input name="reason" minLength={3} required/></label><Button disabled={busy}>Clear restriction</Button></form>)}
  <section className="grid gap-2"><h3 className="font-semibold">Violation totals</h3>{data.counts.map(c=><p key={c.category}>{c.category} · 24h {c.day} · 7d {c.week} · 30d {c.month} · 365d {c.year}</p>)}</section>
  <section className="grid gap-2"><h3 className="font-semibold">Standing history</h3>{data.history.map(h=><p key={h.id} className="text-sm">{new Date(h.created_at).toLocaleString()} · {h.kind} · {h.reason}</p>)}</section>

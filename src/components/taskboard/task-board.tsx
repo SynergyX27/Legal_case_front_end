@@ -1,4 +1,4 @@
-import {CrewStandingPanel} from "./crew-standing";
+import {CrewStandingPanel, useCrewStanding, metricLabels} from "./crew-standing";
 import {FieldReport} from "./field-report";
 import {PropertyDuties,dutyNames,type Duties} from "./property-duties";
 import { useEffect, useId, useRef, useState } from "react";
@@ -1118,7 +1118,7 @@ export function TaskBoard() {
             <dl className="flex flex-wrap justify-between gap-4 border-y py-4">
               <div><dt className="text-xs text-muted-foreground">Assignments</dt><dd className="text-lg font-semibold">{jobs.length}</dd></div>
               {(supervisor || self) && <div><dt className="text-xs text-muted-foreground">Onboarding</dt><dd className="text-lg font-semibold">{data.onboardingQuestions.length ? Math.round(answered / data.onboardingQuestions.length * 100) + "%" : "—"}</dd></div>}
-              {insight && <div><dt className="text-xs text-muted-foreground">Activity score</dt><dd className="text-lg font-semibold">{insight.score === null ? "—" : insight.score + "%"}</dd></div>}
+              {supervisor && <StandingSnapshot member={person.id}/>}
             </dl>
             {canEdit && (
               <section className="tb-panel">
@@ -1205,22 +1205,10 @@ export function TaskBoard() {
               {gallery.length ? files(gallery) : <p className="tb-info">No documents attached.</p>}
             </section>
           )}
-          {tab === "Performance" && insight && (
+          {tab === "Performance" && (
             <section className="space-y-4">
               <CrewStandingPanel member={person.id}/>
-              <CrewScore {...insight} />
-              <p className="tb-info">Provisional equal-weight score from communication updates, approved work reviews, onsite duration, and mobile milestones. It does not affect pay; supervisors can add an adjustment and reason.</p>
-              <form className="tb-panel" onSubmit={e => form(e, d => canEdit ? saveProfile({
-                performance: Number(d.get("performance")), reviewNote: label(d, "reviewNote"),
-              }) : Promise.resolve(false))}>
-                <label>Supervisor point adjustment (−20 to +20)
-                  <input name="performance" type="number" min={-20} max={20} readOnly={!canEdit} defaultValue={adjustment} />
-                </label>
-                <label>Reason for adjustment
-                  <textarea name="reviewNote" maxLength={3000} readOnly={!canEdit} defaultValue={person.data.reviewNote} />
-                </label>
-                {canEdit && <Button className="justify-self-start" disabled={busy}>Save review</Button>}
-              </form>
+
             </section>
           )}
           {tab === "Incidents" && (
@@ -2287,11 +2275,11 @@ function crewInsights(data: Data, userId: string, today: string, adjustment: num
 function CrewScore({ score, metrics }: ReturnType<typeof crewInsights>) {
   return (
     <>
-    <div className="mx-auto my-7 grid size-40 place-items-center rounded-full p-3"
+    <div className="mx-auto my-3 grid size-40 place-items-center rounded-full p-3"
       style={{ background: `conic-gradient(var(--primary) ${score ?? 0}%, var(--muted) 0)` }}>
       <div className="grid size-full content-center rounded-full bg-card text-center">
         <strong className="text-3xl font-semibold tabular-nums">{score === null ? "—" : score + "%"}</strong>
-        <span className="mt-1 text-xs text-muted-foreground">{score === null ? "No recorded data" : "Activity score"}</span>
+        <span className="mt-1 text-xs text-muted-foreground">{score === null ? "No recorded data" : "Standing KPI"}</span>
       </div>
     </div>
     <dl className="divide-y border-b">
@@ -2319,38 +2307,45 @@ function CrewInsights({ data, people, today, onReview }: {
       <div className="flex items-start gap-3 rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">
         <TrendingUp size={18} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
         <div>
-          <p>Communication updates, approved work reviews, recorded time efficiency, submission turnaround, on-time duty edits, and mobile milestone activity are averaged equally when data is available. Supervisor adjustments add or subtract points.</p>
-          <p className="mt-1 text-xs">This provisional score is for review only and does not affect pay. Submission turnaround scores down to zero over four hours; duty edits score against the assignment’s edit window. Photo review uses office approval until the client supplies a detailed image-quality rubric.</p>
+          <p>The standing KPI uses the last 30 days of available metrics. Management adjustments and daily recovery are applied to the base score.</p>
+          <p className="mt-1 text-xs">Scores below 65% prevent new assignments. This score does not calculate pay. Submission turnaround scores down to zero over four hours; duty edits score against the assignment’s edit window. Photo review uses office approval until the client supplies a detailed image-quality rubric.</p>
         </div>
       </div>
       {!people.length && <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">No crew profiles are available to review.</p>}
-      <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-5 md:grid-cols-2 2xl:grid-cols-3">
         {[...people].sort((a, b) => a.name.localeCompare(b.name)).map(person => {
-          const adjustment = Number(person.data?.performance) || 0;
-          const { metrics, score } = crewInsights(data, person.id, today, adjustment);
-          const lead = data.jobs.some(job => job.leadId === person.id) ||
-            data.groups.some(group => group.lead_id === person.id);
-          const initials = person.name.trim().split(/\s+/).slice(0, 2).map((part: string) => part[0]).join("").toUpperCase();
-          return (
-            <article className="flex min-w-0 flex-col rounded-2xl border bg-card p-5 shadow-sm" key={person.id}>
-              <header className="flex items-center gap-3">
-                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/10 text-sm font-semibold text-primary" aria-hidden="true">{initials}</span>
-                <div className="min-w-0">
-                  <h2 className="break-words text-sm font-semibold">{person.name}</h2>
-                  <p className="text-xs text-muted-foreground">{lead ? "Crew lead" : "Crew member"}</p>
-                </div>
-              </header>
-              <CrewScore score={score} metrics={metrics} />
-              <footer className="mt-4">
-                <p className="mb-3 text-xs text-muted-foreground">Supervisor adjustment: {adjustment > 0 ? "+" : ""}{adjustment} points</p>
-                <Button type="button" variant="outline" size="sm" onClick={() => onReview(person.id)}>Review performance</Button>
-              </footer>
-            </article>
-          );
+          return <StandingCard key={person.id} person={person} data={data} onReview={onReview}/>;
         })}
       </div>
     </section>
   );
+}
+
+function StandingSnapshot({member}:{member:string}){
+ const {data,error}=useCrewStanding(member);
+ return <div><dt className="text-xs text-muted-foreground">Standing KPI</dt><dd className="text-lg font-semibold">{error?"Unavailable":data?.score==null?"—":data.score+"%"}</dd></div>;
+}
+
+function StandingCard({person,data,onReview}:{person:Data["people"][number];data:Data;onReview:(id:string)=>void}){
+ const {data:standing,error}=useCrewStanding(person.id);
+ const lead=data.jobs.some(job=>job.leadId===person.id)||data.groups.some(group=>group.lead_id===person.id);
+ const initials=person.name.trim().split(/\s+/).slice(0,2).map((p:string)=>p[0]).join("").toUpperCase();
+ const metrics=standing?Object.entries(metricLabels).flatMap(([key,label])=>{
+  const value=standing.metrics?.[key];
+  return typeof value==="number"?[{label,count:value,total:100}]:[];
+ }):[];
+ return <article className="flex min-w-0 flex-col gap-4 rounded-2xl border bg-card p-5 shadow-sm">
+  <header className="flex items-center gap-3">
+   <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/10 text-sm font-semibold text-primary">{initials}</span>
+   <div className="min-w-0"><h2 className="break-words font-semibold">{person.name}</h2><p className="text-xs text-muted-foreground">{lead?"Crew lead":"Crew member"}{standing?.rank?" · "+standing.rank:""}</p></div>
+  </header>
+  {error?<p role="alert" className="text-sm text-destructive">{error}</p>:!standing?<p className="py-10 text-sm text-muted-foreground">Loading KPI…</p>:<>
+   <CrewScore score={standing.score} metrics={metrics}/>
+   <p className="text-center text-sm font-medium" style={{color:standing.color}}>{standing.status}</p>
+   <p className="text-xs text-muted-foreground">Base KPI {standing.baseScore??"—"} · Standing adjustment {standing.adjustment} points</p>
+  </>}
+  <footer className="mt-auto border-t pt-4"><Button type="button" variant="outline" size="sm" onClick={()=>onReview(person.id)}>Review performance</Button></footer>
+ </article>;
 }
 
 function hoursInWindow(entry: Data["times"][number], from: number, to: number, now: number) {

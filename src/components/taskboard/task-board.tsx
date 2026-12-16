@@ -10,6 +10,7 @@ import { TaskDetailsDock } from "./task-details-dock";
 import { ServiceInvoiceReview } from "./service-invoice-review";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/store";
+import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -1207,6 +1208,7 @@ export function TaskBoard() {
           )}
           {tab === "Performance" && (
             <section className="space-y-4">
+              <Link to="/crew-performance/$member" params={{member:person.id}} className="inline-flex rounded-lg border px-4 py-2 text-sm font-medium text-primary hover:bg-muted">Open full performance page ↗</Link>
               <CrewStandingPanel member={person.id}/>
 
             </section>

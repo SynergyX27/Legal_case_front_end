@@ -38,6 +38,7 @@ import { Route as AuthenticatedCasesIdRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedCasesNewRouteImport } from './routes/_authenticated/cases.new'
 import { Route as AuthenticatedClientsIndexRouteImport } from './routes/_authenticated/clients.index'
 import { Route as AuthenticatedClientsIdRouteImport } from './routes/_authenticated/clients.$id'
+import { Route as AuthenticatedCrewPerformanceMemberRouteImport } from './routes/_authenticated/crew-performance.$member'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -189,6 +190,12 @@ const AuthenticatedClientsIdRoute = AuthenticatedClientsIdRouteImport.update({
   path: '/$id',
   getParentRoute: () => AuthenticatedClientsRoute,
 } as any)
+const AuthenticatedCrewPerformanceMemberRoute =
+  AuthenticatedCrewPerformanceMemberRouteImport.update({
+    id: '/crew-performance/$member',
+    path: '/crew-performance/$member',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -217,6 +224,7 @@ export interface FileRoutesByFullPath {
   '/cases/$id': typeof AuthenticatedCasesIdRoute
   '/cases/new': typeof AuthenticatedCasesNewRoute
   '/clients/$id': typeof AuthenticatedClientsIdRoute
+  '/crew-performance/$member': typeof AuthenticatedCrewPerformanceMemberRoute
   '/cases/': typeof AuthenticatedCasesIndexRoute
   '/clients/': typeof AuthenticatedClientsIndexRoute
 }
@@ -245,6 +253,7 @@ export interface FileRoutesByTo {
   '/cases/$id': typeof AuthenticatedCasesIdRoute
   '/cases/new': typeof AuthenticatedCasesNewRoute
   '/clients/$id': typeof AuthenticatedClientsIdRoute
+  '/crew-performance/$member': typeof AuthenticatedCrewPerformanceMemberRoute
   '/cases': typeof AuthenticatedCasesIndexRoute
   '/clients': typeof AuthenticatedClientsIndexRoute
 }
@@ -277,6 +286,7 @@ export interface FileRoutesById {
   '/_authenticated/cases/$id': typeof AuthenticatedCasesIdRoute
   '/_authenticated/cases/new': typeof AuthenticatedCasesNewRoute
   '/_authenticated/clients/$id': typeof AuthenticatedClientsIdRoute
+  '/_authenticated/crew-performance/$member': typeof AuthenticatedCrewPerformanceMemberRoute
   '/_authenticated/cases/': typeof AuthenticatedCasesIndexRoute
   '/_authenticated/clients/': typeof AuthenticatedClientsIndexRoute
 }
@@ -309,6 +319,7 @@ export interface FileRouteTypes {
     | '/cases/$id'
     | '/cases/new'
     | '/clients/$id'
+    | '/crew-performance/$member'
     | '/cases/'
     | '/clients/'
   fileRoutesByTo: FileRoutesByTo
@@ -337,6 +348,7 @@ export interface FileRouteTypes {
     | '/cases/$id'
     | '/cases/new'
     | '/clients/$id'
+    | '/crew-performance/$member'
     | '/cases'
     | '/clients'
   id:
@@ -368,6 +380,7 @@ export interface FileRouteTypes {
     | '/_authenticated/cases/$id'
     | '/_authenticated/cases/new'
     | '/_authenticated/clients/$id'
+    | '/_authenticated/crew-performance/$member'
     | '/_authenticated/cases/'
     | '/_authenticated/clients/'
   fileRoutesById: FileRoutesById
@@ -587,6 +600,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedClientsIdRouteImport
       parentRoute: typeof AuthenticatedClientsRoute
     }
+    '/_authenticated/crew-performance/$member': {
+      id: '/_authenticated/crew-performance/$member'
+      path: '/crew-performance/$member'
+      fullPath: '/crew-performance/$member'
+      preLoaderRoute: typeof AuthenticatedCrewPerformanceMemberRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
   }
 }
 
@@ -636,6 +656,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedTaskBoardRoute: typeof AuthenticatedTaskBoardRoute
   AuthenticatedUsersRoute: typeof AuthenticatedUsersRoute
   AuthenticatedWorkspacesRoute: typeof AuthenticatedWorkspacesRoute
+  AuthenticatedCrewPerformanceMemberRoute: typeof AuthenticatedCrewPerformanceMemberRoute
 }
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
@@ -656,6 +677,8 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedTaskBoardRoute: AuthenticatedTaskBoardRoute,
   AuthenticatedUsersRoute: AuthenticatedUsersRoute,
   AuthenticatedWorkspacesRoute: AuthenticatedWorkspacesRoute,
+  AuthenticatedCrewPerformanceMemberRoute:
+    AuthenticatedCrewPerformanceMemberRoute,
 }
 
 const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(

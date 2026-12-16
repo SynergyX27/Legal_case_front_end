@@ -34,7 +34,7 @@ function AuthLayout() {
       </div>
     );
   }
-  const content = canAccess(me, section === "ai-insights" ? "ai" : section) ? (
+  const content = canAccess(me, section === "ai-insights" ? "ai" : section === "crew-performance" ? "task-board" : section) ? (
     <Outlet />
   ) : (
     <p className="rounded-lg border bg-card p-8">

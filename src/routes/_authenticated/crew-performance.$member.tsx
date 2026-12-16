@@ -3,6 +3,7 @@ import {useEffect,useState} from "react";
 import {api} from "@/lib/api";
 import {useMe} from "@/lib/store";
 import {CrewStandingPanel,useCrewStanding,metricLabels} from "@/components/taskboard/crew-standing";
+import {VehiclePaySettings} from "@/components/taskboard/vehicle-pay-settings";
 import {Button} from "@/components/ui/button";
 import {Activity, BriefcaseBusiness, CalendarClock, ChartNoAxesCombined, CircleAlert, History, Settings2, ShieldCheck} from "lucide-react";
 
@@ -40,7 +41,7 @@ function PerformancePage(){
    </>}
   </section>}
   {kinds[tab]&&<Records key={member+tab} member={member} kind={kinds[tab]!}/>}
-  {tab==="Settings"&&<CrewStandingPanel key={member} member={member} section="settings"/>}
+  {tab==="Settings"&&<div className="grid gap-5"><VehiclePaySettings key={member} member={member}/><CrewStandingPanel key={member} member={member} section="settings"/></div>}
   {tab==="Violation totals"&&<section className="grid gap-4 rounded-2xl border bg-card p-6">
    <div><h2 className="text-xl font-semibold">Violation totals</h2><p className="text-sm text-muted-foreground">Recorded violations by category and rolling period.</p></div>
    {error?<p role="alert">Unable to load totals. Please try again later.</p>:!data?<p>Loading totals…</p>:!data.counts.length?<p className="rounded-xl bg-muted p-4">No violations recorded.</p>:<div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b text-muted-foreground">{["Category","24 hours","7 days","30 days","365 days"].map(x=><th className="p-3" key={x}>{x}</th>)}</tr></thead><tbody>{data.counts.map(c=><tr className="border-b" key={c.category}><td className="p-3 font-medium">{c.category}</td>{[c.day,c.week,c.month,c.year].map((v,i)=><td key={i} className="p-3 tabular-nums">{v}</td>)}</tr>)}</tbody></table></div>}

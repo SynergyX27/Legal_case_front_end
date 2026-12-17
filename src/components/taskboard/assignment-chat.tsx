@@ -210,8 +210,13 @@ export function AssignmentChat({assignmentId,userId,canSend,fullScreen=false,sid
   const refresh=()=>void load();window.addEventListener("legalflow-assignment-chat",refresh);
   return()=>{active=false;rev++;clearInterval(timer);clearTimeout(initial);window.removeEventListener("legalflow-assignment-chat",refresh);loadMoreRef.current=null;};},[q,userId,assignmentId]);
  const thread=rows.find(r=>JSON.stringify([r.assignment,r.member])===key) || (assignmentId && rows.length===1?rows[0]:undefined);
+ async function markAllRead(){
+  try{await api("/taskboard/chat/read-all",{method:"POST",body:{}});list(current=>current.map(r=>({...r,unread:0})));window.dispatchEvent(new Event("legalflow-assignment-chat"));}
+  catch(e){fail((e as Error).message);}
+ }
  const inboxList=<>
    <div className="min-h-0 flex-1 overflow-y-auto">
+     {!assignmentId && <button type="button" className="px-4 py-2 text-xs font-semibold text-primary" onClick={()=>void markAllRead()}>Mark all property messages read</button>}
      {!loading&&!rows.length&&!error&&<div className="px-6 py-14 text-center"><MessageSquare className="mx-auto mb-3 size-8 text-muted-foreground/60"/><p className="font-medium">No conversations found</p><p className="mt-1 text-sm text-muted-foreground">Try a different name, address, or keyword.</p></div>}
      {loading&&!rows.length&&!error&&<p role="status" className="px-5 py-8 text-center text-sm text-muted-foreground">Loading conversations…</p>}
      {rows.map(r=>{const id=JSON.stringify([r.assignment,r.member]),active=id===key;return <button type="button" key={id} onClick={()=>choose(id)} aria-current={active?"true":undefined} className={`flex w-full items-center gap-3 border-b px-4 py-3.5 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${active?"bg-primary/10":""}`}>

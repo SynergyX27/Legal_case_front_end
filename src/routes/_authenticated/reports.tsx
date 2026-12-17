@@ -1,3 +1,5 @@
+import { reportSection } from "@/lib/report-sections";
+import { InsightsPage } from "@/components/lf/insights-page";
 import { ModernSelect } from "@/components/ui/modern-select";
 import { caseAmounts } from "@/lib/case-portfolio";
 import { useState } from "react";
@@ -16,10 +18,18 @@ import { Button } from "@/components/ui/button";
 import { canAccess, useMe, useStore, useVisibleCases, money } from "@/lib/store";
 import { buildReports, reportCsv } from "@/lib/reports";
 export const Route = createFileRoute("/_authenticated/reports")({
+  validateSearch: (search: Record<string, unknown>): { section?: ReturnType<typeof reportSection> } => ({ section: reportSection(search["section"]) }),
   head: () => ({ meta: [{ title: "Reports – relmm" }] }),
   component: Page,
 });
 function Page() {
+  const { section } = Route.useSearch();
+  const me = useMe();
+  if (!canAccess(me, "reports")) return <PageHeader title="Reports unavailable" subtitle="Your account does not have report access." />;
+  if (section === "cases") return <CaseReports />;
+  return <InsightsPage section={section ?? "overview"} />;
+}
+function CaseReports() {
   const s = useStore(),
     me = useMe(),
     allCases = useVisibleCases();

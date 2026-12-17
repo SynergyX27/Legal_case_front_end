@@ -1,4 +1,5 @@
 import "@/styles/navigation-layouts.css";
+import { reportSections, reportSection } from "@/lib/report-sections";
 import { useLayoutPreference } from "@/lib/layout-preference";
 import { roleLabel } from "@/lib/role-profiles";
 import { FileUploadWorker } from "./file-upload-worker";
@@ -237,6 +238,9 @@ function Sidebar({ collapsed, onNavigate, onAppearance }: {
     me = useMe(),
     path = useRouterState({ select: (s) => s.location.pathname }),
     navigate = useNavigate();
+  const [reportsOpen, setReportsOpen] = useState(path.startsWith("/reports"));
+  const section = useRouterState({ select: (state) => reportSection((state.location.search as Record<string, unknown> | undefined)?.["section"]) });
+  useEffect(() => { if (path.startsWith("/reports")) setReportsOpen(true); }, [path]);
   if (!me) return null;
   const unread = s.conversations
     .filter((c) => canReadConversation(me, c, s.users, s.cases))
@@ -270,6 +274,22 @@ function Sidebar({ collapsed, onNavigate, onAppearance }: {
                   if (n.key === "users" && !can(me, "users.manage")) return null;
                   if (n.key === "permissions" && !can(me, "permissions.manage")) return null;
                   const active = path === n.to || path.startsWith(n.to + "/");
+                  if (n.key === "reports" && !collapsed) return (
+                    <div key={n.to}>
+                      <button type="button" className={cn("sidebar-link relative w-full", active && "is-active")}
+                        aria-expanded={reportsOpen} onClick={() => setReportsOpen(!reportsOpen)}>
+                        <span className="nav-color-icon" data-nav="reports"><BarChart3 className="size-[18px]" /></span>
+                        <span className="flex-1 truncate text-left">{n.label}</span>
+                        {reportsOpen ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+                      </button>
+                      {reportsOpen && <div className="ml-5 border-l border-sidebar-border pl-3">
+                        {reportSections.map(([id, label]) => <Link key={id} to="/reports" search={{ section: id }}
+                          onClick={onNavigate} aria-current={active && section === id ? "page" : undefined}
+                          className={cn("block rounded-lg px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground",
+                            active && section === id && "bg-primary/10 text-primary")}>{label}</Link>)}
+                      </div>}
+                    </div>
+                  );
                   return (
                     <Link
                       key={n.to}

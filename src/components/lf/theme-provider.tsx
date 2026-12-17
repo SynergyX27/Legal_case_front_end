@@ -7,6 +7,7 @@ import { Moon, Sun } from "lucide-react";
 export type ThemeMode = "light" | "dark";
 export type AppearanceColors = {
   background: string;
+  text?: string;
   cardStart: string;
   cardEnd: string;
   accent: string;
@@ -76,6 +77,7 @@ function safeColors(value: unknown): AppearanceColors | null {
   const valid = (color: unknown): color is string => typeof color === "string" && /^#[\da-f]{6}$/i.test(color);
   if (!valid(candidate.background) || !valid(candidate.cardStart) || !valid(candidate.cardEnd) || !valid(candidate.accent)) return null;
   return {
+    text: valid(candidate.text) ? candidate.text : undefined,
     background: candidate.background,
     cardStart: candidate.cardStart,
     cardEnd: candidate.cardEnd,
@@ -142,11 +144,11 @@ function apply(theme: ThemeMode, id: PaletteId, sideStyle: SidebarStyleId, custo
   }
   if (customColors) {
     root.style.setProperty("--background", customColors.background);
-    root.style.setProperty("--foreground", readableText(customColors.background));
+    root.style.setProperty("--foreground", customColors.text || readableText(customColors.background));
     root.style.setProperty("--card", customColors.cardStart);
-    root.style.setProperty("--card-foreground", readableText(customColors.cardStart));
+    root.style.setProperty("--card-foreground", customColors.text || readableText(customColors.cardStart));
     root.style.setProperty("--popover", customColors.cardStart);
-    root.style.setProperty("--popover-foreground", readableText(customColors.cardStart));
+    root.style.setProperty("--popover-foreground", customColors.text || readableText(customColors.cardStart));
     root.style.setProperty("--primary", customColors.accent);
     root.style.setProperty("--primary-foreground", readableText(customColors.accent));
     root.style.setProperty("--ring", customColors.accent);

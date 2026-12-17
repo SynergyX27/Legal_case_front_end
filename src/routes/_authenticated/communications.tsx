@@ -1,3 +1,4 @@
+import {useOfficeUnread} from "@/components/lf/messenger";
 import {OfficeInbox} from "@/components/lf/office-inbox";
 import { AssignmentChat } from "@/components/taskboard/assignment-chat";
 import { Button } from "@/components/ui/button";
@@ -15,6 +16,7 @@ export const Route = createFileRoute("/_authenticated/communications")({
 
 function Page() {
   const me = useMe();
+  const unread=useOfficeUnread();
   const navigate = useNavigate();
   const home = me?.role === "crew" ? "/task-board" : "/dashboard";
 
@@ -29,7 +31,7 @@ function Page() {
         <span className="hidden h-7 w-px bg-border sm:block" />
         <Logo compact />
         <div className="min-w-0">
-          <h1 className="flex items-center gap-2 text-sm font-semibold sm:text-base"><MessageSquare className="size-4 text-primary"/>Messages</h1>
+          <h1 className="flex items-center gap-2 text-sm font-semibold sm:text-base"><MessageSquare className="size-4 text-primary"/>Messages {unread>0&&<span className="rounded-full bg-primary px-2 py-0.5 text-xs text-primary-foreground">{unread}</span>}</h1>
           <p className="hidden text-xs text-muted-foreground sm:block">Conversations with your case team</p>
         </div>
       </header>

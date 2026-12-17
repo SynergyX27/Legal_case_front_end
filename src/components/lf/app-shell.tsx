@@ -476,7 +476,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Sidebar collapsed={collapsed} onAppearance={openAppearance} />
         </aside>
         <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-          <SheetContent side="left" className="w-[280px] border-0 p-0" aria-describedby={undefined}>
+          <SheetContent side="left" className="workspace-mobile-nav w-[280px] border-0 p-0" aria-describedby={undefined}>
             <SheetTitle className="sr-only">Navigation menu</SheetTitle>
             <Sidebar collapsed={false} onNavigate={() => setMobileOpen(false)} onAppearance={openAppearance} />
           </SheetContent>
@@ -509,6 +509,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <Logo />
                 </div>
               )}
+              <span className="mobile-section-title">{section?.label ?? "Overview"}</span>
               <div className="layout-breadcrumb hidden items-center gap-2 text-xs sm:flex">
                 <span className="text-muted-foreground">{me.role === "customer" ? "Customer portal" : "relmm"}</span>
                 <ChevronRight className="size-3 text-muted-foreground/60" />

@@ -1,3 +1,4 @@
+import { VehiclePaySettings } from "@/components/taskboard/vehicle-pay-settings";
 import {CrewStandingPanel, useCrewStanding, metricLabels} from "./crew-standing";
 import {FieldReport} from "./field-report";
 import {PropertyDuties,dutyNames,type Duties} from "./property-duties";
@@ -94,7 +95,7 @@ type Job = {
   reviewFeedback?: string;
   workItems?: WorkItem[];
 };
-type CrewProfileTab = "Overview" | "Assignments" | "Onboarding" | "Documents" | "Performance" | "Incidents";
+type CrewProfileTab = "Overview" | "Assignments" | "Onboarding" | "Documents" | "Performance" | "Vehicle & pay" | "Incidents";
 
 type Data = {
   jobs: Job[];
@@ -1061,8 +1062,9 @@ export function TaskBoard() {
     const canManageAccount = supervisor && can(me, "crew.edit");
     const canEdit = (self || (supervisor && (can(me, "cases.edit") || canManageAccount))) &&
       (me?.role !== "manager" || can(me, "cases.edit") || canManageAccount);
-    const tabs: CrewProfileTab[] = ["Overview", "Assignments", "Onboarding", "Documents", "Performance", "Incidents"];
+    const tabs: CrewProfileTab[] = ["Overview", "Assignments", "Onboarding", "Documents", "Performance", "Vehicle & pay", "Incidents"];
     const allowedTabs = tabs.filter(tab =>
+      tab === "Vehicle & pay" ? supervisor && ["owner", "manager"].includes(me?.role || "") :
       tab === "Performance" || tab === "Incidents" ? supervisor :
         tab === "Documents" || tab === "Onboarding" ? supervisor || self : true);
     const tab = allowedTabs.includes(profileTab) ? profileTab : "Overview";
@@ -1213,6 +1215,7 @@ export function TaskBoard() {
 
             </section>
           )}
+          {tab === "Vehicle & pay" && <VehiclePaySettings key={person.id} member={person.id} />}
           {tab === "Incidents" && (
             <section className="space-y-4">
               <h3>Private incident reports</h3>

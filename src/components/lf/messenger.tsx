@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ProfileAvatar } from "./profile-avatar";
 import { Avatar } from "./ui-bits";
 import { useMe, useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui-store";
@@ -140,7 +141,7 @@ export function MessengerPanel({
                   }}
                   className="messenger-person"
                 >
-                  <Avatar name={u.name} className="size-10 rounded-2xl" />
+                  <ProfileAvatar id={u.id} name={u.name} version={u.avatarVersion} className="size-10"/>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold">{u.name}</span>
                     <span className="mt-1 block text-xs capitalize text-muted-foreground">
@@ -163,7 +164,7 @@ export function MessengerPanel({
                     setQuery("");
                   }}
                 >
-                  <Avatar name={name} className="size-11 rounded-2xl" />
+                  {c.kind==="dm" ? <ProfileAvatar id={c.members.find(id=>id!==me.id) || c.id} name={name} version={s.users.find(u=>u.id===c.members.find(id=>id!==me.id))?.avatarVersion} className="size-11"/> : <Avatar name={name} className="size-11 rounded-2xl"/>}
                   <span className="min-w-0 flex-1">
                     <span className="mb-1 flex items-center justify-between gap-2">
                       <span className="truncate text-sm font-semibold">{name}</span>
@@ -234,7 +235,7 @@ export function MessengerPanel({
             >
               <ArrowLeft />
             </Button>
-            <Avatar name={title} className="size-10 rounded-2xl" />
+            {active.kind==="dm" ? <ProfileAvatar id={active.members.find(id=>id!==me.id) || active.id} name={title} version={s.users.find(u=>u.id===active.members.find(id=>id!==me.id))?.avatarVersion}/> : <Avatar name={title}/>}
             <div className="min-w-0">
               <h3 className="truncate text-sm font-semibold">{title}</h3>
               <p className="mt-0.5 truncate text-xs text-muted-foreground">
@@ -268,10 +269,7 @@ export function MessengerPanel({
                   )}
                   <div className={cn("mb-4 flex items-end gap-2", mine && "justify-end")}>
                     {!mine && !compact && (
-                      <Avatar
-                        name={s.users.find((u) => u.id === m.by)?.name ?? "Team"}
-                        className="mb-1 size-7"
-                      />
+                      <ProfileAvatar id={m.by} name={s.users.find(u=>u.id===m.by)?.name ?? "Team"} version={s.users.find(u=>u.id===m.by)?.avatarVersion} className="mb-1 size-7"/>
                     )}
                     <div className={cn("message-bubble", mine ? "is-mine" : "is-theirs")}>
                       {!mine && (
@@ -299,7 +297,7 @@ export function MessengerPanel({
             })}
             {!active.messages.length && (
               <div className="flex min-h-44 flex-col items-center justify-center text-center">
-                <Avatar name={title} className="mb-4 size-14 rounded-2xl" />
+                {active.kind==="dm" ? <ProfileAvatar id={active.members.find(id=>id!==me.id) || active.id} name={title} version={s.users.find(u=>u.id===active.members.find(id=>id!==me.id))?.avatarVersion} className="mb-4 size-14"/> : <Avatar name={title}/>}
                 <p className="font-semibold">Say hello to {title.split(" ")[0]}</p>
                 <p className="mt-2 max-w-52 text-xs leading-relaxed text-muted-foreground">
                   Ask a question or share an update about your case.

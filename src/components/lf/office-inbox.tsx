@@ -32,9 +32,10 @@ export function OfficeInbox({userId}:{userId:string}){
    <div className="space-y-3 p-4"><h2 className="text-lg font-semibold">Office messages</h2>
     <label className="flex items-center gap-2 rounded-full bg-muted px-3"><Search className="size-4 text-muted-foreground"/><input className="h-10 min-w-0 flex-1 bg-transparent text-sm outline-none" placeholder="Search people" value={query} onChange={e=>setQuery(e.target.value)}/></label></div>
    <div className="overflow-y-auto">{people.filter(p=>p.name.toLowerCase().includes(query.toLowerCase())).map(p=><button key={p.id} onClick={()=>{select(p.id);setDraft("");pending.current=null}} className={`flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted ${selected===p.id?"bg-primary/10":""}`}>
-    <ProfileAvatar id={p.id} name={p.name} version={p.avatarVersion} className="size-12"/>
+    <span className="relative shrink-0"><ProfileAvatar id={p.id} name={p.name} version={p.avatarVersion} className="size-12"/>
+    {!!p.unread&&<span aria-label={p.unread+" unread messages"} className="absolute -right-1 -top-1 grid min-w-5 place-items-center rounded-full border-2 border-card bg-primary px-1 text-[10px] font-bold text-primary-foreground">{p.unread}</span>}</span>
     <span className="min-w-0"><strong className="block truncate text-sm">{p.name}</strong><span className="block truncate text-xs text-muted-foreground">{p.preview||"Start conversation"}</span></span>
-    {!!p.unread&&<span className="ml-auto rounded-full bg-primary px-2 py-0.5 text-xs text-primary-foreground">{p.unread}</span>}
+
    </button>)}</div>
   </aside>
   <div className={`${selected?"flex":"hidden md:flex"} min-h-0 min-w-0 flex-1 flex-col`}>

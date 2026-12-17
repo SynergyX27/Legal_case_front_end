@@ -14,6 +14,7 @@ export function ThemePicker() {
   const shownColors = colorsDraft ?? customColors ?? (selected === "relmm" && theme === "dark" ? defaultAppearanceColors : null);
   const colorFields: Array<[AppearanceColorField, string]> = [
     ["background", "Page background"],
+    ["text", "System text"],
     ["cardStart", "Card color"],
     ["cardEnd", "Card gradient end"],
     ["accent", "Accent color"],
@@ -51,6 +52,7 @@ export function ThemePicker() {
               aria-pressed={selected === p.id}
               onClick={() => {
                 setDraft(p.id);
+                setColorsDraft(null);
                 setNotice("");
               }}
               className="rounded-xl border p-3 text-left"
@@ -130,11 +132,11 @@ export function ThemePicker() {
                   <input
                     type="color"
                     aria-label={label}
-                    value={base[key]}
+                    value={base[key] || themeColors(selected, theme === "dark").text}
                     onChange={(event) => setColor(key, event.target.value)}
                     className="h-7 w-9 cursor-pointer rounded border-0 bg-transparent p-0"
                   />
-                  <span className="font-mono text-[10px] text-muted-foreground">{base[key].toUpperCase()}</span>
+                  <span className="font-mono text-[10px] text-muted-foreground">{(base[key] || themeColors(selected, theme === "dark").text).toUpperCase()}</span>
                 </span>
               </label>
             );
@@ -181,7 +183,7 @@ export function ThemePicker() {
           type="button"
           className="rounded-full bg-primary text-primary-foreground px-4 py-2 text-sm font-semibold"
           onClick={() => {
-            setAppearance(selected, selectedSidebar, colorsDraft ?? customColors);
+            setAppearance(selected, selectedSidebar, colorsDraft ?? (draft && draft !== palette ? null : customColors));
             setDraft(null);
             setSidebarDraft(null);
             setColorsDraft(null);
@@ -225,7 +227,7 @@ export function ThemePicker() {
 function ThemeSample({ id, dark, sidebarStyle, customColors }: { id: PaletteId; dark: boolean; sidebarStyle: SidebarStyleId; customColors: AppearanceColors | null }) {
   const base = themeColors(id, dark);
   const c = customColors
-    ? { ...base, bg: customColors.background, card: customColors.cardStart, primary: customColors.accent, button: customColors.accent }
+    ? { ...base, bg: customColors.background, text: customColors.text || base.text, card: customColors.cardStart, primary: customColors.accent, button: customColors.accent }
     : base;
   const side = sidebarStyleTokens(sidebarStyle);
   const cardAccents = [c.button, c.secondary, c.highlight];

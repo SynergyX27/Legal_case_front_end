@@ -144,7 +144,9 @@ function Choice({
   );
 }
 export function CasesTable() {
-  const [display, setDisplay] = useState<CaseDisplay>("table");
+  const [display, setDisplay] = useState<CaseDisplay>(() =>
+    typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches ? "card" : "table",
+  );
   const s = useStore();
   const me = useMe();
   const customer = me?.role === "customer";

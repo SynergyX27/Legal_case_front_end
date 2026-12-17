@@ -81,3 +81,84 @@
   .messenger-body.is-full { min-height: 0; height: max(360px, calc(100dvh - 220px)); }
   .messenger-conversation { min-width: 0; }
 }
+
+/* Task Board dialogs and panels must fit the visual viewport, including 320px phones. */
+@media (max-width: 767px) {
+  [role="dialog"].mobile-form-dialog {
+    position: fixed !important;
+    inset: 8px 8px auto !important;
+    width: auto !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    height: auto;
+    max-height: calc(100dvh - 16px) !important;
+    transform: none !important;
+    translate: none !important;
+    overflow: auto !important;
+    padding: 20px 16px !important;
+    border-radius: 16px;
+    box-sizing: border-box;
+    overscroll-behavior: contain;
+  }
+  [role="dialog"].tb-dialog > * { min-width: 0; }
+  [role="dialog"].tb-dialog form,
+  [role="dialog"].tb-dialog fieldset,
+  [role="dialog"].tb-dialog label { min-width: 0; }
+  [role="dialog"].tb-dialog input:not([type="checkbox"]),
+  [role="dialog"].tb-dialog select,
+  [role="dialog"].tb-dialog textarea {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    font-size: 16px !important;
+  }
+  .app-main .tb-heading { flex-direction: column; align-items: stretch; gap: 14px; }
+  .app-main .tb-heading > .tb-flex { display: flex; flex-wrap: wrap; gap: 8px; }
+  .app-main .tb-heading > .tb-flex > button { flex: 1 1 auto; min-height: 42px; }
+  .app-main .tb-subnav {
+    flex-wrap: wrap;
+    overflow: visible;
+    gap: 5px;
+    padding: 8px;
+    margin-bottom: 16px;
+  }
+  .app-main .tb-subnav button { flex: 1 1 auto; white-space: normal; }
+  [role="dialog"].tb-assignment-sheet {
+    inset: 0 0 0 auto !important;
+    width: 100vw !important;
+    max-width: 100vw !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    border-radius: 0 !important;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+  }
+  .tb-assignment-sheet .tb-assignment-details,
+  .tb-assignment-sheet .tb-assignment-details > *,
+  .tb-shell-detail .tb-assignment-details > * { min-width: 0; }
+  .tb-assignment-sheet .tb-detail-body,
+  .tb-shell-detail .tb-detail-body { padding: 16px; gap: 14px; }
+  .tb-assignment-sheet .tb-detail-body .tb-panel,
+  .tb-shell-detail .tb-detail-body .tb-panel { padding: 14px; }
+  .tb-assignment-sheet .tb-detail-tabs,
+  .tb-shell-detail .tb-detail-tabs { padding: 0 12px; gap: 8px; }
+  .tb-assignment-sheet .tb-panel-view-switch,
+  .tb-shell-detail .tb-panel-view-switch,
+  .app-main .tb-detail-mode { display: none; }
+  .tb-shell-detail.tb-pinned-detail {
+    width: 100vw !important;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+  }
+  .tb-assignment-sheet input:not([type="checkbox"]),
+  .tb-assignment-sheet select, .tb-assignment-sheet textarea,
+  .tb-shell-detail input:not([type="checkbox"]),
+  .tb-shell-detail select, .tb-shell-detail textarea {
+    font-size: 16px !important;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+}

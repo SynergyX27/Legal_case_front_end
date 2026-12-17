@@ -1,3 +1,4 @@
+import {api} from "@/lib/api";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import {
@@ -21,6 +22,21 @@ import { canMessage, canReadConversation } from "@/lib/access";
 import { conversationTitle, conversationUnread } from "@/lib/messaging";
 import { cn } from "@/lib/utils";
 
+export function useOfficeUnread(){
+ const me=useMe();
+ const [count,setCount]=useState(0);
+ useEffect(()=>{
+  if(!me||!["owner","manager","crew"].includes(me.role)){setCount(0);return;}
+  let active=true;
+  async function refresh(){if(document.hidden)return;try{
+   const r=await api<{count:number}>("/taskboard/office-unread");if(active)setCount(r.count);
+  }catch{/* Keep last known count during outages. */}}
+  void refresh();const timer=setInterval(()=>void refresh(),5000);
+  const handler=()=>void refresh();window.addEventListener("focus",handler);window.addEventListener("office-read",handler);
+  return()=>{active=false;clearInterval(timer);window.removeEventListener("focus",handler);window.removeEventListener("office-read",handler)};
+ },[me?.id,me?.role]);
+ return count;
+}
 export function MessengerPanel({
   compact = false,
   initialPerson,
@@ -297,7 +313,7 @@ export function MessengerPanel({
             })}
             {!active.messages.length && (
               <div className="flex min-h-44 flex-col items-center justify-center text-center">
-                {active.kind==="dm" ? <ProfileAvatar id={active.members.find(id=>id!==me.id) || active.id} name={title} version={s.users.find(u=>u.id===active.members.find(id=>id!==me.id))?.avatarVersion} className="mb-4 size-14"/> : <Avatar name={title}/>}
+                {active.kind==="dm" ? <ProfileAvatar id={active.members.find(id=>id!==me.id) || active.id} name={title} version={s.users.find(u=>u.id===active.members.find(id=>id!==me.id))?.avatarVersion} className="mb-4 size-14"/> : <Avatar name={title}/ >}
                 <p className="font-semibold">Say hello to {title.split(" ")[0]}</p>
                 <p className="mt-2 max-w-52 text-xs leading-relaxed text-muted-foreground">
                   Ask a question or share an update about your case.
@@ -407,10 +423,11 @@ export function FloatingMessenger() {
       document.removeEventListener("pointerdown", outside);
     };
   }, [ui.chatOpen, ui.setChatOpen]);
+  const officeUnread=useOfficeUnread();
   if (!me) return null;
   const unread = s.conversations
     .filter((c) => canReadConversation(me, c, s.users, s.cases))
-    .reduce((sum, c) => sum + conversationUnread(c, me.id, s.chatRead ?? {}), 0);
+    .reduce((sum, c) => sum + conversationUnread(c, me.id, s.chatRead ?? {}), officeUnread);
   return (
     <>
       <button

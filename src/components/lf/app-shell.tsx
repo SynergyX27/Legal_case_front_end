@@ -155,7 +155,7 @@ function TopNavigation() {
     path === item.to || path.startsWith(item.to + "/");
   const unread = s.conversations
     .filter((c) => canReadConversation(me, c, s.users, s.cases))
-    .reduce((n, c) => n + conversationUnread(c, me.id, s.chatRead ?? {}), officeUnread+propertyUnread);
+    .reduce((n, c) => n + conversationUnread(c, me.id, s.chatRead ?? {}), (me.role==="crew"?officeUnread:0)+propertyUnread);
   function link(item: (typeof navigation)[number], menu = false) {
     const body = (
       <>
@@ -247,7 +247,7 @@ function Sidebar({ collapsed, onNavigate, onAppearance }: {
   if (!me) return null;
   const unread = s.conversations
     .filter((c) => canReadConversation(me, c, s.users, s.cases))
-    .reduce((n, c) => n + conversationUnread(c, me.id, s.chatRead ?? {}), officeUnread+propertyUnread);
+    .reduce((n, c) => n + conversationUnread(c, me.id, s.chatRead ?? {}), (me.role==="crew"?officeUnread:0)+propertyUnread);
   return (
     <div className="workspace-sidebar">
       <div className={cn("sidebar-brand", collapsed && "is-collapsed")}>

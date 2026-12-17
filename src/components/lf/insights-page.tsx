@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "@tanstack/react-router";
 import { Download, BarChart3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/lf/ui-bits";
@@ -7,7 +6,7 @@ import { api } from "@/lib/api";
 import { buildReports } from "@/lib/reports";
 import { reportSections, type ReportSection } from "@/lib/report-sections";
 import { money, useMe, useStore, useVisibleCases } from "@/lib/store";
-import { cn } from "@/lib/utils";
+import { ReportCharts } from "@/components/lf/report-charts";
 
 type Person = { id:string; name:string; rank:string|null; assignments:number; completed:number;
   shifts:number; pending:number; approved:number; hours:number; drives:number; drive_minutes:number;
@@ -73,7 +72,7 @@ export function InsightsPage({section}:{section:ReportSection}) {
     case "services":
       headers=["Crew member","Assigned services","Completed"];rows=people.map(p=>[p.name,p.assignments,p.completed]);metrics=[["Assignments",total("assignments")],["Completed",total("completed")]];note="Services scheduled in the selected period. A shared assignment can count for multiple crew members.";break;
     case "crew":
-      headers=["Crew member","Standing KPI","Status","Rank","Standing adjustment","Open violations"];rows=people.map(p=>[p.name,p.score==null?"No data":p.score+"%",p.status||"—",p.rank||"Unassigned",round(p.adjustment),p.open_violations]);metrics=[["Crew members",people.length],["Open violations",total("open_violations")]];note="Standing KPI uses the rolling 30-day window and saved adjustments. Daily recovery is applied by the standing workflow in Task Board.";break;
+      headers=["Crew member","Standing KPI","Status","Rank","Standing adjustment","Open violations"];rows=people.map(p=>[p.name,p.score==null?"No data":p.score,p.status||"—",p.rank||"Unassigned",round(p.adjustment),p.open_violations]);metrics=[["Crew members",people.length],["Open violations",total("open_violations")]];note="Standing KPI uses the rolling 30-day window and saved adjustments. Daily recovery is applied by the standing workflow in Task Board.";break;
     case "violations":
       headers=["Violation type","Count"];rows=(field?.violations??[]).map(v=>[v.category||"Other",v.count]);metrics=[["Recorded",total("violations")],["Unresolved in period",total("open_violations")]];note="Violations are counted by recorded date.";break;
     case "attendance":
@@ -94,11 +93,15 @@ export function InsightsPage({section}:{section:ReportSection}) {
       headers=["Measure","Value"];metrics=[["Cases",report.total],["Completed cases",report.completed],["Service assignments",total("assignments")],["Recorded payments",money(report.paid)]];
       rows=[["Open cases",report.open],["Pending shifts",total("pending")],["Recorded violations",total("violations")],["Drives",total("drives")],["Outstanding",money(report.outstanding)]];note="Case metrics use creation dates. Field metrics use the selected period.";break;
   }
+  const chartData = section==="overview" ? {headers:["Case status","Cases"],rows:report.statuses.map(x=>[x.status,x.count])}
+    : section==="financial" ? {headers:["Invoice status","Amount (USD)"],rows:report.billing.map(x=>[x.status,x.amount])}
+    : section==="profitability" ? {headers:["Group","Revenue (USD)"],rows:(field?.profitability??[]).filter(x=>x.days>0).map(x=>[x.name,number(x.revenue)])}
+    : {headers,rows};
   const title=reportSections.find(([id])=>id===section)?.[1]??"Executive overview";
   const fieldUnavailable=needsField && (!fieldAllowed || !!error || loading || !field);
   return <>
     <PageHeader title={title} subtitle="Explore workspace activity and export the current report." actions={<Button variant="outline" disabled={!valid||fieldUnavailable} onClick={()=>exportCsv(section,headers,rows)}><Download/> Export CSV</Button>} />
-    <div className="mb-5 flex flex-wrap gap-2">{reportSections.map(([id,label])=><Link key={id} to="/reports" search={{section:id}} className={cn("rounded-full border px-3 py-1.5 text-xs font-medium",id===section?"border-primary bg-primary text-primary-foreground":"bg-card text-muted-foreground hover:text-foreground")}>{label}</Link>)}</div>
+
     <div className="mb-5 flex flex-wrap items-end gap-3 rounded-2xl border bg-card p-4">
       <label className="grid gap-1 text-xs">From<input type="date" value={start} onChange={e=>setStart(e.target.value)} className="rounded-lg border bg-background px-3 py-2 text-sm text-foreground"/></label>
       <label className="grid gap-1 text-xs">Through<input type="date" value={through} onChange={e=>setThrough(e.target.value)} className="rounded-lg border bg-background px-3 py-2 text-sm text-foreground"/></label>
@@ -110,6 +113,7 @@ export function InsightsPage({section}:{section:ReportSection}) {
     <p className="mb-4 flex items-start gap-2 text-xs text-muted-foreground"><BarChart3 className="size-4 shrink-0"/>{note}</p>
     {valid && !fieldUnavailable && <>
       <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{metrics.map(([label,value])=><div key={label} className="metric-card"><p className="metric-label">{label}</p><p className="metric-value">{value}</p></div>)}</div>
+      <ReportCharts section={section} headers={chartData.headers} rows={chartData.rows} />
       <Table key={section} headers={headers} rows={rows}/>
     </>}
   </>;

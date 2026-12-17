@@ -1,4 +1,5 @@
 import { reportSection } from "@/lib/report-sections";
+import { ReportCharts } from "@/components/lf/report-charts";
 import { InsightsPage } from "@/components/lf/insights-page";
 import { ModernSelect } from "@/components/ui/modern-select";
 import { caseAmounts } from "@/lib/case-portfolio";
@@ -115,6 +116,7 @@ function CaseReports() {
           setFilters((f) => ({ ...f, status: status === "All cases" ? [] : [status] }))
         }
       />
+      <ReportCharts section="cases" headers={["Status","Cases"]} rows={report.statuses.map(x=>[x.status,x.count])} />
       <CaseMoney cases={cases} />
       <section className="overview-card mb-6 overflow-auto">
         <h2>Matching case files</h2>

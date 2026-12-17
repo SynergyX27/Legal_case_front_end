@@ -1,9 +1,10 @@
+import {ProfileAvatar} from "@/components/lf/profile-avatar";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, MessageSquare, Search, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 
-type Message = { id: string; authorId: string; authorName: string; body: string; sentAt: string };
+type Message = { avatarVersion?:string|null; id: string; authorId: string; authorName: string; body: string; sentAt: string };
 type History = { messages: Message[]; hasOlder: boolean };
 
 function mergeMessages(existing: Message[], incoming: Message[]) {
@@ -138,7 +139,7 @@ function PrivateThread({ assignmentId, member,userId, canSend, fullScreen = fals
       {fullScreen ? (
         <header className="flex min-h-[76px] items-center gap-3 border-b px-4 sm:px-6">
           {onBack && <Button type="button" variant="ghost" size="icon" onClick={onBack} aria-label="Back to conversations"><ArrowLeft /></Button>}
-          <div className="grid size-11 shrink-0 place-items-center rounded-full bg-primary/10 font-semibold text-primary">{conversation?.name.split(/\s+/).map(part=>part[0]).slice(0,2).join("").toUpperCase() || "LF"}</div>
+          {conversation&&<ProfileAvatar id={conversation.member} name={conversation.name} version={conversation.avatarVersion} className="size-12"/>}
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-base font-semibold">{conversation?.name || "Assignment conversation"}</h2>
             <p className="truncate text-sm text-muted-foreground">{conversation?.address || conversation?.title || "Private property conversation"}</p>
@@ -187,7 +188,7 @@ function PrivateThread({ assignmentId, member,userId, canSend, fullScreen = fals
   );
 }
 
-type Row={assignment:string;member:string;name:string;title:string;address:string;unread:number;preview?:string|null;lastAt?:string|null};
+type Row={avatarVersion?:string|null;assignment:string;member:string;name:string;title:string;address:string;unread:number;preview?:string|null;lastAt?:string|null};
 type InboxPage={items:Row[];hasMore:boolean;nextOffset:number};
 const inboxPageSize=50;
 function mergeRows(...groups:Row[][]){const rows=new Map<string,Row>();for(const group of groups)for(const row of group){const key=JSON.stringify([row.assignment,row.member]);if(!rows.has(key))rows.set(key,row);}return [...rows.values()];}
@@ -213,8 +214,8 @@ export function AssignmentChat({assignmentId,userId,canSend,fullScreen=false,sid
    <div className="min-h-0 flex-1 overflow-y-auto">
      {!loading&&!rows.length&&!error&&<div className="px-6 py-14 text-center"><MessageSquare className="mx-auto mb-3 size-8 text-muted-foreground/60"/><p className="font-medium">No conversations found</p><p className="mt-1 text-sm text-muted-foreground">Try a different name, address, or keyword.</p></div>}
      {loading&&!rows.length&&!error&&<p role="status" className="px-5 py-8 text-center text-sm text-muted-foreground">Loading conversations…</p>}
-     {rows.map(r=>{const id=JSON.stringify([r.assignment,r.member]),active=id===key;return <button type="button" key={id} onClick={()=>choose(id)} aria-current={active?"true":undefined} className={`flex w-full items-start gap-3 border-b px-4 py-4 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${active?"bg-primary/5":""}`}>
-       <span className="grid size-11 shrink-0 place-items-center rounded-full bg-primary/10 text-sm font-semibold text-primary">{r.name.split(/\s+/).map(part=>part[0]).slice(0,2).join("").toUpperCase()}</span>
+     {rows.map(r=>{const id=JSON.stringify([r.assignment,r.member]),active=id===key;return <button type="button" key={id} onClick={()=>choose(id)} aria-current={active?"true":undefined} className={`flex w-full items-center gap-3 border-b px-4 py-3.5 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${active?"bg-primary/10":""}`}>
+       <ProfileAvatar id={r.member} name={r.name} version={r.avatarVersion} className="size-12"/>
        <span className="min-w-0 flex-1"><span className="flex items-center justify-between gap-2"><strong className="truncate text-sm">{r.name}</strong><time className="shrink-0 text-[11px] text-muted-foreground">{shortTime(r.lastAt)}</time></span><span className="mt-0.5 block truncate text-xs text-muted-foreground">{r.address||r.title}</span><span className="mt-1 flex items-center justify-between gap-2"><span className="truncate text-xs text-muted-foreground">{r.preview||r.title||"Assignment conversation"}</span>{r.unread>0&&<span className="grid min-h-5 min-w-5 shrink-0 place-items-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">{r.unread}</span>}</span></span>
      </button>})}
      {error&&<p role="alert" className="px-4 py-3 text-sm text-destructive">{error}</p>}

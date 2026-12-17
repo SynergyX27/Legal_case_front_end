@@ -1,3 +1,4 @@
+import {ProfilePhotoEditor} from "@/components/lf/profile-avatar";
 import { LayoutPicker } from "@/components/lf/layout-picker";
 import { PaymentMode } from "@/components/lf/payment-mode";
 import { can } from "@/lib/access";
@@ -153,7 +154,7 @@ function Page() {
             </div>
           </header>
           <div hidden={activeSection !== "account"} className="max-w-3xl space-y-5">
-            <Panel title="My account">
+            <Panel title="My account"><div className="px-5 pt-5 sm:px-7"><ProfilePhotoEditor/></div>
               <form
                 className="space-y-5 p-5 sm:p-7"
                 onSubmit={async (e) => {

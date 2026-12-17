@@ -1,3 +1,4 @@
+import {ProfileAvatar} from "./profile-avatar";
 import "@/styles/navigation-layouts.css";
 import { reportSections, reportSection } from "@/lib/report-sections";
 import { useLayoutPreference } from "@/lib/layout-preference";
@@ -370,7 +371,7 @@ function Sidebar({ collapsed, onNavigate, onAppearance }: {
           className={cn("sidebar-profile", collapsed && "justify-center")}
           aria-label="Account menu"
         >
-          <Avatar name={me.name} className="size-9 rounded-xl" />
+          <ProfileAvatar id={me.id} name={me.name} version={me.avatarVersion} className="size-9" />
           {!collapsed && (
             <>
               <div className="min-w-0 flex-1 text-left">
@@ -384,7 +385,7 @@ function Sidebar({ collapsed, onNavigate, onAppearance }: {
         <DropdownMenuContent side="top" align="start" className="w-64">
           <DropdownMenuLabel>{roleLabel(me)}</DropdownMenuLabel>
           <DropdownMenuItem onSelect={onAppearance}><Palette /> Appearance</DropdownMenuItem>
-          {canAccess(me, "settings") && (
+          {(canAccess(me, "settings") || me.role==="crew") && (
             <DropdownMenuItem onClick={() => navigate({ to: "/settings" })}>
               <Settings />
               Settings
@@ -596,7 +597,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     className="flex items-center gap-2 rounded-full p-1"
                     aria-label="Profile menu"
                   >
-                    <Avatar name={me.name} className="size-8" />
+                    <ProfileAvatar id={me.id} name={me.name} version={me.avatarVersion} className="size-8" />
                     <ChevronDown className="hidden size-3 text-muted-foreground sm:block" />
                   </button>
                 </DropdownMenuTrigger>
@@ -609,7 +610,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   {me.role === "crew" && (
                     <DropdownMenuItem onSelect={openAppearance}><Palette /> Appearance</DropdownMenuItem>
                   )}
-                  {canAccess(me, "settings") && (
+                  {(canAccess(me, "settings") || me.role==="crew") && (
                     <DropdownMenuItem onClick={() => navigate({ to: "/settings" })}>
                       <Settings />
                       Settings

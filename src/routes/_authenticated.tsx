@@ -19,7 +19,7 @@ function AuthLayout() {
   useEffect(() => {
     if (ready && (!session || me?.status !== "Active")) nav({ to: "/" });
   }, [ready, session, me?.status, nav]);
-  useEffect(()=>{if(ready && me?.role === "crew" && section !== "task-board" && section !== "communications") nav({to:"/task-board" as any});},[ready,me?.role,section,nav]);
+  useEffect(()=>{if(ready && me?.role === "crew" && section !== "task-board" && section !== "communications" && section !== "settings") nav({to:"/task-board" as any});},[ready,me?.role,section,nav]);
   if (!ready || !session || me?.status !== "Active") {
     return (
       <div className="grid min-h-dvh place-items-center bg-background px-6">
@@ -34,7 +34,7 @@ function AuthLayout() {
       </div>
     );
   }
-  const content = canAccess(me, section === "ai-insights" ? "ai" : section === "crew-performance" ? "task-board" : section) ? (
+  const content = (me.role==="crew" && section==="settings" || canAccess(me, section === "ai-insights" ? "ai" : section === "crew-performance" ? "task-board" : section)) ? (
     <Outlet />
   ) : (
     <p className="rounded-lg border bg-card p-8">

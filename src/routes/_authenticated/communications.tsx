@@ -1,3 +1,4 @@
+import {OfficeInbox} from "@/components/lf/office-inbox";
 import { AssignmentChat } from "@/components/taskboard/assignment-chat";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/lf/ui-bits";
@@ -32,8 +33,9 @@ function Page() {
           <p className="hidden text-xs text-muted-foreground sm:block">Conversations with your case team</p>
         </div>
       </header>
+      {me && ["owner","manager"].includes(me.role) && <OfficeInbox userId={me.id}/>}
       {me && ["owner", "manager", "crew", "staff"].includes(me.role) ? (
-        <AssignmentChat userId={me.id} canSend={me.role !== "manager" || !!me.permissions?.["cases.edit"]} fullScreen />
+        <AssignmentChat userId={me.id} fullScreen={false} canSend={me.role !== "manager" || !!me.permissions?.["cases.edit"]} />
       ) : (
         <div className="m-auto p-8 text-center text-sm text-muted-foreground">Messages are not available for this account.</div>
       )}

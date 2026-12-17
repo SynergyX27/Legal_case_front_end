@@ -326,7 +326,10 @@ export const useStore = create<State>((set, get) => {
         startPolling();
         return true;
       } catch (e) {
-        set({ connectionError: (e as Error).message });
+        const error = e as Error & { code?: string };
+        set({ connectionError: error.code === "CREW_MOBILE_REQUIRED"
+          ? "Crew accounts are available in the relmm mobile app only. Please download the app and sign in there."
+          : error.message });
         return false;
       }
     },

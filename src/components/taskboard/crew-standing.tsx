@@ -35,6 +35,24 @@ export const violationTypes=[
  "Incomplete duties","Missing clock-in/out","Poor work quality",
  "Communication delay","Missing location updates"
 ];
+function StandingHistory({history}:{history:StandingEvent[]}){
+ const [limit,setLimit]=useState(10);
+ const labels:Record<string,string>={adjustment:"KPI adjustment",recovery:"Daily recovery",violation:"Restriction recorded",resolved:"Restriction resolved",settings:"Settings updated",notice:"System notice"};
+ return <section className="grid gap-4 rounded-2xl border bg-card p-4 shadow-sm">
+  <div className="flex items-center justify-between gap-2"><div><h3 className="font-semibold">Standing history</h3><p className="text-xs text-muted-foreground">Recent changes and decisions</p></div><span className="rounded-full bg-muted px-3 py-1 text-xs">{history.length} events</span></div>
+  {!history.length?<p className="rounded-xl bg-muted/40 p-4 text-sm text-muted-foreground">No standing events recorded.</p>:<div className="grid gap-3">
+   {history.slice(0,limit).map(h=><article key={h.id} className="flex gap-3">
+    <div className="flex flex-col items-center"><span className={`mt-1 size-3 rounded-full ring-4 ${h.kind==="violation"?"bg-rose-500 ring-rose-500/15":h.kind==="resolved"||h.kind==="recovery"?"bg-emerald-500 ring-emerald-500/15":"bg-primary ring-primary/15"}`}/><span className="mt-2 w-px flex-1 bg-border"/></div>
+    <div className="min-w-0 flex-1 rounded-xl border bg-muted/20 p-3">
+     <div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-sm">{labels[h.kind]||h.kind}</strong>{h.amount!=null&&Number(h.amount)!==0&&<span className="rounded-full bg-primary/10 px-2 py-1 text-xs font-semibold text-primary">{Number(h.amount)>0?"+":""}{Number(h.amount)} pts</span>}</div>
+     <p className="mt-1 break-words text-sm">{h.reason}</p>
+     <time className="mt-2 block text-xs text-muted-foreground" dateTime={h.created_at}>{new Date(h.created_at).toLocaleString()}</time>
+    </div>
+   </article>)}
+   {limit<history.length&&<Button variant="outline" onClick={()=>setLimit(n=>n+10)}>Show more history</Button>}
+  </div>}
+ </section>;
+}
 export function CrewStandingPanel({member,section="all"}:{member:string;section?:"all"|"settings"|"violations"}){
  const {data,error}=useCrewStanding(member);
  const [busy,setBusy]=useState(false);
@@ -66,11 +84,15 @@ export function CrewStandingPanel({member,section="all"}:{member:string;section?
   <input className={field} name="category" list={violationListId} placeholder="Select or enter a violation type" minLength={2} maxLength={100} autoComplete="off" required/>
   <datalist id={violationListId}>{violationTypes.map(type=><option key={type} value={type}/>)}</datalist>
   <span className="text-xs text-muted-foreground">Choose a suggested type or enter a custom one.</span>
- </label><label>Reason<input className={field} name="reason" minLength={3} required/></label><label>KPI deduction<input className={field} name="deduction" type="number" min="0" max="20" step=".1" defaultValue="0" required/></label><label>Required actions (one per line)<textarea className={field} rows={3} name="requirements"/></label><Button disabled={busy}>Record violation</Button></form>
+ </label>
+ <label>Reason<input className={field} name="reason" minLength={3} required/></label><label>KPI deduction<input className={field} name="deduction" type="number" min="0" max="20" step=".1" defaultValue="0" required/></label><label>Required actions (one per line)<textarea className={field} rows={3} name="requirements"/></label><Button disabled={busy}>Record violation</Button></form>
  {data.violations.map(v=><form key={v.id} className={panel} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void send("/resolve/"+v.id,"POST",{reason:f.get("reason"),waive:true});}}><strong>{v.category}</strong><p>{v.reason}</p><label>Management resolution reason<input className={field} name="reason" minLength={3} required/></label><Button disabled={busy}>Clear restriction</Button></form>)}
  </>}
- {section==="all"&&<><section className="grid gap-2"><h3 className="font-semibold">Violation totals</h3>{data.counts.map(c=><p key={c.category}>{c.category} · 24h {c.day} · 7d {c.week} · 30d {c.month} · 365d {c.year}</p>)}</section>
- <section className="grid gap-2"><h3 className="font-semibold">Standing history</h3>{data.history.map(h=><p key={h.id} className="text-sm">{new Date(h.created_at).toLocaleString()} · {h.kind} · {h.reason}</p>)}</section>
+ {section==="all"&&<>
+ <section className="grid gap-3 rounded-2xl border bg-card p-4 shadow-sm"><div><h3 className="font-semibold">Violation totals</h3><p className="text-xs text-muted-foreground">Counts by rolling period</p></div>
+ {!data.counts.length&&<p className="text-sm text-muted-foreground">No violations recorded.</p>}
+ {data.counts.map(c=><article key={c.category} className="rounded-xl border bg-muted/20 p-3"><h4 className="text-sm font-semibold">{c.category}</h4><div className="mt-3 grid grid-cols-4 gap-2">{[["24h",c.day],["7 days",c.week],["30 days",c.month],["365 days",c.year]].map(([label,count])=><div key={label} className="rounded-lg bg-background p-2 text-center"><strong className="block text-lg tabular-nums">{count}</strong><span className="text-xs text-muted-foreground">{label}</span></div>)}</div></article>)}</section>
+ <StandingHistory history={data.history}/>
  </>}
  </section>;
 }

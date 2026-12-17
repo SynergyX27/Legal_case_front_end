@@ -70,7 +70,7 @@ import { conversationUnread } from "@/lib/messaging";
 import { CaseFormDialog } from "./case-form-dialog";
 import { InvoiceDialog } from "./invoice-dialog";
 import { ClientDialog } from "./client-dialog";
-import { FloatingMessenger } from "./messenger";
+import { FloatingMessenger, useOfficeUnread, usePropertyUnread } from "./messenger";
 import { cn } from "@/lib/utils";
 declare const __HIDE_TASK_BOARD__: boolean;
 
@@ -147,6 +147,7 @@ function TopNavigation() {
   const me = useMe(),
     s = useStore();
   const path = useRouterState({ select: (state) => state.location.pathname });
+  const officeUnread=useOfficeUnread(),propertyUnread=usePropertyUnread();
   if (!me) return null;
   const allowed = availableNavigation(me);
   const primaryKeys = me.role === "crew" ? ["task-board"] : ["dashboard", "cases", "calendar", "documents", "invoices"];
@@ -154,7 +155,7 @@ function TopNavigation() {
     path === item.to || path.startsWith(item.to + "/");
   const unread = s.conversations
     .filter((c) => canReadConversation(me, c, s.users, s.cases))
-    .reduce((n, c) => n + conversationUnread(c, me.id, s.chatRead ?? {}), 0);
+    .reduce((n, c) => n + conversationUnread(c, me.id, s.chatRead ?? {}), officeUnread+propertyUnread);
   function link(item: (typeof navigation)[number], menu = false) {
     const body = (
       <>
@@ -242,10 +243,11 @@ function Sidebar({ collapsed, onNavigate, onAppearance }: {
   const [reportsOpen, setReportsOpen] = useState(path.startsWith("/reports"));
   const section = useRouterState({ select: (state) => reportSection((state.location.search as Record<string, unknown> | undefined)?.["section"]) });
   useEffect(() => { if (path.startsWith("/reports")) setReportsOpen(true); }, [path]);
+  const officeUnread=useOfficeUnread(),propertyUnread=usePropertyUnread();
   if (!me) return null;
   const unread = s.conversations
     .filter((c) => canReadConversation(me, c, s.users, s.cases))
-    .reduce((n, c) => n + conversationUnread(c, me.id, s.chatRead ?? {}), 0);
+    .reduce((n, c) => n + conversationUnread(c, me.id, s.chatRead ?? {}), officeUnread+propertyUnread);
   return (
     <div className="workspace-sidebar">
       <div className={cn("sidebar-brand", collapsed && "is-collapsed")}>

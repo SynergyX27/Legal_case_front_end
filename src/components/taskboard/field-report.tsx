@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { DriveMapPoint, LiveDriveMap } from "@/components/taskboard/live-drive-map";
@@ -76,6 +76,7 @@ export function FieldReport({
   const [last, setLast] = useState<Report>();
   const [trips, setTrips] = useState<Trip[]>([]);
   const [trip, selectTrip] = useState("");
+  const routePanel = useRef<HTMLDivElement>(null);
   const [driveSearch,setDriveSearch]=useState(""),[driveStatus,setDriveStatus]=useState("all"),[driveFrom,setDriveFrom]=useState(""),[driveThrough,setDriveThrough]=useState(""),[drivePage,setDrivePage]=useState(1),[driveTotal,setDriveTotal]=useState(0),[driveLoading,setDriveLoading]=useState(false),[driveError,setDriveError]=useState("");
   const [points, setPoints] = useState<Point[]>([]);
   const [visits, setVisits] = useState<Visit[]>([]);
@@ -503,14 +504,17 @@ export function FieldReport({
           </div>
           <span className="rounded-full bg-muted px-3 py-1 text-xs font-semibold">{driveTotal} drives</span>
         </div>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-5 grid items-start gap-5 xl:grid-cols-[minmax(280px,0.8fr)_minmax(0,1.4fr)]">
+          <div className="min-w-0 rounded-2xl border bg-background/50 p-4">
+            <h4 className="mb-3 font-semibold">Browse drives</h4>
+        <div className="grid gap-3 grid-cols-2">
           <label className="text-sm">Search title or ID<input className={fieldInput} value={driveSearch} onChange={e=>{setDriveSearch(e.target.value);setDrivePage(1);}}/></label>
           <label className="text-sm">Status<select className={fieldInput} value={driveStatus} onChange={e=>{setDriveStatus(e.target.value);setDrivePage(1);}}><option value="all">All drives</option><option value="live">Live</option><option value="recorded">Recorded</option></select></label>
           <label className="text-sm">From<input className={fieldInput} type="date" value={driveFrom} onChange={e=>{setDriveFrom(e.target.value);setDrivePage(1);}}/></label>
           <label className="text-sm">Through<input className={fieldInput} type="date" value={driveThrough} onChange={e=>{setDriveThrough(e.target.value);setDrivePage(1);}}/></label>
         </div>
         {driveLoading?<p className="mt-4 text-sm">Loading drives…</p>:driveError?<p role="alert" className="mt-4 text-destructive">{driveError}</p>:trips.length ? (
-          <div className="mt-4 grid gap-2">
+          <div className="mt-4 grid max-h-[26rem] gap-2 overflow-y-auto overscroll-contain pr-1">
             {trips.map((item) => {
               const isSelected = trip === item.id;
               return (
@@ -518,7 +522,12 @@ export function FieldReport({
                   type="button"
                   key={item.id}
                   aria-pressed={isSelected}
-                  onClick={() => selectTrip(item.id)}
+                  onClick={() => {
+                    selectTrip(item.id);
+                    if (window.matchMedia("(max-width: 1279px)").matches) {
+                      routePanel.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }
+                  }}
                   className={`flex w-full flex-wrap items-center justify-between gap-3 rounded-xl border p-3 text-left transition-colors ${isSelected ? "border-primary bg-primary/5 ring-1 ring-primary/20" : "hover:bg-muted/40"}`}
                 >
                   <span>
@@ -545,8 +554,10 @@ export function FieldReport({
           <span className="text-sm text-muted-foreground">Page {drivePage} · {driveTotal} records</span>
           <div className="flex gap-2"><Button variant="outline" disabled={drivePage===1||driveLoading} onClick={()=>setDrivePage(p=>p-1)}>Previous</Button><Button variant="outline" disabled={driveLoading||drivePage*25>=driveTotal} onClick={()=>setDrivePage(p=>p+1)}>Next</Button></div>
         </div>
+          </div>
+          <div ref={routePanel} className="min-w-0 scroll-mt-20 xl:sticky xl:top-20">
         {selectedTrip && !driveLoading && (
-          <div className="mt-5 rounded-xl border bg-muted/20 p-4">
+          <div className="rounded-xl border bg-muted/20 p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wide text-primary">Selected drive</p>
@@ -622,6 +633,10 @@ export function FieldReport({
             )}
           </div>
         )}
+          {!selectedTrip && <div className="rounded-2xl border border-dashed p-8 text-sm text-muted-foreground">Select a drive to inspect its route on the map.</div>}
+          {driveLoading && <p className="mt-3 text-sm text-muted-foreground">Updating drive selection…</p>}
+          </div>
+        </div>
       </section>
 
       {edit && (

@@ -1,4 +1,5 @@
 export const palettes = [
+  { id: "monochrome", name: "Black & White", description: "Black buttons, white surfaces and neutral text" },
   { id: "grey", name: "Grey", description: "Original corporate grey and white · Default" },
   {
     id: "classic",
@@ -25,6 +26,10 @@ export function paletteId(value: unknown): PaletteId {
   return palettes.some((p) => p.id === value) ? (value as PaletteId) : "grey";
 }
 const values = {
+  monochrome: [
+    ["#ffffff","#ffffff","#111111","#555555","#d4d4d4","#111111","#111111","#f2f2f2","#737373","#a3a3a3"],
+    ["#171717","#242424","#f5f5f5","#b5b5b5","#404040","#eeeeee","#eeeeee","#303030","#a3a3a3","#737373"],
+  ],
   grey: [
     [
       "#f5f6f8",

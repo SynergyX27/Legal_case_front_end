@@ -37,6 +37,21 @@ export function useOfficeUnread(){
  },[me?.id,me?.role]);
  return count;
 }
+export function usePropertyUnread(){
+ const me=useMe(),[count,setCount]=useState(0);
+ useEffect(()=>{
+  if(!me||!["owner","manager","crew","staff"].includes(me.role)){setCount(0);return;}
+  let active=true;
+  async function refresh(){if(document.hidden)return;try{
+   const rows=await api<Record<string,number>>("/taskboard/chat/unread");
+   if(active)setCount(Object.values(rows).reduce((sum,n)=>sum+Math.max(0,Number(n)||0),0));
+  }catch{/* Retain last count while offline. */}}
+  void refresh();const timer=setInterval(()=>void refresh(),5000);
+  const handler=()=>void refresh();window.addEventListener("focus",handler);window.addEventListener("legalflow-assignment-chat",handler);
+  return()=>{active=false;clearInterval(timer);window.removeEventListener("focus",handler);window.removeEventListener("legalflow-assignment-chat",handler)};
+ },[me?.id,me?.role]);
+ return count;
+}
 export function MessengerPanel({
   compact = false,
   initialPerson,

@@ -442,7 +442,7 @@ export function FloatingMessenger() {
   if (!me) return null;
   const unread = s.conversations
     .filter((c) => canReadConversation(me, c, s.users, s.cases))
-    .reduce((sum, c) => sum + conversationUnread(c, me.id, s.chatRead ?? {}), officeUnread);
+    .reduce((sum, c) => sum + conversationUnread(c, me.id, s.chatRead ?? {}), me.role==="crew"?officeUnread:0);
   return (
     <>
       <button

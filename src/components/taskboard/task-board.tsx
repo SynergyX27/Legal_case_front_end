@@ -1,3 +1,4 @@
+import {ProfileAvatar} from "@/components/lf/profile-avatar";
 import { VehiclePaySettings } from "@/components/taskboard/vehicle-pay-settings";
 import {CrewStandingPanel, useCrewStanding, metricLabels} from "./crew-standing";
 import {FieldReport} from "./field-report";
@@ -2207,7 +2208,7 @@ function CrewDirectory({ data, office, today, onOpen }: {
               </div>
               <div className="flex flex-1 flex-col gap-4 px-5 pb-2">
                 <div className="-mt-4 flex items-end justify-between gap-3">
-                  <span aria-hidden="true" className={`grid size-12 place-items-center rounded-full border-2 border-card text-sm font-semibold ${color}`}>{initials}</span>
+                  <ProfileAvatar id={person.id} name={person.name} version={person.avatarVersion} className="size-12 border-2 border-card"/>
                   {person.status && <span className="tb-badge mb-1">{person.status}</span>}
                 </div>
                 <div className="grid gap-1.5">
@@ -2341,7 +2342,7 @@ function StandingCard({person,data,onReview}:{person:Data["people"][number];data
  }):[];
  return <article className="flex min-w-0 flex-col gap-4 rounded-2xl border bg-card p-5 shadow-sm">
   <header className="flex items-center gap-3">
-   <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/10 text-sm font-semibold text-primary">{initials}</span>
+   <ProfileAvatar id={person.id} name={person.name} version={person.avatarVersion}/>
    <div className="min-w-0"><h2 className="break-words font-semibold">{person.name}</h2><p className="text-xs text-muted-foreground">{lead?"Crew lead":"Crew member"}{standing?.rank?" · "+standing.rank:""}</p></div>
   </header>
   {error?<p role="alert" className="text-sm text-destructive">{error}</p>:!standing?<p className="py-10 text-sm text-muted-foreground">Loading KPI…</p>:<>

@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from "react";
 import {MessageCircle,Send,Search} from "lucide-react";
 import {api} from "@/lib/api";
 import {ProfileAvatar} from "./profile-avatar";
-type Person={id:string;name:string;avatarVersion?:string;preview?:string};
+type Person={id:string;name:string;avatarVersion?:string;preview?:string;unread?:number};
 type Message={id:string;authorId:string;authorName:string;avatarVersion?:string;body:string;sentAt:string};
 export function OfficeInbox({userId}:{userId:string}){
  const [people,setPeople]=useState<Person[]>([]),[selected,select]=useState(""),[messages,setMessages]=useState<Message[]>([]),[query,setQuery]=useState(""),[draft,setDraft]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
@@ -11,7 +11,9 @@ export function OfficeInbox({userId}:{userId:string}){
  useEffect(()=>{let active=true;
   async function load(){try{
    const rows=await api<Person[]>("/taskboard/office-crew");if(!active)return;setPeople(rows);
-   if(selected){const r=await api<{messages:Message[]}>("/taskboard/office-crew/"+encodeURIComponent(selected)+"/messages");if(active)setMessages(r.messages);}
+   if(selected){const r=await api<{messages:Message[]}>("/taskboard/office-crew/"+encodeURIComponent(selected)+"/messages");if(active){setMessages(r.messages);const last=r.messages.at(-1);
+    if(last){await api("/taskboard/office-crew/"+encodeURIComponent(selected)+"/read",{method:"POST",body:{lastMessageId:last.id}});window.dispatchEvent(new Event("office-read"));}
+   }}
    if(active)setError("");
   }catch(e){if(active)setError((e as Error).message);}}
   setMessages([]);void load();const timer=setInterval(()=>{if(!document.hidden)void load()},8000);
@@ -32,6 +34,7 @@ export function OfficeInbox({userId}:{userId:string}){
    <div className="overflow-y-auto">{people.filter(p=>p.name.toLowerCase().includes(query.toLowerCase())).map(p=><button key={p.id} onClick={()=>{select(p.id);setDraft("");pending.current=null}} className={`flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted ${selected===p.id?"bg-primary/10":""}`}>
     <ProfileAvatar id={p.id} name={p.name} version={p.avatarVersion} className="size-12"/>
     <span className="min-w-0"><strong className="block truncate text-sm">{p.name}</strong><span className="block truncate text-xs text-muted-foreground">{p.preview||"Start conversation"}</span></span>
+    {!!p.unread&&<span className="ml-auto rounded-full bg-primary px-2 py-0.5 text-xs text-primary-foreground">{p.unread}</span>}
    </button>)}</div>
   </aside>
   <div className={`${selected?"flex":"hidden md:flex"} min-h-0 min-w-0 flex-1 flex-col`}>

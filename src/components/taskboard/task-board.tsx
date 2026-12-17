@@ -312,12 +312,36 @@ export function TaskBoard() {
     }
   };
   useEffect(() => {
-    void load();
-    const i = setInterval(() => {
-      if (document.visibilityState === "visible") void load();
-    }, 30000);
-    return () => clearInterval(i);
-  }, []);
+    let active = true;
+    let inFlight = false;
+    let queued = false;
+    async function refreshBoard() {
+      if (!active) return;
+      if (inFlight) { queued = true; return; }
+      inFlight = true;
+      try { await load(); }
+      finally {
+        inFlight = false;
+        if (active && queued) { queued = false; void refreshBoard(); }
+      }
+    }
+    function refreshVisible() {
+      if (document.visibilityState === "visible") void refreshBoard();
+    }
+    void refreshBoard();
+    const timer = window.setInterval(refreshVisible, 5000);
+    window.addEventListener("focus", refreshVisible);
+    document.addEventListener("visibilitychange", refreshVisible);
+    const stream = typeof EventSource === "undefined" ? null : new EventSource("/api/taskboard/chat/events");
+    stream?.addEventListener("chat", refreshVisible);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshVisible);
+      document.removeEventListener("visibilitychange", refreshVisible);
+      stream?.close();
+    };
+  }, [batch]);
   useEffect(() => {
     const i = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(i);

@@ -12,6 +12,7 @@ import { ThemeProvider } from "@/components/lf/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 
 import "../styles.css";
+import "../styles/mobile-workspace.css";
 
 function NotFoundComponent() {
   return (

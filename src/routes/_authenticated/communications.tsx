@@ -1,3 +1,4 @@
+import {useState} from "react";
 import {useOfficeUnread} from "@/components/lf/messenger";
 import {OfficeInbox} from "@/components/lf/office-inbox";
 import { AssignmentChat } from "@/components/taskboard/assignment-chat";
@@ -17,6 +18,8 @@ export const Route = createFileRoute("/_authenticated/communications")({
 function Page() {
   const me = useMe();
   const unread=useOfficeUnread();
+  const [inbox,setInbox]=useState<"office"|"property">("office");
+  const hasOffice=!!me&&["owner","manager"].includes(me.role);
   const navigate = useNavigate();
   const home = me?.role === "crew" ? "/task-board" : "/dashboard";
 
@@ -35,12 +38,15 @@ function Page() {
           <p className="hidden text-xs text-muted-foreground sm:block">Conversations with your case team</p>
         </div>
       </header>
-      {me && ["owner","manager"].includes(me.role) && <OfficeInbox userId={me.id}/>}
-      {me && ["owner", "manager", "crew", "staff"].includes(me.role) ? (
-        <AssignmentChat userId={me.id} fullScreen={false} canSend={me.role !== "manager" || !!me.permissions?.["cases.edit"]} />
-      ) : (
+      {hasOffice&&<nav aria-label="Message inboxes" className="flex gap-2 border-b bg-card px-4 py-2">
+        {(["office","property"] as const).map(tab=><button key={tab} onClick={()=>setInbox(tab)} aria-pressed={inbox===tab} className={`rounded-full px-4 py-2 text-sm font-semibold ${inbox===tab?"bg-primary text-primary-foreground":"text-muted-foreground hover:bg-muted"}`}>{tab==="office"?"Office messages":"Property inbox"}</button>)}
+      </nav>}
+      {me&&hasOffice&&inbox==="office"&&<OfficeInbox userId={me.id}/>}
+      {me && (!hasOffice||inbox==="property") && ["owner", "manager", "crew", "staff"].includes(me.role) ? (
+        <AssignmentChat userId={me.id} fullScreen canSend={me.role !== "manager" || !!me.permissions?.["cases.edit"]} />
+      ) : !hasOffice ? (
         <div className="m-auto p-8 text-center text-sm text-muted-foreground">Messages are not available for this account.</div>
-      )}
+      ) : null}
     </main>
   );
 }

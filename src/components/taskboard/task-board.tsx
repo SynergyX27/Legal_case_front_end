@@ -109,6 +109,7 @@ type Data = {
   groups: any[];
   incidents: any[];
   managers: any[];
+  assignableOffice?: { id: string; name: string; role: string }[];
   onboardingQuestions: string[];
   limits: any;
 };
@@ -814,7 +815,7 @@ export function TaskBoard() {
                 <li key={id} className="flex items-center gap-3 py-3">
                   <span className="tb-avatar small" aria-hidden="true">{initial(p(id)?.name || "Crew")}</span>
                   <span className="min-w-0 text-sm">
-                    <b className="block">{p(id)?.name || "Crew member"}</b>
+                    <b className="block">{p(id)?.name || selected.crewNames?.[id] || data.assignableOffice?.find(p => p.id === id)?.name || "Assigned person"}</b>
                     {office && selected.leadId && id!==selected.leadId && <label><input type="checkbox" disabled={busy} checked={(selected.chatGrants?.[selected.leadId]??[]).includes(id)} onChange={e=>void mutate("/assignments/"+selected.id+"/chat-access",{member:id,enable:e.target.checked})}/>Give lead access to conversation</label>}
                     <small className="block text-muted-foreground">{id === selected.leadId ? "Crew lead" : "Crew member"}</small>
                   </span>
@@ -1465,6 +1466,13 @@ export function TaskBoard() {
       )}
       {page === "board" && !batch && (
         <>
+          {me?.role === "manager" && data.jobs.some(job => job.crew.includes(me.id)) && (
+            <section className="tb-panel space-y-3">
+              <h3>My assigned services</h3>
+              <p className="text-sm text-muted-foreground">Services assigned directly to your office account.</p>
+              <div className="tb-working-cards">{data.jobs.filter(job => job.crew.includes(me.id) && job.status !== "Cancelled").map(card)}</div>
+            </section>
+          )}
           <div className="tb-detail-mode"><PanelRight size={16}/><span>Task details</span><Select value={detailMode} onValueChange={setDetailMode}><SelectTrigger aria-label="Task details layout" className="tb-modern-select"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="slide">Slide-out panel</SelectItem><SelectItem value="pinned">Panel beside board</SelectItem></SelectContent></Select></div>
           {me?.role === "crew" ? (
             <CrewWorkSummary data={data} week={week} now={now} userId={me.id} person={me}
@@ -2970,9 +2978,10 @@ function AssignmentForm({
           ).join("\n")}
         />
       </label>
-      <h3>Assigned crew</h3>
-      {data.people
-        .filter((p) => p.status === "Active")
+      <h3>Assigned people</h3>
+      <p className="text-sm text-muted-foreground">Select crew or an office account with Task Board access.</p>
+      {[...data.people.filter(p => p.status === "Active"), ...(data.assignableOffice ?? [])]
+        .filter((p, index, all) => all.findIndex(x => x.id === p.id) === index)
         .map((p) => (
           <label className="tb-check" key={p.id}>
             <input
@@ -2984,16 +2993,16 @@ function AssignmentForm({
                 )
               }
             />
-            {p.name}
+            {p.name}{p.role ? " · Office" : ""}
           </label>
         ))}
       <label>
-        Crew lead
+        Assignment lead
         <select value={lead} onChange={(e) => setLead(e.target.value)}>
           <option value="">Select lead</option>
           {members.map((id) => (
             <option key={id} value={id}>
-              {data.people.find((p) => p.id === id)?.name}
+              {data.people.find((p) => p.id === id)?.name || data.assignableOffice?.find(p => p.id === id)?.name || job?.crewNames?.[id] || id}
             </option>
           ))}
         </select>

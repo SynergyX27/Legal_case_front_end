@@ -1,4 +1,13 @@
 import { permissionActions, eligiblePermission } from "@/lib/role-profiles";
+const categories: [string, (key: string) => boolean][] = [
+  ["Case files", k => k.startsWith("cases.") || k === "team.assign"],
+  ["Task Board", k => k.startsWith("taskboard.") || k.startsWith("crew.")],
+  ["File Manager", k => k.startsWith("files.")],
+  ["Invoicing & payments", k => k.startsWith("invoices.") || k.startsWith("payments.")],
+  ["Communication", k => k.startsWith("email.") || k.startsWith("chat.")],
+  ["Calendar & reports", k => k.startsWith("calendar.") || k.startsWith("reports.")],
+  ["Administration", () => true],
+];
 export function PermissionChecklist({
   defaults,
   overrides,
@@ -21,8 +30,13 @@ export function PermissionChecklist({
         Checked permissions are allowed within the person's case access. Uncheck to remove access.
         Individual exceptions take priority over role defaults.
       </p>
-      <div className="grid gap-2 sm:grid-cols-2">
-        {permissionActions.map(([key, label]) => (
+      {categories.map(([category], index) => {
+        const entries = permissionActions.filter(([key]) => categories.findIndex(([, matches]) => matches(key)) === index);
+        return entries.length > 0 && <section key={category} className="space-y-2 rounded-xl border p-3">
+          <h3 className="font-semibold text-sm">{category}</h3>
+          {category === "Task Board" && <p className="text-xs text-muted-foreground">Assigned services follows case manager ownership and direct assignments. Enable all cases to include other managers’ services.</p>}
+          <div className="grid gap-2 sm:grid-cols-2">
+        {entries.map(([key, label]) => (
           <label key={key} className="flex gap-2 items-start rounded-lg border p-3 text-xs">
             <input
               type="checkbox"
@@ -39,14 +53,16 @@ export function PermissionChecklist({
               }}
             />
             <span>
-              {label}
+              {key === "taskboard.view" ? "View assigned services" : key === "taskboard.view_all" ? "View services from all cases" : label}
               {overrides[key] !== undefined && (
                 <span className="block text-muted-foreground">Personal exception</span>
               )}
             </span>
           </label>
         ))}
-      </div>
+          </div>
+        </section>;
+      })}
       <button
         type="button"
         className="text-xs text-primary underline"

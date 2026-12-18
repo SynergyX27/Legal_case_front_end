@@ -503,8 +503,8 @@ export const canAccess = (subject: string | User | null | undefined, section: st
 
   if (role === "crew") return ["task-board","notifications","communications"].includes(section);
   if (section === "task-board") {
-    if(typeof subject==='string')return role==='owner'||role==='manager';
-    return role==='owner'?(!subject?.roleProfile||subject.roleProfile==='super_admin'||["crew.create","crew.edit","crew.delete"].some(key=>can(subject,key))):role==='manager'&&(!subject?.roleProfile||can(subject,'cases.details'));
+    if (typeof subject === "string") return role === "owner" || role === "manager";
+    return role === "crew" || (role !== "customer" && (can(subject, "taskboard.view") || can(subject, "taskboard.view_all")));
   }
   if (section === "permissions") return role === "owner";
   if (section === "invoices" && typeof subject !== "string") return canViewInvoices(subject);

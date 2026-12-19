@@ -2801,6 +2801,7 @@ function AssignmentForm({
   const [date, setDate] = useState(job?.date || localDate(new Date()));
   const [time, setTime] = useState(job?.time || "09:00");
   const [attendanceOverride, setAttendanceOverride] = useState(job?.attendanceManagerId || "");
+  const [managerPickerOpen, setManagerPickerOpen] = useState(false);
   const signedIn = useMe();
   const defaultApprover = standalone ? job?.managerId || signedIn?.id || "" : currentCase?.managerId || "";
   const followsLinkedCase = !standalone && followCase;
@@ -2899,20 +2900,33 @@ function AssignmentForm({
         </label>
       ) : <AssignmentCasePicker selected={selectedCase} onSelect={setSelectedCase} />}
       <div className="space-y-2">
-        <label htmlFor={followId + "-approver"}>Service attendance manager</label>
-        <div className="flex items-center gap-3 rounded-xl border bg-card p-3">
-          {(() => {
-            const manager = data.managers.find(m => m.id === (attendanceOverride || defaultApprover));
-            return manager ? <><ProfileAvatar id={manager.id} name={manager.name} version={manager.avatarVersion} />
-              <span className="text-sm font-medium">{manager.name}</span></> : <span className="text-sm text-muted-foreground">Select a case to use its manager, or choose a manager below.</span>;
-          })()}
-        </div>
-        <select id={followId + "-approver"} value={attendanceOverride} onChange={e => setAttendanceOverride(e.target.value)}>
-          <option value="">{defaultApprover ? "Use default responsible manager" : "Choose attendance manager"}</option>
-          {data.managers.filter(m => m.role === "manager" || m.id === defaultApprover).map(m =>
-            <option key={m.id} value={m.id}>{m.name}</option>)}
-        </select>
-        <small>Reviews and approves attendance for this service. Defaults to the responsible case manager.</small>
+        <label id={followId + "-approver-label"}>Service attendance manager</label>
+        {(() => {
+          const selectedId = attendanceOverride || defaultApprover;
+          const manager = data.managers.find(m => m.id === selectedId);
+          return <div className="relative">
+            <button type="button" aria-labelledby={followId + "-approver-label"}
+              aria-expanded={managerPickerOpen} disabled={busy}
+              className="flex w-full items-center gap-3 rounded-xl border bg-card p-3 text-left"
+              onClick={() => setManagerPickerOpen(open => !open)}>
+              {manager && <ProfileAvatar id={manager.id} name={manager.name} version={manager.avatarVersion} className="size-9" />}
+              <span className="flex-1 text-sm font-medium">{manager?.name || (selectedId ? "Responsible manager" : "Select a case or manager")}</span>
+              <ChevronRight className={`size-4 ${managerPickerOpen ? "rotate-90" : ""}`} />
+            </button>
+            {managerPickerOpen && <div className="mt-1 max-h-56 overflow-y-auto rounded-xl border bg-card p-1" role="group" aria-label="Attendance managers">
+              {defaultApprover && <button type="button" className="block w-full rounded-lg p-2 text-left text-xs text-muted-foreground"
+                onClick={() => { setAttendanceOverride(""); setManagerPickerOpen(false); }}>Use case / service manager (default)</button>}
+              {data.managers.filter(m => m.role === "manager" || m.id === defaultApprover).map(m =>
+                <button type="button" key={m.id} className="flex w-full items-center gap-3 rounded-lg p-2 text-left hover:bg-muted"
+                  aria-pressed={selectedId === m.id} onClick={() => { setAttendanceOverride(m.id); setManagerPickerOpen(false); }}>
+                  <ProfileAvatar id={m.id} name={m.name} version={m.avatarVersion} className="size-8" />
+                  <span className="flex-1 text-sm">{m.name}</span>
+                  {selectedId === m.id && <CheckCircle2 className="size-4 text-primary" />}
+                </button>)}
+            </div>}
+          </div>;
+        })()}
+        <small>Defaults to the case manager. Choose another manager if needed to review and approve attendance for this service.</small>
       </div>
       <label>
         Service title

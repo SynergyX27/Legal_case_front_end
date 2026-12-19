@@ -3299,20 +3299,27 @@ function TimeReport({
               : entries.map((t) => (
                   <tr key={t.id}>
                     <td>
-                      <div className="font-medium">{data.people.find((p) => p.id === t.user_id)?.name || "Crew member"}</div>
-                      <small className="block pt-0.5 text-xs text-muted-foreground">
-                        {t.assignment_id
-                          ? data.jobs.find((j) => j.id === t.assignment_id)?.title
-                          : "Working day"}
-                      </small>
+                      {(() => {
+                        const person = data.people.find(p => p.id === t.user_id);
+                        return <div className="flex items-center gap-3">
+                          <ProfileAvatar id={t.user_id} name={person?.name || "Crew member"} version={person?.avatarVersion}
+                            className="size-10 ring-2 ring-border" />
+                          <div className="min-w-0">
+                            <div className="font-semibold">{person?.name || "Crew member"}</div>
+                            <small className="block text-xs text-muted-foreground">
+                              {t.assignment_id ? data.jobs.find(j => j.id === t.assignment_id)?.title || "Case hours" : "Working day"}
+                            </small>
+                          </div>
+                        </div>;
+                      })()}
                     </td>
                     <td>
-                      {new Date(t.started_at).toLocaleString()}
-                      <small className="block pt-0.5 text-xs text-muted-foreground">
-                        {t.ended_at ? new Date(t.ended_at).toLocaleString() : "Running"}
-                      </small>
+                      <div className="space-y-1 whitespace-nowrap text-xs tabular-nums">
+                        <div><span className="mr-2 text-muted-foreground">In</span>{new Date(t.started_at).toLocaleString()}</div>
+                        <div><span className="mr-2 text-muted-foreground">Out</span>{t.ended_at ? new Date(t.ended_at).toLocaleString() : "Running"}</div>
+                      </div>
                     </td>
-                    <td className="whitespace-nowrap font-medium tabular-nums">{hours(t, now).toFixed(2)} h</td>
+                    <td className="whitespace-nowrap"><span className="inline-flex items-center gap-1.5 rounded-lg bg-primary/10 px-2.5 py-1.5 font-semibold tabular-nums text-primary"><Clock size={14} />{hours(t, now).toFixed(2)} h</span></td>
                     <td>
                       <span className={`inline-flex whitespace-nowrap rounded-full px-2 py-1 text-xs font-medium ${t.status === "Pending"
                         ? "bg-amber-500/15 text-amber-800 dark:text-amber-200"

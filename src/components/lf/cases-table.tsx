@@ -480,7 +480,7 @@ export function CasesTable() {
                   (u) =>
                     u.role === "staff" &&
                     u.status === "Active" &&
-                    (me?.role === "owner" || u.managerId === me?.id),
+                    (me?.role === "owner" || me?.role === "manager"),
                 )
                 .map((u) => (
                   <option key={u.id} value={u.id}>

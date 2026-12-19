@@ -77,6 +77,7 @@ type Job = {
   id: string;
   caseId: string | null;
   managerId?: string;
+  attendanceManagerId?: string;
   location?: ServiceLocation;
   serviceInvoiceId?: string;
   title: string;
@@ -397,7 +398,8 @@ export function TaskBoard() {
     me?.role === "owner" || (me?.role === "manager" && c(j)?.managerId === me.id);
   const assignmentLocked = (j: Job) =>
     j.status === "Completed" && !!j.editUntil && new Date(j.editUntil).getTime() <= now;
-  const canProfile = (p: any) => me?.role === "owner" || p.manager_id === me?.id;
+  const canProfile = (p: any) => me?.role === "owner" || p.manager_id === me?.id ||
+    (me?.role === "manager" && data?.jobs.some(j => j.crew.includes(p.id) && j.attendanceManagerId === me.id));
   const clock = (action: string, assignmentId?: string, confirm = false) =>
     mutate("/clock", { action, assignmentId, confirm,...(action==="break"?{breakMinutes}:{}) });
   async function openFile(f: any) {
@@ -1143,7 +1145,7 @@ export function TaskBoard() {
                 <dd className="break-words text-sm font-medium">{value || "—"}</dd>
               </div>)}
             </dl>
-            {manager && <p className="tb-info">Day attendance approver: <strong>{manager.name}</strong>. Case hours go to the responsible case manager.</p>}
+            <p className="tb-info">Attendance approvers are selected on each service.</p>
             <dl className="flex flex-wrap justify-between gap-4 border-y py-4">
               <div><dt className="text-xs text-muted-foreground">Assignments</dt><dd className="text-lg font-semibold">{jobs.length}</dd></div>
               {(supervisor || self) && <div><dt className="text-xs text-muted-foreground">Onboarding</dt><dd className="text-lg font-semibold">{data.onboardingQuestions.length ? Math.round(answered / data.onboardingQuestions.length * 100) + "%" : "—"}</dd></div>}
@@ -1156,22 +1158,12 @@ export function TaskBoard() {
                   phone: label(d, "phone"),
                   area: label(d, "area"),
                   ...(canManageAccount ? { name: label(d, "name"), status: label(d, "status"), arrangement: label(d, "arrangement") } : {}),
-                  ...(canManageAccount && me?.role === "owner" && label(d, "managerId") && label(d, "managerId") !== person.manager_id
-                    ? { managerId: label(d, "managerId") } : {}),
                 }))}>
                   {canManageAccount && <>
                     <label>Full name<input name="name" required maxLength={200} defaultValue={person.name} /></label>
                     <label>Account status<select name="status" defaultValue={person.status}><option>Active</option><option>Inactive</option></select></label>
                     <label>Crew arrangement<select name="arrangement" defaultValue={arrangement}><option>Individual</option><option>Own crew lead</option><option>Office crew lead</option></select></label>
                   </>}
-                  {canManageAccount && me?.role === "owner" && (
-                    <label>Attendance manager
-                      <select name="managerId" defaultValue={person.manager_id}>
-                        {!manager && <option value={person.manager_id}>Current attendance manager</option>}
-                        {data.managers.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}
-                      </select>
-                    </label>
-                  )}
                   <label>Contact number<input name="phone" type="tel" maxLength={60} defaultValue={person.phone} /></label>
                   <label>Service areas<input name="area" maxLength={500} defaultValue={person.data.area} /></label>
                   <Button className="justify-self-start" disabled={busy}>Save changes</Button>
@@ -1943,18 +1935,6 @@ export function TaskBoard() {
                   <option>Office crew lead</option>
                 </select>
               </label>
-              <label>
-                Attendance manager
-                <select name="managerId" defaultValue={me?.id}>
-                  {data.managers
-                    .filter((m) => me?.role === "owner" || m.id === me?.id)
-                    .map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name}
-                      </option>
-                    ))}
-                </select>
-              </label>
               <p className="tb-muted">
                 A real crew login will be created. Share credentials securely.
               </p>
@@ -2594,6 +2574,7 @@ function CrewClockSummary({ userId, onBack }: { userId: string; onBack: () => vo
 function ArrowLeftIcon() { return <ChevronLeft size={16} aria-hidden="true" />; }
 
 type AssignmentCase = {
+  managerId?: string;
   id: string;
   number: string;
   clientId?: string | null;
@@ -2771,6 +2752,8 @@ function AssignmentForm({
   const [followCase, setFollowCase] = useState(job?.followCase ?? false);
   const [date, setDate] = useState(job?.date || localDate(new Date()));
   const [time, setTime] = useState(job?.time || "09:00");
+  const [attendanceOverride, setAttendanceOverride] = useState(job?.attendanceManagerId || "");
+  const defaultApprover = standalone ? job?.managerId || "" : currentCase?.managerId || "";
   const followsLinkedCase = !standalone && followCase;
   const scheduledDate = followsLinkedCase ? currentCase?.date || "" : date;
   const scheduledTime = followsLinkedCase ? currentCase?.time || "09:00" : time;
@@ -2803,6 +2786,7 @@ function AssignmentForm({
         }
         const ok = await onSave({
           workItems: items,
+          attendanceManagerId: attendanceOverride || defaultApprover || undefined,
           caseId: standalone ? null : linkedCase!.id,
           ...(standalone ? { location: {
             clientId: job?.location?.clientId || label(d, "locationClient"),
@@ -2865,6 +2849,14 @@ function AssignmentForm({
           <input value={[currentCase?.number ?? linkedCase?.number, currentCase?.tenant].filter(Boolean).join(" · ")} readOnly />
         </label>
       ) : <AssignmentCasePicker selected={selectedCase} onSelect={setSelectedCase} />}
+      <label>
+        Attendance manager
+        <select value={attendanceOverride} onChange={e => setAttendanceOverride(e.target.value)}>
+          <option value="">{defaultApprover ? "Default — " + (data.managers.find(m => m.id === defaultApprover)?.name || "case manager") : "Default to case manager / service owner"}</option>
+          {data.managers.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+        </select>
+        <small>Reviews and approves attendance hours for this service. Defaults to the case manager. Select another manager if needed.</small>
+      </label>
       <label>
         Service title
         <input name="title" defaultValue={job?.title} required maxLength={200} />

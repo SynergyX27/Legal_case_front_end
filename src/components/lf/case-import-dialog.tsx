@@ -21,6 +21,7 @@ export function CaseImportDialog() {
     [defaults, setDefaults] = useState({
       clientId: "",
       staffId: "",
+      managerId: "",
       status: "Pending",
       custom: {} as Record<string, string | number | boolean>,
     });
@@ -29,10 +30,10 @@ export function CaseImportDialog() {
     (u) =>
       u.role === "staff" &&
       u.status === "Active" &&
-      (me?.role === "owner" || (me?.role === "manager" ? u.managerId === me.id : u.id === me?.id)),
+      (me?.role === "owner" || me?.role === "manager" || u.id === me?.id),
   );
   const select = (
-    key: "clientId" | "staffId" | "status",
+    key: "clientId" | "staffId" | "managerId" | "status",
     label: string,
     options: { id: string; name: string }[],
   ) => (
@@ -60,7 +61,7 @@ export function CaseImportDialog() {
     const url = URL.createObjectURL(
       new Blob(
         [
-          "Case Number,Tenant,Customer,Assigned Staff,Plaintiff,Apartment Community,Neighborhood,Address,County,City,State,Zip,Money Owed,Status,Setout Date,Setout Time\r\n",
+          "Case Number,Tenant,Customer,Assigned Staff,Assigned Manager,Plaintiff,Apartment Community,Neighborhood,Address,County,City,State,Zip,Money Owed,Status,Setout Date,Setout Time\r\n",
         ],
         { type: "text/csv;charset=utf-8" },
       ),
@@ -98,7 +99,7 @@ export function CaseImportDialog() {
           <p className="text-sm text-muted-foreground">
             Upload CSV or XLSX with a header row and up to 1,000 cases. Case Number and Tenant are
             required columns. Use YYYY-MM-DD dates and HH:mm times. Customer and staff values can be
-            IDs, usernames or unique names. The manager follows the staff member’s team.
+            IDs, usernames or unique names. Select the case manager separately from the staff member.
           </p>
           <Button variant="outline" onClick={template}>
             Download CSV template
@@ -120,6 +121,7 @@ export function CaseImportDialog() {
               s.clients.map((c) => ({ id: c.id, name: c.company || c.name })),
             )}
             {select("staffId", "Default staff", staff)}
+            {me?.role === "owner" && select("managerId", "Default case manager", s.users.filter(u => u.role === "manager" && u.status === "Active"))}
             {select(
               "status",
               "Default status",

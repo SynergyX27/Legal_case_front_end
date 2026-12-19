@@ -249,9 +249,8 @@ export function CaseForm({
     (u) =>
       u.role === "staff" &&
       u.status === "Active" &&
-      (u.id === editing?.staffId ||
-        me?.role === "owner" ||
-        (me?.role === "manager" ? u.managerId === me.id : u.id === me?.id)),
+      (u.id === editing?.staffId || me?.role === "owner" ||
+        me?.role === "manager" || u.id === me?.id),
   );
   const blank = (): Case => ({
     id: uid("case"),
@@ -269,7 +268,7 @@ export function CaseForm({
     serviceDate: iso(new Date(Date.now() + 3 * 864e5)),
     serviceTime: "10:00",
     staffId: staff[0]?.id ?? "",
-    managerId: staff[0]?.managerId ?? "",
+    managerId: me?.role === "manager" ? me.id : "",
     serviceLocation: "Residence",
     instructions: "",
     fee: 0,
@@ -642,7 +641,6 @@ export function CaseForm({
               setC((p) => ({
                 ...p,
                 staffId: v,
-                managerId: s.users.find((u) => u.id === v)?.managerId ?? "",
               }))
             }
             items={staff.map((u) => ({ v: u.id, l: u.name }))}
@@ -653,9 +651,9 @@ export function CaseForm({
             Primary assignments are managed by the owner. Use Assign team for additional staff.
           </p>
         )}
-        <F label="Assigned Manager (from staff team)">
+        <F label="Case manager">
           <Sel
-            disabled
+            disabled={me?.role === "manager" || (!!editing && me?.role !== "owner")}
             value={c.managerId}
             onChange={(v) => set("managerId", v)}
             items={s.users
@@ -663,6 +661,9 @@ export function CaseForm({
               .map((u) => ({ v: u.id, l: u.name }))}
           />
         </F>
+        <p className="text-xs text-muted-foreground sm:col-span-2">
+          The case manager is the default attendance approver for new services. You can choose a different attendance manager when creating or editing each service.
+        </p>
         <F label="Service Location">
           <Input
             value={c.serviceLocation}

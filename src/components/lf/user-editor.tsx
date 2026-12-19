@@ -28,7 +28,7 @@ export const blankUser = (role: Role = "customer"): UserDraft => ({
       : role === "manager"
         ? "manager"
         : role === "staff"
-          ? "crew_1"
+          ? "office_staff"
           : undefined,
 });
 export function UserFields({
@@ -210,30 +210,6 @@ export function OwnerUserForm({
           Only an owner can create users or assign these roles.
         </p>
       </div>
-      {role === "staff" && (
-        <div className="space-y-2">
-          <Label htmlFor="new-staff-manager">Responsible manager</Label>
-          <ModernSelect
-            id="new-staff-manager"
-            required
-            className="h-10 w-full rounded-xl border bg-card px-3 text-sm"
-            value={draft.managerId ?? ""}
-            onChange={(e) => setDraft({ ...draft, managerId: e.target.value })}
-          >
-            <option value="">Select a manager</option>
-            {s.users
-              .filter((u) => u.role === "manager" && u.status === "Active")
-              .map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name}
-                </option>
-              ))}
-          </ModernSelect>
-          <p className="text-xs text-muted-foreground">
-            Create a manager account first. New cases will automatically use this manager.
-          </p>
-        </div>
-      )}
       {role !== "customer" && draft.roleProfile !== "super_admin" && (
         <PermissionChecklist
           baseRole={role}

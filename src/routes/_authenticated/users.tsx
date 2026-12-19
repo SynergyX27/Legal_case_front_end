@@ -28,7 +28,6 @@ function Page() {
     [profile, setProfile] = useState<string | undefined>(),
     [overrides, setOverrides] = useState<Record<string, boolean>>({}),
     [status, setStatus] = useState<User["status"]>("Active"),
-    [managerId, setManagerId] = useState(""),
     [password, setPassword] = useState(""),
     [email, setEmail] = useState(""),
     [phone, setPhone] = useState(""),
@@ -123,7 +122,7 @@ function Page() {
                 <td className="p-4">{roleLabel(u)}</td>
                 <td className="p-4">
                   {u.role === "staff"
-                    ? s.users.find((m) => m.id === u.managerId)?.name || "Needs manager"
+                    ? "Assigned per case"
                     : s.clients.find((c) => c.id === u.clientId)?.company || "—"}
                 </td>
                 <td className="p-4">
@@ -142,7 +141,6 @@ function Page() {
                       setOverrides(u.permissionOverrides || {});
                       setStatus(u.status);
                       setPassword("");
-                      setManagerId(u.managerId ?? "");
                     }}
                   >
                     <ShieldCheck />
@@ -187,7 +185,7 @@ function Page() {
                   phone,
                   status,
                   password: password || undefined,
-                  managerId: role === "staff" ? managerId : undefined,
+                  
                   updatedAt: editing.updatedAt,
                 });
                 if (error) toast.error(error);
@@ -272,31 +270,6 @@ function Page() {
                 <option>Inactive</option>
               </ModernSelect>
             </div>
-            {role === "staff" && (
-              <div className="space-y-2">
-                <Label htmlFor="access-manager">Responsible manager</Label>
-                <ModernSelect
-                  id="access-manager"
-                  required
-                  value={managerId}
-                  onChange={(e) => setManagerId(e.target.value)}
-                  className="h-10 w-full rounded-xl border bg-card px-3 text-sm"
-                >
-                  <option value="">Select a manager</option>
-                  {s.users
-                    .filter((u) => u.role === "manager" && u.status === "Active")
-                    .map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.name}
-                      </option>
-                    ))}
-                </ModernSelect>
-                <p className="text-xs text-muted-foreground">
-                  Changing the manager also moves this staff member’s existing cases to that
-                  manager.
-                </p>
-              </div>
-            )}
             {!(role === "owner" && (!profile || profile === "super_admin")) &&
               editing?.id !== me?.id && (
                 <PermissionChecklist

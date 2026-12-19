@@ -49,7 +49,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe("one case form in two presentations", () => {
-  it("allows permitted staff and automatically selects their manager", async () => {
+  it("allows permitted staff and requires an independent case manager", async () => {
     const staff: User = {
       ...owner,
       id: "staff",
@@ -64,7 +64,9 @@ describe("one case form in two presentations", () => {
     render(<CaseForm presentation="page" onCancel={() => {}} onSaved={() => {}} />);
     fireEvent.change(screen.getByLabelText("Case Number"), { target: { value: "STAFF-1" } });
     fireEvent.change(screen.getByLabelText("Tenant *"), { target: { value: "Tenant" } });
-    expect(screen.getByLabelText("Assigned Manager (from staff team)")).toBeDisabled();
+    expect(screen.getByLabelText("Case manager")).not.toBeDisabled();
+    fireEvent.keyDown(screen.getByLabelText("Case manager"), {key:"Enter"});
+    fireEvent.keyDown(screen.getByRole("option", {name:"Manager"}), {key:"Enter"});
     fireEvent.keyDown(screen.getByLabelText("Property state *"), {key:"Enter"});
     fireEvent.keyDown(screen.getByRole("option", {name: "Georgia"}), {key:"Enter"});
     fireEvent.click(screen.getByRole("button", { name: "Create case" }));

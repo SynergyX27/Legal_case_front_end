@@ -110,7 +110,7 @@ type Data = {
   groups: any[];
   incidents: any[];
   managers: any[];
-  assignableOffice?: { id: string; name: string; role: string }[];
+  assignableOffice?: { id: string; name: string; role: string; avatarVersion?: string | null }[];
   onboardingQuestions: string[];
   limits: any;
 };
@@ -2702,6 +2702,63 @@ function OnsiteMilestones({
   );
 }
 
+function AssignmentPeoplePicker({ people, office, selected, disabled, onChange }: {
+  people: { id: string; name: string; avatarVersion?: string | null; data?: { area?: string; arrangement?: string } }[];
+  office: { id: string; name: string; role: string; avatarVersion?: string | null }[];
+  selected: string[];
+  disabled: boolean;
+  onChange: (ids: string[]) => void;
+}) {
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("all");
+  const [limit, setLimit] = useState(30);
+  const all = [
+    ...people.map(p => ({ ...p, category: "Crew", detail: [p.data?.arrangement, p.data?.area].filter(Boolean).join(" · ") })),
+    ...office.filter(p => !people.some(c => c.id === p.id)).map(p => ({ ...p, category: "Office", detail: p.role })),
+  ].filter((p, i, list) => list.findIndex(x => x.id === p.id) === i);
+  const term = search.trim().toLowerCase();
+  const visible = all.filter(p => (category === "all" || p.category === category) &&
+    [p.name, p.detail, p.category].some(v => v?.toLowerCase().includes(term)))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const toggle = (id: string) => onChange(selected.includes(id) ? selected.filter(x => x !== id) : [...selected, id]);
+  return <fieldset className="min-w-0 space-y-3 rounded-xl border p-4">
+    <legend className="px-1 font-semibold">Assigned people</legend>
+    <p className="text-sm text-muted-foreground">Search and select crew or office accounts for this service.</p>
+    <div className="flex flex-wrap gap-2" role="group" aria-label="People category">
+      {["all", "Crew", "Office"].map(c => <Button key={c} type="button" size="sm"
+        variant={category === c ? "default" : "outline"} aria-pressed={category === c}
+        onClick={() => { setCategory(c); setLimit(30); }}>{c === "all" ? "All people" : c}</Button>)}
+    </div>
+    <input aria-label="Search assigned people" placeholder="Search name, role or area…"
+      value={search} onChange={e => { setSearch(e.target.value); setLimit(30); }} />
+    <div className="rounded-lg border bg-muted/20 p-3">
+      <p className="text-sm font-semibold">Selected · {selected.length}</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {selected.map(id => {
+          const p = all.find(x => x.id === id);
+          return <button type="button" key={id} disabled={disabled} onClick={() => toggle(id)}
+            aria-label={`Remove ${p?.name || "assigned person"}`}
+            className="inline-flex items-center gap-2 rounded-full border bg-card px-2 py-1 text-xs">
+            <ProfileAvatar id={id} name={p?.name || "Assigned person"} version={p?.avatarVersion} className="size-6 text-[10px]" />
+            {p?.name || "Assigned person"} <span aria-hidden>×</span>
+          </button>;
+        })}
+        {!selected.length && <span className="text-xs text-muted-foreground">No people selected yet.</span>}
+      </div>
+    </div>
+    <p className="text-xs text-muted-foreground">{visible.length} people found</p>
+    <div className="max-h-64 overflow-y-auto rounded-lg border" aria-label="Available people">
+      {visible.slice(0, limit).map(p => <label key={p.id} className="flex cursor-pointer items-center gap-3 border-b px-3 py-2 last:border-b-0">
+        <input type="checkbox" disabled={disabled} checked={selected.includes(p.id)} onChange={() => toggle(p.id)} />
+        <ProfileAvatar id={p.id} name={p.name} version={p.avatarVersion} className="size-9" />
+        <span className="min-w-0 flex-1"><span className="block text-sm font-medium">{p.name}</span>
+          <span className="block text-xs text-muted-foreground">{[p.category, p.detail].filter(Boolean).join(" · ")}</span></span>
+      </label>)}
+      {!visible.length && <p className="p-4 text-sm text-muted-foreground">No matching people.</p>}
+    </div>
+    {visible.length > limit && <Button type="button" variant="outline" size="sm" onClick={() => setLimit(n => n + 30)}>Show more</Button>}
+  </fieldset>;
+}
 function AssignmentForm({
   data,
   job,
@@ -2970,24 +3027,16 @@ function AssignmentForm({
           ).join("\n")}
         />
       </label>
-      <h3>Assigned people</h3>
-      <p className="text-sm text-muted-foreground">Select crew or an office account with Task Board access.</p>
-      {[...data.people.filter(p => p.status === "Active"), ...(data.assignableOffice ?? [])]
-        .filter((p, index, all) => all.findIndex(x => x.id === p.id) === index)
-        .map((p) => (
-          <label className="tb-check" key={p.id}>
-            <input
-              type="checkbox"
-              checked={members.includes(p.id)}
-              onChange={(e) =>
-                setMembers(
-                  e.target.checked ? [...members, p.id] : members.filter((id) => id !== p.id),
-                )
-              }
-            />
-            {p.name}{p.role ? " · Office" : ""}
-          </label>
-        ))}
+      <AssignmentPeoplePicker
+        people={data.people.filter(p => p.status === "Active")}
+        office={data.assignableOffice ?? []}
+        selected={members}
+        disabled={busy}
+        onChange={ids => {
+          setMembers(ids);
+          if (lead && !ids.includes(lead)) setLead("");
+        }}
+      />
       <label>
         Assignment lead
         <select value={lead} onChange={(e) => setLead(e.target.value)}>

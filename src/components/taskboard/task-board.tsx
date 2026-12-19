@@ -115,10 +115,7 @@ type Data = {
   limits: any;
 };
 function canReviewTime(data: Data, user: { id: string; role: string } | null | undefined, entry: Data["times"][number]) {
-  return user?.role === "owner" || (user?.role === "manager" &&
-    (entry.assignment_id
-      ? data.jobs.some(job => job.id === entry.assignment_id)
-      : data.people.some(person => person.id === entry.user_id && person.manager_id === user.id)));
+  return user?.role === "manager" && !!entry.attendance_approver && entry.attendance_approver === user.id;
 }
 
 function hasUnapprovedCaseHours(entries: Data["times"], day: Data["times"][number], now: number) {

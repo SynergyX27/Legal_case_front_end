@@ -2702,33 +2702,22 @@ function OnsiteMilestones({
   );
 }
 
-function AssignmentPeoplePicker({ people, office, selected, disabled, onChange }: {
+function AssignmentPeoplePicker({ people, selected, disabled, onChange }: {
   people: { id: string; name: string; avatarVersion?: string | null; data?: { area?: string; arrangement?: string } }[];
-  office: { id: string; name: string; role: string; avatarVersion?: string | null }[];
   selected: string[];
   disabled: boolean;
   onChange: (ids: string[]) => void;
 }) {
   const [search, setSearch] = useState("");
-  const [category, setCategory] = useState("all");
   const [limit, setLimit] = useState(30);
-  const all = [
-    ...people.map(p => ({ ...p, category: "Crew", detail: [p.data?.arrangement, p.data?.area].filter(Boolean).join(" · ") })),
-    ...office.filter(p => !people.some(c => c.id === p.id)).map(p => ({ ...p, category: "Office", detail: p.role })),
-  ].filter((p, i, list) => list.findIndex(x => x.id === p.id) === i);
+  const all = people.map(p => ({ ...p, detail: [p.data?.arrangement, p.data?.area].filter(Boolean).join(" · ") }));
   const term = search.trim().toLowerCase();
-  const visible = all.filter(p => (category === "all" || p.category === category) &&
-    [p.name, p.detail, p.category].some(v => v?.toLowerCase().includes(term)))
+  const visible = all.filter(p => [p.name, p.detail].some(v => v?.toLowerCase().includes(term)))
     .sort((a, b) => a.name.localeCompare(b.name));
   const toggle = (id: string) => onChange(selected.includes(id) ? selected.filter(x => x !== id) : [...selected, id]);
   return <fieldset className="min-w-0 space-y-3 rounded-xl border p-4">
-    <legend className="px-1 font-semibold">Assigned people</legend>
-    <p className="text-sm text-muted-foreground">Search and select crew or office accounts for this service.</p>
-    <div className="flex flex-wrap gap-2" role="group" aria-label="People category">
-      {["all", "Crew", "Office"].map(c => <Button key={c} type="button" size="sm"
-        variant={category === c ? "default" : "outline"} aria-pressed={category === c}
-        onClick={() => { setCategory(c); setLimit(30); }}>{c === "all" ? "All people" : c}</Button>)}
-    </div>
+    <legend className="px-1 font-semibold">Assigned crew members</legend>
+    <p className="text-sm text-muted-foreground">Select the crew members who will perform this service.</p>
     <input aria-label="Search assigned people" placeholder="Search name, role or area…"
       value={search} onChange={e => { setSearch(e.target.value); setLimit(30); }} />
     <div className="rounded-lg border bg-muted/20 p-3">
@@ -2751,7 +2740,7 @@ function AssignmentPeoplePicker({ people, office, selected, disabled, onChange }
       {visible.slice(0, limit).map(p => <div key={p.id} className="tb-people-row">
         <ProfileAvatar id={p.id} name={p.name} version={p.avatarVersion} className="size-8 text-xs" />
         <span className="tb-people-name"><strong>{p.name}</strong>
-          <small>{[p.category, p.detail].filter(Boolean).join(" · ")}</small></span>
+          <small>{p.detail || "Crew member"}</small></span>
         <button type="button" role="switch" aria-checked={selected.includes(p.id)}
           aria-label={`Assign ${p.name}`} disabled={disabled}
           className="tb-people-toggle" onClick={() => toggle(p.id)}><span /></button>
@@ -2812,7 +2801,8 @@ function AssignmentForm({
   const [date, setDate] = useState(job?.date || localDate(new Date()));
   const [time, setTime] = useState(job?.time || "09:00");
   const [attendanceOverride, setAttendanceOverride] = useState(job?.attendanceManagerId || "");
-  const defaultApprover = standalone ? job?.managerId || "" : currentCase?.managerId || "";
+  const signedIn = useMe();
+  const defaultApprover = standalone ? job?.managerId || signedIn?.id || "" : currentCase?.managerId || "";
   const followsLinkedCase = !standalone && followCase;
   const scheduledDate = followsLinkedCase ? currentCase?.date || "" : date;
   const scheduledTime = followsLinkedCase ? currentCase?.time || "09:00" : time;
@@ -2908,14 +2898,22 @@ function AssignmentForm({
           <input value={[currentCase?.number ?? linkedCase?.number, currentCase?.tenant].filter(Boolean).join(" · ")} readOnly />
         </label>
       ) : <AssignmentCasePicker selected={selectedCase} onSelect={setSelectedCase} />}
-      <label>
-        Attendance manager
-        <select value={attendanceOverride} onChange={e => setAttendanceOverride(e.target.value)}>
-          <option value="">{defaultApprover ? "Default — " + (data.managers.find(m => m.id === defaultApprover)?.name || "case manager") : "Default to case manager / service owner"}</option>
-          {data.managers.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+      <div className="space-y-2">
+        <label htmlFor={followId + "-approver"}>Service attendance manager</label>
+        <div className="flex items-center gap-3 rounded-xl border bg-card p-3">
+          {(() => {
+            const manager = data.managers.find(m => m.id === (attendanceOverride || defaultApprover));
+            return manager ? <><ProfileAvatar id={manager.id} name={manager.name} version={manager.avatarVersion} />
+              <span className="text-sm font-medium">{manager.name}</span></> : <span className="text-sm text-muted-foreground">Select a case to use its manager, or choose a manager below.</span>;
+          })()}
+        </div>
+        <select id={followId + "-approver"} value={attendanceOverride} onChange={e => setAttendanceOverride(e.target.value)}>
+          <option value="">{defaultApprover ? "Use default responsible manager" : "Choose attendance manager"}</option>
+          {data.managers.filter(m => m.role === "manager" || m.id === defaultApprover).map(m =>
+            <option key={m.id} value={m.id}>{m.name}</option>)}
         </select>
-        <small>Reviews and approves attendance hours for this service. Defaults to the case manager. Select another manager if needed.</small>
-      </label>
+        <small>Reviews and approves attendance for this service. Defaults to the responsible case manager.</small>
+      </div>
       <label>
         Service title
         <input name="title" defaultValue={job?.title} required maxLength={200} />
@@ -3030,8 +3028,11 @@ function AssignmentForm({
         />
       </label>
       <AssignmentPeoplePicker
-        people={data.people.filter(p => p.status === "Active")}
-        office={data.assignableOffice ?? []}
+        people={[
+          ...data.people.filter(p => p.status === "Active"),
+          ...(data.assignableOffice ?? []).filter(p => job?.crew.includes(p.id) && !data.people.some(c => c.id === p.id))
+            .map(p => ({ ...p, data: { arrangement: "Existing office assignment" } })),
+        ]}
         selected={members}
         disabled={busy}
         onChange={ids => {

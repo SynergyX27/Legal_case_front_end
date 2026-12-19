@@ -657,7 +657,7 @@ export function TaskBoard() {
           <button key={f.id} className="tb-panel" onClick={() => openFile(f)}>
             <Folder size={20} />
             <b>{f.name}</b>
-            <small>{Math.ceil(f.bytes / 1024)} KB · Open preview</small>
+            <small>{Math.ceil(f.bytes / 1024)} KB · {f.uploader_name || "Unknown uploader"} · Open preview</small>
           </button>
         ))}
       </div>
@@ -796,6 +796,7 @@ export function TaskBoard() {
         name={id=>p(id)?.name || selected.crewNames?.[id] || id} assign={(kind,member,expected)=>void mutate("/assignments/"+encodeURIComponent(selected.id)+"/duty",{kind,member,expected})}
         release={office ? (kind,file,enable)=>void mutate("/assignments/"+encodeURIComponent(selected.id)+"/release",{kind,file,enable}) : undefined}
         view={id=>void openFile({id,name:"Property task photo",mime:"image/jpeg"})}
+        submit={kind=>void mutate("/assignments/"+selected.id+"/duty/"+kind+"/submit",{})}
         upload={(kind,files,count)=>void upload(files,{assignmentId:selected.id,dutyKind:kind,...(count!==undefined?{lockCount:count}:{})})}/>}
       {detailTab === "Crew" && (
         <section className="tb-panel">
@@ -900,14 +901,14 @@ export function TaskBoard() {
                       const photos = gallery.filter(file => file.work_item_id === item.id && file.photo_phase === phase);
                       return (
                         <div key={phase} className="min-w-0 rounded-lg border p-3">
-                          <label>{phase === "before" ? "Before photos" : "After photos"}
+                          {(me?.role!=="crew" || selected.leadId===me.id) && <label>{phase === "before" ? "Before photos" : "After photos"}
                             <input type="file" accept="image/*" multiple disabled={busy}
                               onChange={e => {
                                 const input = e.currentTarget;
                                 void upload(input.files, { assignmentId: selected.id, workItemId: item.id, phase })
                                   .finally(() => { input.value = ""; });
                               }} />
-                          </label>
+                          </label>}
                           {photos.map(photo => <button key={photo.id} type="button"
                             className="mt-2 block w-full break-all text-left text-sm text-primary hover:underline"
                             onClick={() => openFile(photo)}>{photo.name}</button>)}
@@ -917,7 +918,7 @@ export function TaskBoard() {
                   </div>
                 </article>
               ))}
-              <label>
+              {me?.role!=="crew" && <label>
                 Upload photos, documents, audio or video (up to 25 MB each)
                 <input
                   disabled={busy}
@@ -933,7 +934,7 @@ export function TaskBoard() {
                   capture="environment"
                   onChange={(e) => upload(e.target.files, { assignmentId: selected.id })}
                 />
-              </label>
+              </label>}
               {files(gallery)}
 </section>}
       {detailTab === "Work hours" && <>
@@ -2771,6 +2772,7 @@ function AssignmentForm({
   const [members, setMembers] = useState(job?.crew || []),
     [lead, setLead] = useState(job?.leadId || ""),
     [error, setError] = useState("");
+  const [dutyMembers,setDutyMembers]=useState<Record<string,string>>(()=>Object.fromEntries(dutyNames.map(kind=>[kind,job?.duties?.[kind]?.member||""])));
   const [workItems, setWorkItems] = useState<WorkItemDraft[]>(() => (job?.workItems ?? []).map(
     ({ priceCents, ...item }) => ({ ...item, price: priceCents === undefined ? "" : (priceCents / 100).toFixed(2) }),
   ));
@@ -2843,6 +2845,7 @@ function AssignmentForm({
         }
         const ok = await onSave({
           workItems: items,
+          dutyMembers: Object.fromEntries(dutyNames.map(kind=>[kind,dutyMembers[kind]||null])),
           attendanceManagerId: attendanceOverride || defaultApprover || undefined,
           caseId: standalone ? null : linkedCase!.id,
           ...(standalone ? { location: {
@@ -3058,6 +3061,7 @@ function AssignmentForm({
         disabled={busy}
         onChange={ids => {
           setMembers(ids);
+          setDutyMembers(current=>Object.fromEntries(Object.entries(current).map(([kind,member])=>[kind,ids.includes(member)?member:""])));
           if (lead && !ids.includes(lead)) setLead("");
         }}
       />
@@ -3072,6 +3076,12 @@ function AssignmentForm({
           ))}
         </select>
       </label>
+      <fieldset className="space-y-3 rounded-xl border p-4"><legend className="px-2 font-semibold">Property responsibilities</legend>
+        <p className="text-sm text-muted-foreground">Assign photo duties to the crew working at this property. Unneeded duties can remain unassigned.</p>
+        {dutyNames.map(kind=><label key={kind}>{kind}<select value={dutyMembers[kind]||""} onChange={e=>setDutyMembers(current=>({...current,[kind]:e.target.value}))}>
+          <option value="">Unassigned</option>{members.map(id=><option key={id} value={id}>{data.people.find(p=>p.id===id)?.name||job?.crewNames?.[id]||id}</option>)}
+        </select></label>)}
+      </fieldset>
       <Button disabled={busy}>Save assignment</Button>
       {error && <p role="status">{error}</p>}
     </form>

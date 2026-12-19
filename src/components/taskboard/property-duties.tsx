@@ -8,9 +8,10 @@ export type Duties=Record<string,{member:string;submitted?:string;lastEditedAt?:
 type Props={job:{id:string;crew:string[];duties?:Duties};user:string;manage:boolean;closed:boolean;busy:boolean;
   release?:(kind:string,file:string,enable:boolean)=>void;
   name:(id:string)=>string;assign:(kind:string,member:string|null,expected:string|null)=>void;
+  submit?:(kind:string)=>void;
   upload:(kind:string,files:FileList,count?:string)=>void;view:(id:string)=>void};
 
-export function PropertyDuties({job,user,manage,closed,busy,name,assign,upload,view,release}:Props){
+export function PropertyDuties({job,user,manage,closed,busy,name,assign,upload,view,release,submit}:Props){
   const [count,setCount]=useState(String(job.duties?.["LOC"]?.lockCount ?? ""));
   const assigned=dutyNames.filter(kind=>Boolean(job.duties?.[kind]?.member)).length;
   const iconFor=(kind:string)=>kind.startsWith("SET")?<Camera size={17}/>:kind==="LOC"?<MapPin size={17}/>:<PackageCheck size={17}/>;
@@ -60,6 +61,7 @@ export function PropertyDuties({job,user,manage,closed,busy,name,assign,upload,v
           </div>)}
         </div>:null}
 
+        {duty?.member===user&&!closed&&!!duty.files?.length&&!duty.submitted&&<div className="p-3"><Button disabled={busy} onClick={()=>submit?.(kind)}>Submit {kind} duty</Button></div>}
         {duty?.member===user&&!closed&&<form className="grid gap-3 border-t bg-muted/20 p-3 sm:grid-cols-[1fr_auto] sm:items-end sm:px-4" onSubmit={e=>{
           e.preventDefault();
           const files=(e.currentTarget.elements.namedItem("photos") as HTMLInputElement).files;
@@ -67,7 +69,7 @@ export function PropertyDuties({job,user,manage,closed,busy,name,assign,upload,v
         }}>
           {kind==="LOC"&&<label className="text-sm">Lock count<input className="mt-1" required type="number" min={0} max={9999} value={count} onChange={e=>setCount(e.target.value)}/></label>}
           <label className="text-sm">Task photos<input className="mt-1" required multiple type="file" accept="image/*" name="photos"/></label>
-          <Button className="w-full sm:w-auto" disabled={busy}><Camera size={15}/>Submit photos</Button>
+          <Button className="w-full sm:w-auto" disabled={busy}><Camera size={15}/>Upload photos</Button>
         </form>}
       </article>;
     })}

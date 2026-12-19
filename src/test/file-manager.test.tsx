@@ -113,3 +113,15 @@ it("previews a whole case directly from its view action", async () => {
   );
   expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
 });
+
+it("queues files directly to the selected visual collection", async () => {
+  setup("manager");
+  const { enqueueFiles } = await import("@/lib/file-upload-queue");
+  vi.mocked(enqueueFiles).mockResolvedValue(undefined);
+  render(<FileManager caseId="case-a" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Upload files to VIS - TO" }));
+  const input = document.querySelector('input[type="file"][multiple]') as HTMLInputElement;
+  const image = new File(["image"], "photo.jpg", { type: "image/jpeg" });
+  fireEvent.change(input, { target: { files: [image] } });
+  await waitFor(() => expect(enqueueFiles).toHaveBeenCalledWith("me", "case-a", "vis-to", [image]));
+});

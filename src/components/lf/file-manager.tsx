@@ -115,6 +115,8 @@ export function FileManager({
   useEffect(() => {
     if (capture && initialCollection && internal) setCamera(true);
   }, [capture, initialCollection, internal]);
+  const uploadTarget = useRef<{ caseId: string; collectionId: string } | null>(null);
+  const [dragging, setDragging] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null),
     cameraInput = useRef<HTMLInputElement>(null),
     replaceInput = useRef<HTMLInputElement>(null),
@@ -196,13 +198,19 @@ export function FileManager({
     setSelected([]);
     setApproval("");
   };
-  async function upload(chosen: FileList | null) {
-    if (!chosen?.length || !me || !folder || !collection) return;
+  function chooseFiles(caseId: string, collectionId: string) {
+    uploadTarget.current = { caseId, collectionId };
+    fileInput.current?.click();
+  }
+  async function upload(chosen: FileList | File[] | null, target = uploadTarget.current || { caseId: folder, collectionId: collection }) {
+    uploadTarget.current = null;
+    if (!chosen?.length || !me || !target.caseId || !target.collectionId) return;
     setUploadOpen(true);
     try {
-      await enqueueFiles(me.id, folder, collection, Array.from(chosen));
+      await enqueueFiles(me.id, target.caseId, target.collectionId, Array.from(chosen));
+      if (folder !== target.caseId || collection !== target.collectionId) go(target.caseId, target.collectionId);
       toast.success("Files saved to the upload queue");
-    } catch (e) {
+    } catch {
       toast.error("Could not save all pending files. Check device storage.");
     }
   }
@@ -370,11 +378,11 @@ export function FileManager({
           )}
           {folder && collection && internal && (!me?.roleProfile || can(me, "files.upload")) && (
             <>
-              <Button disabled={busy} onClick={() => fileInput.current?.click()}>
+              <Button disabled={busy} onClick={() => chooseFiles(folder, collection)}>
                 <Upload className="size-4" />
                 Upload files
               </Button>
-              <Button disabled={busy} variant="outline" onClick={() => setCamera(true)}>
+              <Button disabled={busy} variant="outline" onClick={() => { uploadTarget.current = null; setCamera(true); }}>
                 <Camera className="size-4" />
                 Take photo
               </Button>
@@ -536,6 +544,18 @@ export function FileManager({
                         </span>
                         <ChevronRight className="fm-collection-arrow" size={16} />
                       </button>
+                      {internal && (!me?.roleProfile || can(me, "files.upload")) && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="mx-3 mb-3"
+                          disabled={busy}
+                          onClick={() => chooseFiles(folder, c.id)}
+                          aria-label={`Upload files to ${c.name}`}
+                        >
+                          <Upload className="size-4" /> Upload files
+                        </Button>
+                      )}
                       <Button
                         className="fm-collection-preview"
                         variant="ghost"
@@ -600,9 +620,8 @@ export function FileManager({
             </Button>
             <Button
               onClick={() => {
-                setCollection(uploadDestination);
                 setUploadDestinationOpen(false);
-                window.setTimeout(() => fileInput.current?.click(), 0);
+                chooseFiles(folder, uploadDestination);
               }}
             >
               Choose files
@@ -610,6 +629,28 @@ export function FileManager({
           </div>
         </DialogContent>
       </Dialog>
+      {folder && collection && current && internal && (!me?.roleProfile || can(me, "files.upload")) && (
+        <section
+          className={`rounded-xl border-2 border-dashed p-5 text-center transition-colors ${dragging ? "border-primary bg-primary/10" : "border-border bg-card"}`}
+          onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+          onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false); }}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragging(false);
+            void upload(e.dataTransfer.files, { caseId: folder, collectionId: collection });
+          }}
+          aria-label={`Upload to ${current.name}`}
+        >
+          <Upload className="mx-auto mb-2 size-5 text-muted-foreground" />
+          <p className="font-medium">Upload to {current.name}</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Drag files here or choose multiple files from your device. Uploads follow the case's review permissions.
+          </p>
+          <Button className="mt-3" variant="outline" disabled={busy} onClick={() => chooseFiles(folder, collection)}>
+            Choose files
+          </Button>
+        </section>
+      )}
       {collection && internal && !!files.length && (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3">
           <label className="flex min-h-8 items-center gap-3 text-sm font-medium">

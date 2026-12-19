@@ -2747,13 +2747,15 @@ function AssignmentPeoplePicker({ people, office, selected, disabled, onChange }
       </div>
     </div>
     <p className="text-xs text-muted-foreground">{visible.length} people found</p>
-    <div className="max-h-64 overflow-y-auto rounded-lg border" aria-label="Available people">
-      {visible.slice(0, limit).map(p => <label key={p.id} className="flex cursor-pointer items-center gap-3 border-b px-3 py-2 last:border-b-0">
-        <input type="checkbox" disabled={disabled} checked={selected.includes(p.id)} onChange={() => toggle(p.id)} />
-        <ProfileAvatar id={p.id} name={p.name} version={p.avatarVersion} className="size-9" />
-        <span className="min-w-0 flex-1"><span className="block text-sm font-medium">{p.name}</span>
-          <span className="block text-xs text-muted-foreground">{[p.category, p.detail].filter(Boolean).join(" · ")}</span></span>
-      </label>)}
+    <div className="tb-people-table" aria-label="Available people">
+      {visible.slice(0, limit).map(p => <div key={p.id} className="tb-people-row">
+        <ProfileAvatar id={p.id} name={p.name} version={p.avatarVersion} className="size-8 text-xs" />
+        <span className="tb-people-name"><strong>{p.name}</strong>
+          <small>{[p.category, p.detail].filter(Boolean).join(" · ")}</small></span>
+        <button type="button" role="switch" aria-checked={selected.includes(p.id)}
+          aria-label={`Assign ${p.name}`} disabled={disabled}
+          className="tb-people-toggle" onClick={() => toggle(p.id)}><span /></button>
+      </div>)}
       {!visible.length && <p className="p-4 text-sm text-muted-foreground">No matching people.</p>}
     </div>
     {visible.length > limit && <Button type="button" variant="outline" size="sm" onClick={() => setLimit(n => n + 30)}>Show more</Button>}

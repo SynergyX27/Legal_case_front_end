@@ -52,6 +52,7 @@ type Collection = {
   name: string;
   section: "docs" | "visuals";
   code?: string;
+  case_id?: string | null;
   files: number;
   pending: number;
 };
@@ -565,7 +566,7 @@ export function FileManager({
                       >
                         <Eye size={16} />
                       </Button>
-                      {me?.role === "owner" && (
+                      {me?.role === "owner" && !c.case_id && (
                         <Button
                           className="fm-collection-menu"
                           variant="ghost"
@@ -848,8 +849,7 @@ export function FileManager({
           {["collection", "new-collection"].includes(dialog?.action || "") && (
             <>
               <p className="text-xs text-muted-foreground">
-                Collection names apply to every case. Files are still stored separately inside each
-                case.
+                {dialog?.group?.case_id ? "This collection belongs to this case only." : "Collection names apply to every case. Files are still stored separately inside each case."}
               </p>
               <ModernSelect value={section} onChange={(e) => setSection(e.target.value)}>
                 <option value="docs">DOCS</option>

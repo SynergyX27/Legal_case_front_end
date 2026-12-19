@@ -417,7 +417,7 @@ export function TaskBoard() {
   }
   async function upload(
     files: FileList | null,
-    target: { dutyKind?:string; lockCount?:string; assignmentId?: string; profileId?: string; workItemId?: string; phase?: "before" | "after" },
+    target: { servicePhase?:"before"|"after"; dutyKind?:string; lockCount?:string; assignmentId?: string; profileId?: string; workItemId?: string; phase?: "before" | "after" },
   ) {
     if (!files) return;
     setBusy(true);
@@ -882,6 +882,16 @@ export function TaskBoard() {
       )}
       {detailTab === "Evidence" && <section className="space-y-4">
               <h3>Evidence</h3>
+              {me?.role==="crew" && selected.leadId===me.id && <div className="tb-panel space-y-3">
+                <h4>Required lead service photos</h4>
+                {(["before","after"] as const).map(phase=><label key={phase}>
+                  {phase==="before"?"Before work":"After work"} · {gallery.some(f=>f.service_phase===phase&&f.uploaded_by===me.id)?"Uploaded":"Required"}
+                  <input type="file" accept="image/*" disabled={busy} onChange={e=>{
+                    const input=e.currentTarget;
+                    void upload(input.files,{assignmentId:selected.id,servicePhase:phase}).finally(()=>{input.value="";});
+                  }}/>
+                </label>)}
+              </div>}
               {selected.workItems?.map(item => (
                 <article key={item.id} className="tb-panel space-y-3">
                   <h4 className="font-medium">{item.kind === "unit" ? "Unit " + item.unit : workItemLabels[item.kind]} · {item.description}</h4>
@@ -1020,7 +1030,7 @@ export function TaskBoard() {
                   Review: {selected.reviewState} {selected.reviewFeedback}
                 </p>
               )}
-              {me?.role === "crew" && (
+              {me?.role === "crew" && selected.leadId === me.id && (
                 <Button
                   disabled={
                     busy ||

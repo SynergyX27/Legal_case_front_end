@@ -952,9 +952,20 @@ export function TaskBoard() {
             }}
           />
         )}
-        {office && Object.entries(selected.onsiteTimes ?? {}).map(([member, times]) => (
-          <OnsiteMilestones key={member} times={times} name={p(member)?.name || "Crew member"} />
-        ))}
+        {office && (
+          <section className="space-y-3" aria-label="Crew onsite attendance">
+            <div>
+              <h3 className="font-semibold">Crew onsite attendance</h3>
+              <p className="text-sm text-muted-foreground">Arrival, start, end and departure for this service.</p>
+            </div>
+            {[...new Set([...selected.crew, ...Object.keys(selected.onsiteTimes ?? {})])].map(member => (
+              <OnsiteMilestones key={member} times={selected.onsiteTimes?.[member]}
+                name={p(member)?.name || selected.crewNames?.[member] || data.assignableOffice?.find(person => person.id === member)?.name || "Crew member"} />
+            ))}
+            {!selected.crew.length && !Object.keys(selected.onsiteTimes ?? {}).length &&
+              <p className="text-sm text-muted-foreground">No crew assigned to this service.</p>}
+          </section>
+        )}
         {me?.role === "crew" && selected.crew.includes(me.id) && (
           <section className="tb-panel space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1013,7 +1024,7 @@ export function TaskBoard() {
               </div>
             </div>
           ))}
-          {!selectedTimes.length && <p>No case hours recorded yet.</p>}
+          {!selectedTimes.length && <p className="text-sm text-muted-foreground">No service timer entries recorded yet. Onsite milestones are shown above.</p>}
           {pendingSelectedTimes > 0 && (
             <div className="border-t pt-4">
               <Button className="w-full whitespace-normal h-auto min-h-10" variant="outline"

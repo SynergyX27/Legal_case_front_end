@@ -2835,12 +2835,6 @@ function AssignmentForm({
     [lead, setLead] = useState(job?.leadId || ""),
     [error, setError] = useState("");
   const [dutyMembers,setDutyMembers]=useState<Record<string,string>>(()=>Object.fromEntries(dutyNames.map(kind=>[kind,job?.duties?.[kind]?.member||""])));
-  const [workItems, setWorkItems] = useState<WorkItemDraft[]>(() => (job?.workItems ?? []).map(
-    ({ priceCents, ...item }) => ({ ...item, price: priceCents === undefined ? "" : (priceCents / 100).toFixed(2) }),
-  ));
-  function updateWorkItem(id: string, changes: Partial<WorkItemDraft>) {
-    setWorkItems(items => items.map(item => item.id === id ? { ...item, ...changes } : item));
-  }
   const [selectedCase, setSelectedCase] = useState<AssignmentCase | null>(null);
   const followId = useId();
   const [standalone, setStandalone] = useState(!!job && !job.caseId);
@@ -2892,21 +2886,7 @@ function AssignmentForm({
           setError("Set a service date on the linked case or turn off Follow the case service date.");
           return;
         }
-        const items = [];
-        for (const item of workItems) {
-          const description = item.description.trim();
-          const unit = item.kind === "unit" ? item.unit.trim() : "";
-          if (!description || (item.kind === "unit" && !unit) ||
-              !/^\d{1,7}(?:\.\d{1,2})?$/.test(item.price) || Number(item.price) > 1000000) {
-            setError("Enter a description, a unit number when needed, and a price from $0 to $1,000,000 for every work item.");
-            return;
-          }
-          items.push({
-            id: item.id, kind: item.kind, unit, description, priceCents: Math.round(Number(item.price) * 100),
-          });
-        }
         const ok = await onSave({
-          workItems: items,
           dutyMembers: Object.fromEntries(dutyNames.map(kind=>[kind,dutyMembers[kind]||null])),
           attendanceManagerId: attendanceOverride || defaultApprover || undefined,
           caseId: standalone ? null : linkedCase!.id,
@@ -3046,43 +3026,6 @@ function AssignmentForm({
         Instructions
         <textarea name="instructions" defaultValue={job?.instructions} />
       </label>
-      <fieldset className="min-w-0 space-y-3 rounded-xl border p-4">
-        <legend className="px-1 font-semibold">Work items</legend>
-        <p className="text-sm text-muted-foreground">Enter a separate description and price for each unit, grounds cleanup, or other item.</p>
-        {workItems.map((item, index) => (
-          <div key={item.id} className="grid gap-3 rounded-lg border p-3">
-            <div className="flex items-center justify-between gap-2">
-              <strong className="text-sm">Work item {index + 1}</strong>
-              <Button type="button" size="sm" variant="ghost" disabled={busy} aria-label={"Remove work item " + (index + 1)}
-                onClick={() => setWorkItems(items => items.filter(row => row.id !== item.id))}>Remove</Button>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label>Type
-                <select value={item.kind} onChange={e => updateWorkItem(item.id, { kind: e.target.value as WorkItem["kind"] })}>
-                  {Object.entries(workItemLabels).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-                </select>
-              </label>
-              {item.kind === "unit" && <label>Unit number
-                <input required maxLength={100} value={item.unit} onChange={e => updateWorkItem(item.id, { unit: e.target.value })} />
-              </label>}
-              <label>Price (USD)
-                <input required type="text" inputMode="decimal" maxLength={10} value={item.price}
-                  onChange={e => updateWorkItem(item.id, { price: e.target.value })} />
-              </label>
-            </div>
-            <label>Description
-              <textarea required maxLength={500} rows={2} value={item.description}
-                onChange={e => updateWorkItem(item.id, { description: e.target.value })} />
-            </label>
-          </div>
-        ))}
-        <Button type="button" variant="outline" disabled={busy || workItems.length >= 50}
-          onClick={() => setWorkItems(items => [...items, {
-            id: crypto.randomUUID(), kind: "unit", unit: "", description: "", price: "",
-          }])}>
-          <Plus size={15} /> Add work item
-        </Button>
-      </fieldset>
       <label>
         Apply a reusable crew group
         <select

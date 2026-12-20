@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, Check, LoaderCircle, Plus } from "lucide-react";
+import { LoaderCircle, Plus } from "lucide-react";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -94,9 +94,8 @@ export function ServiceInvoiceReview({ assignmentId, open, onOpenChange, onCreat
     finally { setSaving(null); }
   }
   const unsaved = preview?.services.some(dirty) ?? false;
-  const missing = preview?.lines.some(l => !l.beforePhoto || !l.afterPhoto) ?? false;
   const canCreate = !!preview && !preview.alreadyInvoiced && !saving && !unsaved &&
-    preview.totalCents > 0 && !missing && preview.services.every(s => s.itemCount > 0 || !!s.charge);
+    preview.totalCents > 0 && preview.services.every(s => s.itemCount > 0 || !!s.charge);
   async function create() {
     if (!canCreate) return;
     setCreating(true); setError("");
@@ -122,10 +121,7 @@ export function ServiceInvoiceReview({ assignmentId, open, onOpenChange, onCreat
             {s.charge && !s.itemCount && <p className="text-sm">Existing service charge {money(s.charge.priceCents)}. Adding work items replaces this charge.</p>}
             {preview.lines.filter(l => l.assignmentId === s.id && s.itemCount > 0).map(l => <div key={l.workItemId} className="grid gap-2 rounded-lg border p-3 sm:grid-cols-[1fr_140px]">
               <div><p className="font-medium">{l.area} · {l.description}</p>
-                <p className="mt-1 flex flex-wrap gap-2 text-xs">
-                  {[["Before", l.beforePhoto], ["After", l.afterPhoto]].map(([name, ok]) => <span key={String(name)} className={ok ? "text-emerald-700" : "text-destructive"}>
-                    {ok ? <Check className="mr-1 inline h-3 w-3"/> : <AlertTriangle className="mr-1 inline h-3 w-3"/>}{name} photo {ok ? "added" : "missing"}</span>)}
-                </p>
+
               </div>
               <label className="text-xs">Price (USD)<Input inputMode="decimal" value={drafts[s.id]?.prices[l.workItemId] ?? ""}
                 onChange={e => update(s.id, d => ({ ...d, prices: { ...d.prices, [l.workItemId]: e.target.value } }))}/></label>
@@ -147,11 +143,11 @@ export function ServiceInvoiceReview({ assignmentId, open, onOpenChange, onCreat
               <Button variant="outline" disabled={!!saving || s.itemCount + (drafts[s.id]?.additions.length ?? 0) >= 50} onClick={() => add(s.id)}><Plus size={15}/> Add work item</Button>
               {dirty(s) && <Button disabled={!!saving} onClick={() => save(s)}>{saving === s.id ? "Saving…" : "Save work items"}</Button>}
             </div>
-            {!!drafts[s.id]?.additions.length && <p className="text-xs text-muted-foreground">Save new items first, then attach their required before and after photos in the service Evidence tab.</p>}
+  
           </section>)}
           <div className="flex justify-between rounded-xl bg-muted/50 p-4"><strong>Invoice total</strong><strong>{money(preview.totalCents)}</strong></div>
           {unsaved && <p className="text-sm text-muted-foreground">Save work items to update the total.</p>}
-          {missing && <p className="text-sm text-amber-700">Add before and after photos for each work item in the service Evidence tab before invoicing.</p>}
+          <p className="text-xs text-muted-foreground">The lead’s before and after service photos are checked for the whole service.</p>
           <div className="flex justify-end gap-2 border-t pt-4">
             <Button variant="outline" disabled={creating || !!saving} onClick={() => onOpenChange(false)}>Cancel</Button>
             <Button disabled={!canCreate || creating} onClick={create}>{creating ? "Creating…" : "Confirm and create invoice"}</Button>

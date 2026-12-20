@@ -398,3 +398,54 @@
 /* The dock can be narrow even on a desktop viewport. */
 .tb-assignment-details {container-type:inline-size}
 @container (max-width:570px){.tb-overview-workspace{grid-template-columns:1fr}.tb-overview-context .tb-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}}
+
+/* Keep assignment cards separated in both the dock and slide-out. */
+.tb-assignment-details .tb-detail-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  padding: 24px;
+}
+.tb-assignment-details .tb-detail-body.tb-overview-layout {
+  display: grid;
+  gap: 24px;
+  padding: 24px;
+}
+.tb-assignment-details .tb-overview-workspace {
+  gap: 24px;
+  align-items: start;
+}
+.tb-assignment-details .tb-overview-primary,
+.tb-assignment-details .tb-overview-context {
+  gap: 18px;
+}
+.tb-assignment-details .tb-detail-body > .tb-panel,
+.tb-assignment-details .tb-overview-context > .tb-panel,
+.tb-assignment-details .tb-overview-context > .tb-detail-summary,
+.tb-assignment-details .tb-overview-primary > form {
+  margin: 0;
+  min-width: 0;
+  padding: 20px !important;
+  box-sizing: border-box;
+}
+.tb-assignment-details .tb-detail-body > .tb-panel {
+  width: 100%;
+}
+@container (max-width: 650px) {
+  .tb-assignment-details .tb-overview-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+}
+@media (max-width: 600px) {
+  .tb-assignment-details .tb-detail-body,
+  .tb-assignment-details .tb-detail-body.tb-overview-layout {
+    padding: 14px;
+    gap: 18px;
+  }
+  .tb-assignment-details .tb-detail-body .tb-panel,
+  .tb-assignment-details .tb-overview-context > .tb-detail-summary,
+  .tb-assignment-details .tb-overview-primary > form {
+    padding: 15px !important;
+  }
+}

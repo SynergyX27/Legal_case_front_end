@@ -1007,6 +1007,7 @@ export function TaskBoard() {
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="tb-badge">{t.status}</span>
+                {t.status === "Draft" && t.user_id===me?.id && <Button size="sm" disabled={busy} onClick={()=>mutate("/time/"+t.id+"/submit",{})}>Submit attendance</Button>}
                 {t.ended_at && t.status === "Pending" && canReviewTime(data, me, t) &&
                   <Button size="sm" disabled={busy} onClick={() => approveTime(t.id)}>Approve hours</Button>}
               </div>
@@ -1839,6 +1840,8 @@ export function TaskBoard() {
           key={JSON.stringify(timeView)}
           initialView={timeView}
           busy={busy}
+          onSubmitTime={id=>mutate("/time/"+id+"/submit",{})}
+          onOpenService={id=>{setPage("board");setJob(id);}}
           onApprove={approveTime}
           onCorrect={(id) => {
             setJob(id);
@@ -3096,12 +3099,16 @@ function TimeReport({
   onApprove,
   onCorrect,
   onAudit,
+  onOpenService,
+  onSubmitTime,
 }: {
   data: Data;
   now: number;
   me: any;
   initialView: { mode: "day" | "case"; pending: boolean; assignmentId?: string };
   busy: boolean;
+  onSubmitTime: (id: string) => Promise<boolean>;
+  onOpenService: (id: string) => void;
   onApprove: (id: string) => Promise<boolean>;
   onCorrect: (id: string) => void;
   onAudit: (id: string) => void;
@@ -3206,9 +3213,11 @@ function TimeReport({
                     ]),
                   ]
                 : [
-                    ["Member", "Start", "Finish", "Hours", "Status"],
+                    ["Member", "Case", "Service", "Start", "Finish", "Hours", "Status"],
                     ...entries.map((t) => [
                       data.people.find((p) => p.id === t.user_id)?.name,
+                      t.attendance_case_number || "",
+                      t.attendance_service_title || "",
                       t.started_at,
                       t.ended_at || "",
                       hours(t, now).toFixed(2),
@@ -3252,6 +3261,7 @@ function TimeReport({
           <select className="w-full" value={review} onChange={(e) => setReview(e.target.value)}>
             <option value="All">All statuses</option>
             <option>Running</option>
+            <option>Draft</option>
             <option>Pending</option>
             <option>Approved</option>
           </select>
@@ -3324,8 +3334,12 @@ function TimeReport({
                           <div className="min-w-0">
                             <div className="font-semibold">{person?.name || "Crew member"}</div>
                             <small className="block text-xs text-muted-foreground">
-                              {t.assignment_id ? data.jobs.find(j => j.id === t.assignment_id)?.title || "Case hours" : "Working day"}
+                              {t.assignment_id ? t.attendance_service_title || data.jobs.find(j => j.id === t.assignment_id)?.title || "Service" : "Working day"}
                             </small>
+                            {t.assignment_id && <div className="mt-1 flex flex-wrap gap-2 text-xs">
+                              <button type="button" className="text-primary underline" onClick={()=>onOpenService(t.assignment_id)}>Open service</button>
+                              {t.attendance_case_id && <Link className="text-primary underline" to="/cases/$id" params={{id:t.attendance_case_id}}>Case {t.attendance_case_number || "file"}</Link>}
+                            </div>}
                           </div>
                         </div>;
                       })()}
@@ -3344,6 +3358,7 @@ function TimeReport({
                         : "bg-primary/10 text-primary"}`}>{t.status}</span>
                     </td>
                     <td>
+                      {t.status==="Draft" && t.user_id===me?.id && <Button size="sm" disabled={busy} onClick={()=>onSubmitTime(t.id)}>Submit</Button>}
                       {canReviewTime(data, me, t) && (
                         <div className="tb-flex">
                           {t.ended_at && (

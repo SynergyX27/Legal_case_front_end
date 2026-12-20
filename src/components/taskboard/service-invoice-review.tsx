@@ -1,184 +1,162 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, Check, LoaderCircle } from "lucide-react";
+import { AlertTriangle, Check, LoaderCircle, Plus } from "lucide-react";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
 
-type PreviewLine = {
-  assignmentId: string;
-  workItemId: string;
-  service: string;
-  date: string;
-  area: string;
-  description: string;
-  priceCents: number;
-  beforePhoto: boolean;
-  afterPhoto: boolean;
+type Kind = "unit" | "grounds" | "other";
+type Line = {
+  assignmentId: string; workItemId: string; kind?: Kind; unit?: string;
+  area: string; description: string; priceCents: number; beforePhoto: boolean; afterPhoto: boolean;
+};
+type Service = {
+  id: string; title: string; date: string; version: number; itemCount: number;
+  charge: { description: string; priceCents: number } | null;
 };
 type Preview = {
-  alreadyInvoiced: boolean;
-  invoice?: { id: string; number: string };
-  customer?: string;
-  caseNumber?: string | null;
-  serviceCount: number;
-  services: { id: string; title: string; date: string; version: number; itemCount: number; charge: { description: string; priceCents: number } | null }[];
-  lines: PreviewLine[];
-  totalCents: number;
+  alreadyInvoiced: boolean; invoice?: { id: string; number: string }; customer?: string;
+  caseNumber?: string | null; serviceCount: number; services: Service[]; lines: Line[]; totalCents: number;
 };
+type NewItem = { id: string; kind: Kind; unit: string; description: string; price: string };
+type Draft = { prices: Record<string, string>; additions: NewItem[] };
+const money = (c: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(c / 100);
+function cents(value: string) {
+  if (!/^\d{1,7}(?:\.\d{1,2})?$/.test(value.trim())) return null;
+  const n = Math.round(Number(value) * 100);
+  return n <= 100000000 ? n : null;
+}
+function draftsFor(data: Preview): Record<string, Draft> {
+  return Object.fromEntries(data.services.map(s => [s.id, {
+    prices: Object.fromEntries(data.lines.filter(l => l.assignmentId === s.id && s.itemCount > 0)
+      .map(l => [l.workItemId, (l.priceCents / 100).toFixed(2)])), additions: [],
+  }]));
+}
 
-const money = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
-
-export function ServiceInvoiceReview({
-  assignmentId,
-  open,
-  onOpenChange,
-  onCreated,
-}: {
-  assignmentId: string;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onCreated: () => void | Promise<void>;
+export function ServiceInvoiceReview({ assignmentId, open, onOpenChange, onCreated }: {
+  assignmentId: string; open: boolean; onOpenChange: (open: boolean) => void; onCreated: () => void | Promise<void>;
 }) {
   const [preview, setPreview] = useState<Preview | null>(null);
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState("");
-  const [drafts, setDrafts] = useState<Record<string, { description: string; prices: Record<string, string>; charge: string }>>({});
-  const [saving, setSaving] = useState<string | null>(null);
-  function makeDrafts(data: Preview) {
-    return Object.fromEntries(data.services.map(service => [service.id, {
-      description: service.charge?.description ?? service.title,
-      charge: service.charge ? (service.charge.priceCents / 100).toFixed(2) : "",
-      prices: Object.fromEntries(data.lines.filter(line => line.assignmentId === service.id && service.itemCount > 0)
-        .map(line => [line.workItemId, (line.priceCents / 100).toFixed(2)])),
-    }]));
-  }
-  function cents(value: string) {
-    if (!/^\d+(?:\.\d{1,2})?$/.test(value.trim())) return null;
-    const result = Math.round(Number(value) * 100);
-    return Number.isSafeInteger(result) && result <= 100000000 ? result : null;
-  }
-  function change(id: string, update: Partial<{ description: string; prices: Record<string, string>; charge: string }>) {
-    setDrafts(old => ({ ...old, [id]: { ...old[id], ...update } }));
-  }
-  function dirty(service: Preview["services"][number]) {
-    const draft = drafts[service.id];
-    if (!draft) return false;
-    if (!service.itemCount) return !!service.charge
-      ? draft.description !== service.charge.description || cents(draft.charge) !== service.charge.priceCents
-      : !!draft.charge || draft.description !== service.title;
-    return (preview?.lines ?? []).filter(line => line.assignmentId === service.id)
-      .some(line => cents(draft.prices[line.workItemId] ?? "") !== line.priceCents);
-  }
-  async function savePricing(service: Preview["services"][number]) {
-    const draft = drafts[service.id];
-    if (!draft) return;
-    const prices = Object.entries(draft.prices).map(([id, value]) => ({ id, priceCents: cents(value) }));
-    const charge = cents(draft.charge);
-    if (service.itemCount ? prices.some(p => p.priceCents === null) : !draft.description.trim() || charge === null || charge <= 0) {
-      setError("Enter a valid price with up to two decimal places and a description for the service charge.");
-      return;
-    }
-    setSaving(service.id);
-    setError("");
-    try {
-      await api(`/taskboard/assignments/${encodeURIComponent(service.id)}/service-invoice-pricing`, {
-        method: "POST", body: { version: service.version, prices,
-          ...(!service.itemCount ? { charge: { description: draft.description, priceCents: charge } } : {}) },
-      });
-      const updated = await api<Preview>(`/taskboard/assignments/${encodeURIComponent(assignmentId)}/service-invoice-preview`);
-      setPreview(updated);
-      const fresh = makeDrafts(updated);
-      setDrafts(old => ({ ...old, [service.id]: fresh[service.id] }));
-      toast.success("Service pricing saved.");
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setSaving(null);
-    }
-  }
-
+  const endpoint = (id: string) => `/taskboard/assignments/${encodeURIComponent(id)}`;
   useEffect(() => {
     if (!open || !assignmentId) return;
     let active = true;
-    setPreview(null);
-    setError("");
-    setLoading(true);
-    api<Preview>(`/taskboard/assignments/${encodeURIComponent(assignmentId)}/service-invoice-preview`)
-      .then(data => { if (active) { setPreview(data); setDrafts(makeDrafts(data)); } })
+    setPreview(null); setError(""); setLoading(true);
+    api<Preview>(`${endpoint(assignmentId)}/service-invoice-preview`)
+      .then(data => { if (active) { setPreview(data); setDrafts(draftsFor(data)); } })
       .catch(e => { if (active) setError((e as Error).message); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [assignmentId, open]);
-
-  const missingEvidence = preview?.lines.filter(line => !line.beforePhoto || !line.afterPhoto) ?? [];
-  const hasEmptyService = preview?.services.some(service => service.itemCount === 0 && !service.charge) ?? false;
-  const hasUnsaved = preview?.services.some(dirty) ?? false;
-  const canCreate = !saving && !hasUnsaved && !!preview && !preview.alreadyInvoiced && preview.totalCents > 0 && !missingEvidence.length && !hasEmptyService;
+  function update(id: string, fn: (draft: Draft) => Draft) {
+    setDrafts(old => ({ ...old, [id]: fn(old[id]) }));
+  }
+  function add(id: string) {
+    update(id, d => ({ ...d, additions: [...d.additions, {
+      id: crypto.randomUUID(), kind: "unit", unit: "", description: "", price: "",
+    }] }));
+  }
+  function edit(id: string, itemId: string, patch: Partial<NewItem>) {
+    update(id, d => ({ ...d, additions: d.additions.map(i => i.id === itemId ? { ...i, ...patch } : i) }));
+  }
+  function dirty(s: Service) {
+    const d = drafts[s.id];
+    return !!d && (d.additions.length > 0 || (preview?.lines ?? [])
+      .filter(l => l.assignmentId === s.id && s.itemCount > 0)
+      .some(l => cents(d.prices[l.workItemId] ?? "") !== l.priceCents));
+  }
+  async function save(s: Service) {
+    const d = drafts[s.id];
+    const prices = Object.entries(d.prices).map(([id, price]) => ({ id, priceCents: cents(price) }));
+    const additions = d.additions.map(i => ({
+      id: i.id, kind: i.kind, unit: i.kind === "unit" ? i.unit.trim() : "",
+      description: i.description.trim(), priceCents: cents(i.price),
+    }));
+    if (prices.some(p => p.priceCents === null) || additions.some(i =>
+      !i.description || (i.kind === "unit" && !i.unit) || i.priceCents === null)) {
+      setError("Enter a description, unit number where required, and a valid price for every item."); return;
+    }
+    setSaving(s.id); setError("");
+    try {
+      await api(`${endpoint(s.id)}/service-invoice-pricing`, { method: "POST",
+        body: { version: s.version, prices, additions } });
+      const fresh = await api<Preview>(`${endpoint(assignmentId)}/service-invoice-preview`);
+      setPreview(fresh);
+      setDrafts(old => ({ ...old, [s.id]: draftsFor(fresh)[s.id] }));
+      toast.success("Work items saved.");
+    } catch (e) { setError((e as Error).message); }
+    finally { setSaving(null); }
+  }
+  const unsaved = preview?.services.some(dirty) ?? false;
+  const missing = preview?.lines.some(l => !l.beforePhoto || !l.afterPhoto) ?? false;
+  const canCreate = !!preview && !preview.alreadyInvoiced && !saving && !unsaved &&
+    preview.totalCents > 0 && !missing && preview.services.every(s => s.itemCount > 0 || !!s.charge);
   async function create() {
     if (!canCreate) return;
-    setCreating(true);
-    setError("");
+    setCreating(true); setError("");
     try {
-      await api(`/taskboard/assignments/${encodeURIComponent(assignmentId)}/service-invoice`, { method: "POST" });
-      toast.success("Service invoice created.");
-      onOpenChange(false);
-      await onCreated();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setCreating(false);
-    }
+      await api(`${endpoint(assignmentId)}/service-invoice`, { method: "POST" });
+      toast.success("Service invoice created."); onOpenChange(false); await onCreated();
+    } catch (e) { setError((e as Error).message); }
+    finally { setCreating(false); }
   }
-
-  return (
-    <Dialog open={open} onOpenChange={value => !creating && onOpenChange(value)}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
-        <DialogTitle>Review service invoice</DialogTitle>
-        <DialogDescription>Check the completed services, work item prices, and required photos before creating the invoice.</DialogDescription>
-        {loading ? <div className="flex items-center gap-2 py-10 text-sm text-muted-foreground"><LoaderCircle className="h-4 w-4 animate-spin"/>Loading invoice details…</div> : null}
-        {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
-        {preview && !loading && <div className="space-y-4">
-          {preview.alreadyInvoiced ? <div className="rounded-xl border bg-muted/40 p-4 text-sm">This service is already included on invoice <strong>SV-{preview.invoice?.number}</strong>. Refresh the Task Board to open it.</div> : <>
-            <div className="rounded-xl border bg-muted/30 p-4 text-sm">
-              <div><span className="text-muted-foreground">Bill to </span><strong>{preview.customer}</strong></div>
-              <div className="mt-1 text-muted-foreground">{preview.caseNumber ? `Case ${preview.caseNumber}` : "Standalone service"} · {preview.serviceCount} completed {preview.serviceCount === 1 ? "service" : "services"}</div>
+  return <Dialog open={open} onOpenChange={v => !creating && !saving && onOpenChange(v)}>
+    <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
+      <DialogTitle>Review service invoice</DialogTitle>
+      <DialogDescription>Review prices or add work items before creating the invoice.</DialogDescription>
+      {loading && <div className="flex items-center gap-2 py-8"><LoaderCircle className="h-4 w-4 animate-spin"/>Loading…</div>}
+      {error && <p role="alert" className="rounded-lg border border-destructive/30 p-3 text-sm text-destructive">{error}</p>}
+      {preview && (preview.alreadyInvoiced
+        ? <p>Already included on invoice {preview.invoice?.number}.</p>
+        : <div className="space-y-4">
+          <div className="rounded-xl border bg-muted/30 p-4 text-sm"><strong>Bill to {preview.customer}</strong>
+            <p className="text-muted-foreground">{preview.caseNumber ? `Case ${preview.caseNumber}` : "Standalone service"} · {preview.serviceCount} completed services</p></div>
+          {preview.services.map(s => <section key={s.id} className="space-y-3 rounded-xl border p-4">
+            <div><h3 className="font-semibold">{s.title}</h3><p className="text-xs text-muted-foreground">{s.date} · {s.itemCount} work items</p></div>
+            {s.charge && !s.itemCount && <p className="text-sm">Existing service charge {money(s.charge.priceCents)}. Adding work items replaces this charge.</p>}
+            {preview.lines.filter(l => l.assignmentId === s.id && s.itemCount > 0).map(l => <div key={l.workItemId} className="grid gap-2 rounded-lg border p-3 sm:grid-cols-[1fr_140px]">
+              <div><p className="font-medium">{l.area} · {l.description}</p>
+                <p className="mt-1 flex flex-wrap gap-2 text-xs">
+                  {[["Before", l.beforePhoto], ["After", l.afterPhoto]].map(([name, ok]) => <span key={String(name)} className={ok ? "text-emerald-700" : "text-destructive"}>
+                    {ok ? <Check className="mr-1 inline h-3 w-3"/> : <AlertTriangle className="mr-1 inline h-3 w-3"/>}{name} photo {ok ? "added" : "missing"}</span>)}
+                </p>
+              </div>
+              <label className="text-xs">Price (USD)<Input inputMode="decimal" value={drafts[s.id]?.prices[l.workItemId] ?? ""}
+                onChange={e => update(s.id, d => ({ ...d, prices: { ...d.prices, [l.workItemId]: e.target.value } }))}/></label>
+            </div>)}
+            {drafts[s.id]?.additions.map((i, index) => <div key={i.id} className="space-y-3 rounded-lg border p-3">
+              <div className="flex justify-between"><strong>New work item {s.itemCount + index + 1}</strong>
+                <Button variant="ghost" size="sm" onClick={() => update(s.id, d => ({ ...d, additions: d.additions.filter(a => a.id !== i.id) }))}>Remove</Button></div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="text-sm">Type<select className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={i.kind}
+                  onChange={e => edit(s.id, i.id, { kind: e.target.value as Kind })}>
+                  <option value="unit">Apartment / unit</option><option value="grounds">Grounds</option><option value="other">Other</option>
+                </select></label>
+                {i.kind === "unit" && <label className="text-sm">Unit number<Input maxLength={100} value={i.unit} onChange={e => edit(s.id, i.id, { unit: e.target.value })}/></label>}
+                <label className="text-sm">Price (USD)<Input inputMode="decimal" value={i.price} placeholder="0.00" onChange={e => edit(s.id, i.id, { price: e.target.value })}/></label>
+              </div>
+              <label className="block text-sm">Description<Input maxLength={500} value={i.description} onChange={e => edit(s.id, i.id, { description: e.target.value })}/></label>
+            </div>)}
+            <div className="flex flex-wrap justify-between gap-2">
+              <Button variant="outline" disabled={!!saving || s.itemCount + (drafts[s.id]?.additions.length ?? 0) >= 50} onClick={() => add(s.id)}><Plus size={15}/> Add work item</Button>
+              {dirty(s) && <Button disabled={!!saving} onClick={() => save(s)}>{saving === s.id ? "Saving…" : "Save work items"}</Button>}
             </div>
-            <div className="space-y-3">
-              {preview.services.map(service => <section key={service.id} className="rounded-xl border p-4">
-                <div className="mb-3 flex flex-wrap items-start justify-between gap-2"><div><h3 className="font-semibold">{service.title}</h3><p className="text-xs text-muted-foreground">{service.date} · {service.itemCount} work {service.itemCount === 1 ? "item" : "items"}</p></div></div>
-                {!service.itemCount ? <div className="grid gap-3 sm:grid-cols-[1fr_140px]">
-                  <label className="space-y-1 text-sm">Charge description<Input maxLength={500} value={drafts[service.id]?.description ?? ""} onChange={e => change(service.id, { description: e.target.value })}/></label>
-                  <label className="space-y-1 text-sm">Price (USD)<Input inputMode="decimal" placeholder="0.00" value={drafts[service.id]?.charge ?? ""} onChange={e => change(service.id, { charge: e.target.value })}/></label>
-                  <p className="text-xs text-muted-foreground sm:col-span-2">No work items were priced for this service. Enter the service charge here.</p>
-                </div> : <div className="divide-y">
-                  {preview.lines.filter(line => line.assignmentId === service.id).map(line => <div key={line.workItemId} className="grid gap-2 py-3 sm:grid-cols-[1fr_auto] sm:items-center">
-                    <div><p className="text-sm font-medium">{line.area} · {line.description}</p><div className="mt-1 flex flex-wrap gap-2 text-xs">
-                      <span className={line.beforePhoto ? "text-emerald-700" : "text-destructive"}>{line.beforePhoto ? <Check className="mr-1 inline h-3 w-3"/> : <AlertTriangle className="mr-1 inline h-3 w-3"/>}Before photo {line.beforePhoto ? "added" : "missing"}</span>
-                      <span className={line.afterPhoto ? "text-emerald-700" : "text-destructive"}>{line.afterPhoto ? <Check className="mr-1 inline h-3 w-3"/> : <AlertTriangle className="mr-1 inline h-3 w-3"/>}After photo {line.afterPhoto ? "added" : "missing"}</span>
-                    </div></div>
-                    <label className="space-y-1 text-xs text-muted-foreground">Price (USD)
-                      <Input className="w-32 text-sm text-foreground" inputMode="decimal" value={drafts[service.id]?.prices[line.workItemId] ?? ""}
-                        onChange={e => change(service.id, { prices: { ...drafts[service.id].prices, [line.workItemId]: e.target.value } })}/>
-                    </label>
-                  </div>)}
-                </div>}
-                {dirty(service) && <div className="mt-3 flex justify-end"><Button type="button" variant="outline" disabled={!!saving} onClick={() => savePricing(service)}>{saving === service.id ? "Saving…" : "Save pricing"}</Button></div>}
-              </section>)}
-            </div>
-            <div className="flex items-center justify-between rounded-xl bg-muted/50 p-4"><span className="font-semibold">Invoice total</span><strong className="text-lg tabular-nums">{money(preview.totalCents)}</strong></div>
-            {hasUnsaved && <p className="text-sm text-muted-foreground">Save pricing changes to update the invoice total.</p>}
-            {preview.totalCents <= 0 && <p className="rounded-lg border border-amber-500/40 bg-amber-50 p-3 text-sm text-amber-900">The total is $0.00. Correct the work item prices before creating this invoice.</p>}
-            {!!missingEvidence.length && <p className="rounded-lg border border-amber-500/40 bg-amber-50 p-3 text-sm text-amber-900">Add both before and after photos for every work item. Invoice creation stays unavailable until the evidence is complete.</p>}
-          </>}
-          <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
-            <Button type="button" variant="outline" disabled={creating} onClick={() => onOpenChange(false)}>Cancel</Button>
-            {!preview.alreadyInvoiced && <Button type="button" disabled={!canCreate || creating} onClick={create}>{creating ? "Creating invoice…" : "Confirm and create invoice"}</Button>}
+            {!!drafts[s.id]?.additions.length && <p className="text-xs text-muted-foreground">Save new items first, then attach their required before and after photos in the service Evidence tab.</p>}
+          </section>)}
+          <div className="flex justify-between rounded-xl bg-muted/50 p-4"><strong>Invoice total</strong><strong>{money(preview.totalCents)}</strong></div>
+          {unsaved && <p className="text-sm text-muted-foreground">Save work items to update the total.</p>}
+          {missing && <p className="text-sm text-amber-700">Add before and after photos for each work item in the service Evidence tab before invoicing.</p>}
+          <div className="flex justify-end gap-2 border-t pt-4">
+            <Button variant="outline" disabled={creating || !!saving} onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button disabled={!canCreate || creating} onClick={create}>{creating ? "Creating…" : "Confirm and create invoice"}</Button>
           </div>
-        </div>}
-      </DialogContent>
-    </Dialog>
-  );
+        </div>)}
+    </DialogContent>
+  </Dialog>;
 }

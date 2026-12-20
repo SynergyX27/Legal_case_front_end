@@ -2017,13 +2017,16 @@ export function TaskBoard() {
               data={data}
               job={dialog === "edit" ? selected : undefined}
               busy={busy}
-              onSave={(body) =>
-                mutate(
-                  dialog === "edit" ? "/assignments/" + selected!.id : "/assignments",
+              onSave={async (body) => {
+                const editing = dialog === "edit";
+                const saved = await mutate(
+                  editing ? "/assignments/" + selected!.id : "/assignments",
                   body,
-                  dialog === "edit" ? "PUT" : "POST",
-                )
-              }
+                  editing ? "PUT" : "POST",
+                );
+                if (saved) setDialog("");
+                return saved;
+              }}
             />
           )}
           {dialog === "link-case" && selected && (
@@ -2886,7 +2889,7 @@ function AssignmentForm({
           setError("Set a service date on the linked case or turn off Follow the case service date.");
           return;
         }
-        const ok = await onSave({
+        await onSave({
           dutyMembers: Object.fromEntries(dutyNames.map(kind=>[kind,dutyMembers[kind]||null])),
           attendanceManagerId: attendanceOverride || defaultApprover || undefined,
           caseId: standalone ? null : linkedCase!.id,
@@ -2916,9 +2919,6 @@ function AssignmentForm({
             })),
           ...(job ? { version: job.version } : {}),
         });
-        if (ok) {
-          setError("Saved. Close this dialog to continue.");
-        }
       }}
     >
       {!job && (

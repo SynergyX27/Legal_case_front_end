@@ -345,3 +345,56 @@
   transform: translateX(14px);
 }
 .tb-people-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* Assignment details, shared by the docked panel and slide-out. */
+.tb-assignment-details .tb-detail-heading {border-bottom:1px solid var(--border);background:var(--card)}
+.tb-assignment-details .tb-detail-heading h2 {line-height:1.2;overflow-wrap:anywhere}
+.tb-assignment-details .tb-detail-tabs {background:var(--card);border-bottom:1px solid var(--border);padding:0 20px}
+.tb-assignment-details .tb-detail-tabs button {padding:13px 10px;white-space:nowrap}
+.tb-assignment-details .tb-detail-body {background:var(--background);gap:16px}
+.tb-assignment-details .tb-detail-summary {padding:20px;background:var(--card);border-radius:16px}
+.tb-assignment-details .tb-detail-location {align-items:center;gap:12px}
+.tb-detail-icon {display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;flex-shrink:0;border-radius:11px;background:color-mix(in srgb,var(--primary) 12%,var(--card));color:var(--primary)}
+.tb-assignment-details .tb-detail-location h3 {margin:3px 0;font-size:17px}
+.tb-assignment-details .tb-detail-location p {margin:0;color:var(--muted-foreground)}
+.tb-assignment-details .tb-detail-grid {margin-top:18px;padding-top:16px;border-top:1px solid var(--border);gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr))}
+.tb-assignment-details .tb-detail-grid span {padding:10px 12px;background:var(--muted);border-radius:9px;gap:4px}
+.tb-assignment-details .tb-detail-grid b {font-size:13px;font-weight:600;overflow-wrap:anywhere}
+.tb-assignment-details .tb-detail-body .tb-panel,.tb-assignment-details .tb-detail-body form {background:var(--card);border-radius:15px}
+.tb-section-heading,.tb-checklist-heading {display:flex;align-items:center;gap:12px}
+.tb-section-heading h3,.tb-checklist-heading h3 {margin:0!important}
+.tb-section-heading p,.tb-checklist-heading p {margin:0;color:var(--muted-foreground)}
+.tb-instruction-text {margin-top:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.tb-checklist-heading {justify-content:space-between;flex-wrap:wrap}
+.tb-progress-count {font-size:11px;border-radius:20px;background:var(--muted);padding:5px 9px;color:var(--muted-foreground)}
+@media(max-width:600px){.tb-assignment-details .tb-detail-tabs{padding:0 8px}.tb-assignment-details .tb-detail-summary{padding:14px}.tb-assignment-details .tb-detail-body .tb-panel{padding:15px}}
+
+/* Overview uses a primary work area and a separate reference rail. */
+.tb-assignment-details .tb-detail-heading {padding:22px 24px 18px;background:var(--card)}
+.tb-heading-top {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.tb-assignment-details .tb-detail-heading h2 {font-size:clamp(22px,3vw,32px);margin:9px 0 4px;letter-spacing:-.035em}
+.tb-assignment-details .tb-detail-meta {margin-top:12px;gap:14px}
+.tb-assignment-details .tb-panel-view-switch {margin:0 0 16px}
+.tb-assignment-details .tb-detail-body.tb-overview-layout {display:block;padding:20px}
+.tb-overview-workspace {display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;align-items:start}
+.tb-overview-primary,.tb-overview-context {display:grid;gap:12px;min-width:0;align-content:start}
+.tb-overview-title {padding:0 2px 4px}
+.tb-overview-title span {font-size:10px;font-weight:700;letter-spacing:.13em;color:var(--muted-foreground)}
+.tb-overview-title h3 {font-size:17px;margin:3px 0 0!important}
+.tb-overview-primary form {display:grid;gap:12px;padding:18px;border:1px solid var(--border);min-width:0}
+.tb-overview-primary form .tb-check {padding:10px 8px;background:var(--muted);border:0;border-radius:8px;align-items:start}
+.tb-overview-primary form label:not(.tb-check) {display:grid;gap:6px;font-size:12px;font-weight:600}
+.tb-overview-primary form input:not([type=checkbox]),.tb-overview-primary form textarea {width:100%;min-width:0}
+.tb-overview-primary form button {width:100%}
+.tb-overview-context .tb-detail-summary {padding:14px}
+.tb-overview-context .tb-detail-location {align-items:start}
+.tb-overview-context .tb-detail-location h3 {font-size:14px}
+.tb-overview-context .tb-detail-grid {display:grid;grid-template-columns:1fr;gap:0;margin-top:12px;padding-top:4px}
+.tb-overview-context .tb-detail-grid span {background:transparent;border-bottom:1px solid var(--border);padding:9px 0;border-radius:0;gap:3px}
+.tb-overview-context .tb-detail-grid span:last-child {border:0}
+.tb-overview-context .tb-panel {padding:14px!important}
+.tb-overview-context .tb-detail-icon {width:30px;height:30px;border-radius:8px}
+@media(max-width:600px){.tb-overview-workspace{grid-template-columns:1fr}.tb-assignment-details .tb-detail-body.tb-overview-layout{padding:14px}}
+/* The dock can be narrow even on a desktop viewport. */
+.tb-assignment-details {container-type:inline-size}
+@container (max-width:570px){.tb-overview-workspace{grid-template-columns:1fr}.tb-overview-context .tb-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}}

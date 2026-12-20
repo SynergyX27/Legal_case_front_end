@@ -687,18 +687,60 @@ export function TaskBoard() {
     <div className="tb-assignment-details tb-working-modal">
       <header className="tb-detail-heading">
         {page === "board" && <button className="tb-panel-view-switch" onClick={() => setDetailMode(detailMode === "slide" ? "pinned" : "slide")}><PanelRight size={14}/>{detailMode === "slide" ? "Keep beside board" : "Open as slide-out"}</button>}
-        <div className="tb-kicker">{c(selected)?.number}{c(selected)?.ref && ` · ${c(selected)?.ref}`}</div>
+        <div className="tb-heading-top"><div className="tb-kicker">ASSIGNMENT · {c(selected)?.number || "Standalone"}</div><span className={"tb-badge " + badgeClass(selected.status)}>{selected.status}</span></div>
         <h2>{selected.title}</h2>
-        <p>{[c(selected)?.tenant, c(selected)?.community].filter(Boolean).join(" · ")}</p>
-        <div className="tb-detail-meta"><span className={"tb-badge " + badgeClass(selected.status)}>{selected.status}</span><span><CalendarDays size={14}/>{compactDate(selected.date)} · {assignmentTime(selected.time, use24HourTime)}</span>{office && selected.caseId && <a href={"/cases/" + encodeURIComponent(selected.caseId)}><Folder size={14}/>Linked case file</a>}</div>
+        <p>{[c(selected)?.tenant, c(selected)?.community, c(selected)?.ref].filter(Boolean).join(" · ")}</p>
+        <div className="tb-detail-meta"><span><CalendarDays size={15}/>{compactDate(selected.date)} · {assignmentTime(selected.time, use24HourTime)}</span>{office && selected.caseId && <a href={"/cases/" + encodeURIComponent(selected.caseId)}><Folder size={14}/>Open case file</a>}</div>
       </header>
       <nav className="tb-detail-tabs" aria-label="Assignment sections">
         {["Overview", "Crew", "Activity", "Evidence", "Work hours", "Chat"].map(t => <button key={t} className={detailTab === t ? "active" : ""} aria-pressed={detailTab === t} onClick={() => setDetailTab(t)}>{t}{t === "Evidence" && <small>{galleryTotal}</small>}{t === "Chat" && !!unreadChat[selected.id] && <small>{unreadChat[selected.id]}</small>}</button>)}
       </nav>
-      <div className="tb-detail-body">
+      <div className={"tb-detail-body" + (detailTab === "Overview" ? " tb-overview-layout" : "")}>
       {detailTab === "Overview" && <>
-        <section className="tb-detail-summary">
-          <div className="tb-detail-location"><MapPin size={22}/><div><small>SERVICE LOCATION</small><h3>{c(selected)?.address?.trim() ? (
+        <div className="tb-overview-workspace">
+          <div className="tb-overview-primary">
+            <div className="tb-overview-title"><span>WORKSPACE</span><h3>Service progress</h3></div>
+              <form
+                key={selected.id + ":" + selected.version}
+                onSubmit={(e) =>
+                  form(e, (d) =>
+                    mutate("/assignments/" + selected.id + "/update", {
+                      text: label(d, "note") || "Checklist and ETA updated.",
+                      ...(label(d, "eta") ? { eta: label(d, "eta") } : {}),
+                      checklist: selected.checklist.map((x, i) => ({
+                        ...x,
+                        done: d.has("check" + i),
+                      })),
+                    }),
+                  )
+                }
+              >
+                <div className="tb-checklist-heading"><div><h3>Service checklist & ETA</h3><p>Track progress and share an update.</p></div><span className="tb-progress-count">{selected.checklist.filter(item => item.done).length}/{selected.checklist.length} completed</span></div>
+                {selected.checklist.map((x, i) => (
+                  <label className="tb-check" key={i}>
+                    <input type="checkbox" name={"check" + i} defaultChecked={x.done} />
+                    {x.text}
+                  </label>
+                ))}
+                <label>
+                  Estimated arrival
+                  <input name="eta" type="time" defaultValue={selected.eta} />
+                </label>
+                <label>
+                  Case update
+                  <textarea
+                    name="note"
+                    maxLength={5000}
+                    placeholder="Share progress with the office"
+                  />
+                </label>
+                <Button disabled={busy}>Save case update</Button>
+              </form>
+          </div>
+          <aside className="tb-overview-context" aria-label="Service information">
+            <div className="tb-overview-title"><span>REFERENCE</span><h3>Service details</h3></div>
+        <section className="tb-detail-summary" aria-label="Service summary">
+          <div className="tb-detail-location"><span className="tb-detail-icon"><MapPin size={20}/></span><div><small>SERVICE LOCATION</small><h3>{c(selected)?.address?.trim() ? (
             <button type="button" className="text-left text-primary hover:underline"
               onClick={() => openAssignmentMap(selected.date, selected.id)}>{c(selected)?.address}</button>
           ) : "No address recorded"}</h3><p>{[c(selected)?.community,c(selected)?.city,c(selected)?.state].filter(Boolean).join(" · ")}</p></div></div>
@@ -711,7 +753,7 @@ export function TaskBoard() {
             <span><small>Crew lead</small><b>{p(selected.leadId)?.name || "No lead selected"}</b></span>
           </div>
         </section>
-        <section className="tb-panel"><h3>Service instructions</h3><p>{selected.instructions || "No additional instructions recorded."}</p></section>
+        <section className="tb-panel tb-detail-section"><div className="tb-section-heading"><span className="tb-detail-icon"><List size={18}/></span><div><h3>Service instructions</h3><p>Guidance for the assigned crew</p></div></div><p className="tb-instruction-text">{selected.instructions || "No additional instructions recorded."}</p></section>
         {!selected.caseId && (
           <section className="tb-panel flex flex-wrap items-center justify-between gap-4">
             <div>
@@ -754,42 +796,8 @@ export function TaskBoard() {
             </ul>
           </section>
         )}
-              <form
-                key={selected.id + ":" + selected.version}
-                onSubmit={(e) =>
-                  form(e, (d) =>
-                    mutate("/assignments/" + selected.id + "/update", {
-                      text: label(d, "note") || "Checklist and ETA updated.",
-                      ...(label(d, "eta") ? { eta: label(d, "eta") } : {}),
-                      checklist: selected.checklist.map((x, i) => ({
-                        ...x,
-                        done: d.has("check" + i),
-                      })),
-                    }),
-                  )
-                }
-              >
-                <h3>Service checklist & ETA <small>{selected.checklist.filter(item => item.done).length}/{selected.checklist.length} completed</small></h3>
-                {selected.checklist.map((x, i) => (
-                  <label className="tb-check" key={i}>
-                    <input type="checkbox" name={"check" + i} defaultChecked={x.done} />
-                    {x.text}
-                  </label>
-                ))}
-                <label>
-                  Estimated arrival
-                  <input name="eta" type="time" defaultValue={selected.eta} />
-                </label>
-                <label>
-                  Case update
-                  <textarea
-                    name="note"
-                    maxLength={5000}
-                    placeholder="Share progress with the office"
-                  />
-                </label>
-                <Button disabled={busy}>Save case update</Button>
-              </form>
+          </aside>
+        </div>
       </>}
       {detailTab==="Crew" && me && <PropertyDuties key={selected.id} job={selected} user={me.id}
         manage={office && canManage(selected) && (me.role==="owner" || can(me,"cases.edit"))} closed={assignmentLocked(selected)||selected.status==="Cancelled"} busy={busy}
@@ -935,7 +943,47 @@ export function TaskBoard() {
                   onChange={(e) => upload(e.target.files, { assignmentId: selected.id })}
                 />
               </label>}
-              {files(gallery)}
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div><h4 className="font-semibold">Evidence gallery</h4><p className="text-sm text-muted-foreground">Grouped by duty and uploader.</p></div>
+                  <span className="rounded-full bg-muted px-3 py-1 text-xs font-semibold">{galleryTotal} files</span>
+                </div>
+                {(() => {
+                  const labels: Record<string,string> = {"SET-1":"Setout · Set 1","SET-2":"Setout · Set 2","TRA":"Trashout","VAL":"Valuables","LOC":"Lock changes"};
+                  const groups = new Map<string,{label:string;uploader:string;files:any[]}>();
+                  for (const file of gallery) {
+                    const duty = Object.entries(selected.duties ?? {}).find(([, value]) => value?.files?.includes(file.id))?.[0];
+                    const item = selected.workItems?.find(item => item.id === file.work_item_id);
+                    const label = duty ? labels[duty] || duty
+                      : file.service_phase ? "Service · " + (file.service_phase === "before" ? "Before work" : "After work")
+                      : item ? [item.kind === "unit" ? "Unit " + item.unit : workItemLabels[item.kind], file.photo_phase].filter(Boolean).join(" · ")
+                      : "General evidence";
+                    const key = label + ":" + (file.uploaded_by || "unknown");
+                    const group = groups.get(key) ?? {label,uploader:file.uploader_name || p(file.uploaded_by)?.name || "Unknown uploader",files:[] as any[]};
+                    group.files.push(file); groups.set(key,group);
+                  }
+                  return [...groups.entries()].map(([key,group]) => (
+                    <article key={key} className="overflow-hidden rounded-xl border bg-card">
+                      <header className="flex items-center justify-between gap-3 border-b bg-muted/40 px-4 py-3">
+                        <div className="min-w-0"><h5 className="font-semibold">{group.label}</h5>
+                          <p className="flex items-center gap-2 text-sm text-muted-foreground"><Users size={15}/> Uploaded by {group.uploader}</p></div>
+                        <span className="shrink-0 rounded-full bg-muted px-2 py-1 text-xs">{group.files.length} files</span>
+                      </header>
+                      <div className="grid gap-2 p-3">
+                        {group.files.map(file => <button key={file.id} type="button" onClick={() => openFile(file)}
+                          className="flex items-center gap-3 rounded-lg border p-3 text-left hover:bg-muted">
+                          <Folder size={19} className="shrink-0 text-primary"/>
+                          <span className="min-w-0 flex-1"><b className="block break-all text-sm">{file.name}</b>
+                            <small className="text-muted-foreground">{Math.ceil(file.bytes/1024)} KB · {file.at ? new Date(file.at).toLocaleString() : "Date unavailable"}</small></span>
+                          <Eye size={16} className="shrink-0 text-primary"/>
+                        </button>)}
+                      </div>
+                    </article>
+                  ));
+                })()}
+                {!gallery.length && <p className="text-sm text-muted-foreground">No evidence files loaded yet.</p>}
+                {galleryNext !== null && <Button variant="outline" disabled={busy} onClick={() => galleryPage(galleryNext)}>Load more files</Button>}
+              </div>
 </section>}
       {detailTab === "Work hours" && <>
         {me?.role === "crew" && selected.crew.includes(me.id) && (

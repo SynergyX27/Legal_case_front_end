@@ -1,3 +1,4 @@
+import {TrackCrew} from "./track-crew";
 import {IncidentHistory,type IncidentReport} from "./incident-history";
 import {AvailabilityEditor,useCrewAvailability,availabilityLabel} from "./crew-availability";
 import {ProfileAvatar} from "@/components/lf/profile-avatar";
@@ -696,6 +697,7 @@ export function TaskBoard() {
         <p>{[c(selected)?.tenant, c(selected)?.community, c(selected)?.ref].filter(Boolean).join(" · ")}</p>
         <div className="tb-detail-meta"><span><CalendarDays size={15}/>{compactDate(selected.date)} · {assignmentTime(selected.time, use24HourTime)}</span>{office && selected.caseId && <a href={"/cases/" + encodeURIComponent(selected.caseId)}><Folder size={14}/>Open case file</a>}</div>
       </header>
+      {office && <div className="px-4 py-2"><TrackCrew assignment={selected.id}/></div>}
       <nav className="tb-detail-tabs" aria-label="Assignment sections">
         {["Overview", "Crew", "Activity", "Evidence", "Work hours", ...(office ? ["Travel"] : []), "Chat"].map(t => <button key={t} className={detailTab === t ? "active" : ""} aria-pressed={detailTab === t} onClick={() => setDetailTab(t)}>{t}{t === "Evidence" && <small>{galleryTotal}</small>}{t === "Chat" && !!unreadChat[selected.id] && <small>{unreadChat[selected.id]}</small>}</button>)}
       </nav>
@@ -3491,7 +3493,7 @@ function AssignmentTravel({assignment,highlighted}:{assignment:string;highlighte
  return()=>{live=false;clearInterval(timer);};
  },[assignment]);
  return <section className="grid gap-3">
- <h3 className="font-semibold">Live ETA history</h3>
+ <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Live ETA history</h3><TrackCrew assignment={assignment}/></div>
  <p className="text-sm text-muted-foreground">Travel estimates sent by crew for this service. Arrival and incident details appear here when recorded.</p>
  {loading&&<p>Loading travel records…</p>}{error&&<p role="alert">{error}</p>}
  {!loading&&!error&&!rows.length&&<p>No ETAs sent for this service yet.</p>}

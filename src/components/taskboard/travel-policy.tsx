@@ -1,9 +1,10 @@
+import {IncidentHistory,type IncidentReport} from "./incident-history";
 import {useEffect,useState} from "react";
 import {api} from "@/lib/api";
 import {toast} from "sonner";
 import {Button} from "@/components/ui/button";
 type Policy={mode:"off"|"warning"|"enforce";grace_minutes:number;missing_points:number;late_max:number;restriction_hours:number};
-type Eta={id:string;title:string;sent_at:string;expected_at:string;arrived_at:string|null;result:{suggestedPoints:number}|null;incident:string|null;reviewed_at:string|null};
+type Eta={id:string;title:string;sent_at:string;expected_at:string;arrived_at:string|null;result:{suggestedPoints:number}|null;incident:string|null;incident_at?:string|null;reports?:IncidentReport[];reviewed_at:string|null};
 export function TravelPolicyPanel({member}:{member:string}){
  const [p,setP]=useState<Policy>(),[rows,setRows]=useState<Eta[]>([]),[error,setError]=useState(""),[reason,setReason]=useState(""),[busy,setBusy]=useState(false);
  const [gps,setGps]=useState<{id:string;points:{at:string;lat:number;lng:number}[];plannedSeconds:number;actualSeconds:number|null}>();
@@ -33,7 +34,7 @@ export function TravelPolicyPanel({member}:{member:string}){
     {!gps.points.length&&<span>No GPS samples available.</span>}
     {gps.points.slice(0,100).map((pt,i)=><a key={i} className="underline" href={`https://www.google.com/maps?q=${pt.lat},${pt.lng}`} target="_blank" rel="noreferrer">{new Date(pt.at).toLocaleTimeString()} · {pt.lat.toFixed(4)}, {pt.lng.toFixed(4)}</a>)}
    </div>}
-   {r.incident&&<span>Incident report · {r.incident}</span>}
+   <IncidentHistory reports={r.reports} legacy={r.incident} legacyAt={r.incident_at}/>
    {r.result?.suggestedPoints? <span>Suggested deduction · {r.result.suggestedPoints}</span>:null}
    {!!r.result?.suggestedPoints&&!r.reviewed_at&&p.mode==="enforce"&&<>
     <input className="rounded-md border p-2" placeholder="Review reason" value={reason} onChange={e=>setReason(e.target.value)}/>

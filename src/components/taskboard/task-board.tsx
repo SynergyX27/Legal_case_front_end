@@ -1,3 +1,4 @@
+import {IncidentHistory,type IncidentReport} from "./incident-history";
 import {AvailabilityEditor,useCrewAvailability,availabilityLabel} from "./crew-availability";
 import {ProfileAvatar} from "@/components/lf/profile-avatar";
 import { VehiclePaySettings } from "@/components/taskboard/vehicle-pay-settings";
@@ -3479,7 +3480,7 @@ function BreakEditor({ initial }: { initial: { start: string; end: string }[] })
   );
 }
 
-type TravelEntry = {id:string;member_name:string;sent_at:string;expected_at:string;arrived_at:string|null;planned_seconds:number;incident:string|null;result:{suggestedPoints?:number}|null};
+type TravelEntry = {id:string;member_name:string;sent_at:string;expected_at:string;arrived_at:string|null;planned_seconds:number;incident:string|null;incident_at?:string|null;reports?:IncidentReport[];result:{suggestedPoints?:number}|null};
 function AssignmentTravel({assignment,highlighted}:{assignment:string;highlighted:string}){
  const [rows,setRows]=useState<TravelEntry[]>([]),[error,setError]=useState(""),[loading,setLoading]=useState(true);
  useEffect(()=>{let live=true;setLoading(true);setError("");
@@ -3501,7 +3502,7 @@ function AssignmentTravel({assignment,highlighted}:{assignment:string;highlighte
  <span>Estimated travel · {Math.ceil(r.planned_seconds/60)} min</span>
  <span>Actual arrival · {r.arrived_at?new Date(r.arrived_at).toLocaleString():"Pending"}</span>
  {r.arrived_at&&<span>Actual travel · {Math.max(0,Math.ceil((+new Date(r.arrived_at)-+new Date(r.sent_at))/60000))} min</span>}
- {r.incident&&<p>Incident report · {r.incident}</p>}
+ <IncidentHistory reports={r.reports} legacy={r.incident} legacyAt={r.incident_at} member={r.member_name}/>
  {!!r.result?.suggestedPoints&&<span>Suggested deduction · {r.result.suggestedPoints} points</span>}
  </article>)}
  </section>;

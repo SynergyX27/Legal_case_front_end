@@ -1,3 +1,4 @@
+import {TravelFlagCard,type TravelFlag} from "./travel-flag";
 import {TravelReview,type TravelReviewRecord} from "./travel-review";
 import {TrackCrew} from "./track-crew";
 import {IncidentHistory,type IncidentReport} from "./incident-history";
@@ -3486,6 +3487,9 @@ function BreakEditor({ initial }: { initial: { start: string; end: string }[] })
 type TravelEntry = TravelReviewRecord & {id:string;member:string;member_name:string;sent_at:string;expected_at:string;arrived_at:string|null;planned_seconds:number;incident:string|null;incident_at?:string|null;reports?:IncidentReport[];result:{suggestedPoints?:number}|null};
 function AssignmentTravel({assignment,highlighted}:{assignment:string;highlighted:string}){
  const [rows,setRows]=useState<TravelEntry[]>([]),[error,setError]=useState(""),[loading,setLoading]=useState(true);
+ const [flags,setFlags]=useState<TravelFlag[]>([]);
+ const refreshFlags=()=>api<TravelFlag[]>("/taskboard/assignment-travel-alerts/"+encodeURIComponent(assignment)).then(setFlags).catch(e=>setError(e.message));
+ useEffect(()=>{setFlags([]);void refreshFlags();},[assignment]);
  useEffect(()=>{let live=true;setLoading(true);setError("");
  const refresh=()=>api<TravelEntry[]>("/taskboard/assignment-travel/"+encodeURIComponent(assignment))
  .then(v=>{if(live){setRows(v);setLoading(false);}})
@@ -3497,7 +3501,8 @@ function AssignmentTravel({assignment,highlighted}:{assignment:string;highlighte
  <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Live ETA history</h3><TrackCrew assignment={assignment}/></div>
  <p className="text-sm text-muted-foreground">Travel estimates sent by crew for this service. Arrival and incident details appear here when recorded.</p>
  {loading&&<p>Loading travel records…</p>}{error&&<p role="alert">{error}</p>}
- {!loading&&!error&&!rows.length&&<p>No ETAs sent for this service yet.</p>}
+ {flags.map(f=><TravelFlagCard key={f.id} flag={f} onReviewed={()=>void refreshFlags()}/>)}
+ {!loading&&!error&&!rows.length&&!flags.length&&<p>No ETAs sent for this service yet.</p>}
  {Array.from(new Set(rows.map(r=>r.member))).map(member=><section key={member} className="grid gap-3 rounded-2xl border bg-card p-3"><div className="flex items-center justify-between gap-2"><strong>{rows.find(r=>r.member===member)?.member_name}</strong><Link to="/crew-performance/$member" params={{member}} className="text-xs font-medium text-primary hover:underline">Performance ↗</Link></div>{rows.filter(r=>r.member===member).map(r=><article key={r.id} className={"grid gap-2 rounded-xl border p-4 "+(r.result?.suggestedPoints&&!r.reviewed_at?"border-red-300":r.id===highlighted?"border-primary bg-primary/5":"")}>
  <span>Sent · {new Date(r.sent_at).toLocaleString()}</span>
  <span>Expected arrival · {new Date(r.expected_at).toLocaleString()}</span>

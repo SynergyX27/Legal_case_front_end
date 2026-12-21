@@ -1,4 +1,5 @@
 import {useEffect,useState} from "react";
+import {MapPin} from "lucide-react";
 import {api} from "@/lib/api";
 import {Button} from "@/components/ui/button";
 import {Dialog,DialogContent,DialogTitle,DialogDescription} from "@/components/ui/dialog";
@@ -16,7 +17,7 @@ export function TrackCrew({assignment}:{assignment:string}){
  return()=>{live=false;clearInterval(timer);};
  },[open,assignment]);
  const drive=drives.find(d=>d.id===selected);
- return <><Button variant="outline" onClick={()=>setOpen(true)}>Track crew member</Button>
+ return <><Button type="button" variant="default" className="inline-flex gap-2 rounded-lg" onClick={()=>setOpen(true)}><MapPin className="size-4"/>Track crew member</Button>
  <Dialog open={open} onOpenChange={setOpen}><DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto">
  <DialogTitle>Track crew member</DialogTitle><DialogDescription>Live GPS for authorized viewers during this service’s drive.</DialogDescription>
  {loading&&<p>Loading drive location…</p>}{error&&<p role="alert">{error}</p>}

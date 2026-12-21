@@ -696,8 +696,8 @@ export function TaskBoard() {
         <h2>{selected.title}</h2>
         <p>{[c(selected)?.tenant, c(selected)?.community, c(selected)?.ref].filter(Boolean).join(" · ")}</p>
         <div className="tb-detail-meta"><span><CalendarDays size={15}/>{compactDate(selected.date)} · {assignmentTime(selected.time, use24HourTime)}</span>{office && selected.caseId && <a href={"/cases/" + encodeURIComponent(selected.caseId)}><Folder size={14}/>Open case file</a>}</div>
+        {office && <div className="mt-3 flex flex-wrap items-center gap-2"><TrackCrew assignment={selected.id}/><span className="text-xs text-muted-foreground">View active drive GPS</span></div>}
       </header>
-      {office && <div className="px-4 py-2"><TrackCrew assignment={selected.id}/></div>}
       <nav className="tb-detail-tabs" aria-label="Assignment sections">
         {["Overview", "Crew", "Activity", "Evidence", "Work hours", ...(office ? ["Travel"] : []), "Chat"].map(t => <button key={t} className={detailTab === t ? "active" : ""} aria-pressed={detailTab === t} onClick={() => setDetailTab(t)}>{t}{t === "Evidence" && <small>{galleryTotal}</small>}{t === "Chat" && !!unreadChat[selected.id] && <small>{unreadChat[selected.id]}</small>}</button>)}
       </nav>

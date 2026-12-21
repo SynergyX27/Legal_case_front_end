@@ -918,9 +918,14 @@ export function TaskBoard() {
                                   .finally(() => { input.value = ""; });
                               }} />
                           </label>}
-                          {photos.map(photo => <button key={photo.id} type="button"
-                            className="mt-2 block w-full break-all text-left text-sm text-primary hover:underline"
-                            onClick={() => openFile(photo)}>{photo.name}</button>)}
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            {photos.map(photo => <button key={photo.id} type="button" title={photo.name}
+                              aria-label={"View " + photo.name} onClick={() => void openFile(photo)}
+                              className="h-20 w-20 overflow-hidden rounded-lg border bg-muted focus-visible:ring-2 focus-visible:ring-primary">
+                              <img loading="lazy" alt={photo.name} className="h-full w-full object-cover"
+                                src={"/api/taskboard/files/" + encodeURIComponent(photo.id)} />
+                            </button>)}
+                          </div>
                         </div>
                       );
                     })}
@@ -970,13 +975,14 @@ export function TaskBoard() {
                           <p className="flex items-center gap-2 text-sm text-muted-foreground"><Users size={15}/> Uploaded by {group.uploader}</p></div>
                         <span className="shrink-0 rounded-full bg-muted px-2 py-1 text-xs">{group.files.length} files</span>
                       </header>
-                      <div className="grid gap-2 p-3">
-                        {group.files.map(file => <button key={file.id} type="button" onClick={() => openFile(file)}
-                          className="flex items-center gap-3 rounded-lg border p-3 text-left hover:bg-muted">
-                          <Folder size={19} className="shrink-0 text-primary"/>
-                          <span className="min-w-0 flex-1"><b className="block break-all text-sm">{file.name}</b>
-                            <small className="text-muted-foreground">{Math.ceil(file.bytes/1024)} KB · {file.at ? new Date(file.at).toLocaleString() : "Date unavailable"}</small></span>
-                          <Eye size={16} className="shrink-0 text-primary"/>
+                      <div className="flex flex-wrap gap-2 p-3">
+                        {group.files.map(file => <button key={file.id} type="button" onClick={() => void openFile(file)}
+                          title={file.name} aria-label={"View " + file.name}
+                          className="flex h-20 w-20 flex-col items-center justify-center overflow-hidden rounded-lg border bg-muted text-primary focus-visible:ring-2 focus-visible:ring-primary">
+                          {file.mime?.startsWith("image/") ?
+                            <img loading="lazy" alt={file.name} className="h-full w-full object-cover"
+                              src={"/api/taskboard/files/" + encodeURIComponent(file.id)} /> :
+                            <><Folder size={20}/><span className="max-w-full truncate px-1 text-xs">{file.name}</span></>}
                         </button>)}
                       </div>
                     </article>

@@ -26,6 +26,7 @@ import { Route as AuthenticatedInvoicesRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedNotificationsRouteImport } from './routes/_authenticated/notifications'
 import { Route as AuthenticatedPermissionsRouteImport } from './routes/_authenticated/permissions'
 import { Route as AuthenticatedReportsRouteImport } from './routes/_authenticated/reports'
+import { Route as AuthenticatedSecurityRouteImport } from './routes/_authenticated/security'
 import { Route as AuthenticatedServiceInvoicesRouteImport } from './routes/_authenticated/service-invoices'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as AuthenticatedTaskBoardRouteImport } from './routes/_authenticated/task-board'
@@ -128,6 +129,11 @@ const AuthenticatedReportsRoute = AuthenticatedReportsRouteImport.update({
   path: '/reports',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedSecurityRoute = AuthenticatedSecurityRouteImport.update({
+  id: '/security',
+  path: '/security',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 const AuthenticatedServiceInvoicesRoute =
   AuthenticatedServiceInvoicesRouteImport.update({
     id: '/service-invoices',
@@ -214,6 +220,7 @@ export interface FileRoutesByFullPath {
   '/notifications': typeof AuthenticatedNotificationsRoute
   '/permissions': typeof AuthenticatedPermissionsRoute
   '/reports': typeof AuthenticatedReportsRoute
+  '/security': typeof AuthenticatedSecurityRoute
   '/service-invoices': typeof AuthenticatedServiceInvoicesRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/task-board': typeof AuthenticatedTaskBoardRoute
@@ -243,6 +250,7 @@ export interface FileRoutesByTo {
   '/notifications': typeof AuthenticatedNotificationsRoute
   '/permissions': typeof AuthenticatedPermissionsRoute
   '/reports': typeof AuthenticatedReportsRoute
+  '/security': typeof AuthenticatedSecurityRoute
   '/service-invoices': typeof AuthenticatedServiceInvoicesRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/task-board': typeof AuthenticatedTaskBoardRoute
@@ -276,6 +284,7 @@ export interface FileRoutesById {
   '/_authenticated/notifications': typeof AuthenticatedNotificationsRoute
   '/_authenticated/permissions': typeof AuthenticatedPermissionsRoute
   '/_authenticated/reports': typeof AuthenticatedReportsRoute
+  '/_authenticated/security': typeof AuthenticatedSecurityRoute
   '/_authenticated/service-invoices': typeof AuthenticatedServiceInvoicesRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/_authenticated/task-board': typeof AuthenticatedTaskBoardRoute
@@ -309,6 +318,7 @@ export interface FileRouteTypes {
     | '/notifications'
     | '/permissions'
     | '/reports'
+    | '/security'
     | '/service-invoices'
     | '/settings'
     | '/task-board'
@@ -338,6 +348,7 @@ export interface FileRouteTypes {
     | '/notifications'
     | '/permissions'
     | '/reports'
+    | '/security'
     | '/service-invoices'
     | '/settings'
     | '/task-board'
@@ -370,6 +381,7 @@ export interface FileRouteTypes {
     | '/_authenticated/notifications'
     | '/_authenticated/permissions'
     | '/_authenticated/reports'
+    | '/_authenticated/security'
     | '/_authenticated/service-invoices'
     | '/_authenticated/settings'
     | '/_authenticated/task-board'
@@ -516,6 +528,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedReportsRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/security': {
+      id: '/_authenticated/security'
+      path: '/security'
+      fullPath: '/security'
+      preLoaderRoute: typeof AuthenticatedSecurityRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/service-invoices': {
       id: '/_authenticated/service-invoices'
       path: '/service-invoices'
@@ -651,6 +670,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedNotificationsRoute: typeof AuthenticatedNotificationsRoute
   AuthenticatedPermissionsRoute: typeof AuthenticatedPermissionsRoute
   AuthenticatedReportsRoute: typeof AuthenticatedReportsRoute
+  AuthenticatedSecurityRoute: typeof AuthenticatedSecurityRoute
   AuthenticatedServiceInvoicesRoute: typeof AuthenticatedServiceInvoicesRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
   AuthenticatedTaskBoardRoute: typeof AuthenticatedTaskBoardRoute
@@ -672,6 +692,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedNotificationsRoute: AuthenticatedNotificationsRoute,
   AuthenticatedPermissionsRoute: AuthenticatedPermissionsRoute,
   AuthenticatedReportsRoute: AuthenticatedReportsRoute,
+  AuthenticatedSecurityRoute: AuthenticatedSecurityRoute,
   AuthenticatedServiceInvoicesRoute: AuthenticatedServiceInvoicesRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
   AuthenticatedTaskBoardRoute: AuthenticatedTaskBoardRoute,

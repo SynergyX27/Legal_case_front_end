@@ -34,7 +34,7 @@ function AuthLayout() {
       </div>
     );
   }
-  const content = (me.role==="crew" && section==="settings" || canAccess(me, section === "ai-insights" ? "ai" : section === "crew-performance" ? "task-board" : section)) ? (
+  const content = (section === "security" ? me.role === "owner" && (!me.roleProfile || me.roleProfile === "super_admin") : me.role==="crew" && section==="settings" || canAccess(me, section === "ai-insights" ? "ai" : section === "crew-performance" ? "task-board" : section)) ? (
     <Outlet />
   ) : (
     <p className="rounded-lg border bg-card p-8">

@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
 import {
+  ShieldCheck,
   LayoutDashboard,
   FolderOpen,
   Users,
@@ -125,6 +126,7 @@ const navigation = [
     key: "permissions",
     group: "Management",
   },
+  { to: "/security", label: "Security", icon: ShieldCheck, key: "security", group: "Management" },
   { to: "/settings", label: "Settings", icon: Settings, key: "settings", group: "Management" },
 ] as const;
 const roles = {
@@ -138,7 +140,7 @@ function availableNavigation(me: ReturnType<typeof useMe>) {
   return navigation.filter(
     (item) =>
       (!hideTaskBoard || item.key !== "task-board") &&
-      canAccess(me, item.key) &&
+      (item.key === "security" ? me?.role === "owner" && (!me.roleProfile || me.roleProfile === "super_admin") : canAccess(me, item.key)) &&
       (item.key !== "users" || can(me, "users.manage")) &&
       (item.key !== "permissions" || can(me, "permissions.manage")),
   );

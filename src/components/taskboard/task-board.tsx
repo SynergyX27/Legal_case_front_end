@@ -1,3 +1,4 @@
+import {ServiceLocationPicker,type ServicePoint} from "./service-location-picker";
 import {TravelFlagCard,type TravelFlag} from "./travel-flag";
 import {TravelReview,type TravelReviewRecord} from "./travel-review";
 import {TrackCrew} from "./track-crew";
@@ -84,6 +85,7 @@ type Job = {
   managerId?: string;
   attendanceManagerId?: string;
   location?: ServiceLocation;
+  servicePoint?:ServicePoint|null;
   serviceInvoiceId?: string;
   title: string;
   date: string;
@@ -2860,6 +2862,8 @@ function AssignmentForm({
   const [dutyMembers,setDutyMembers]=useState<Record<string,string>>(()=>Object.fromEntries(dutyNames.map(kind=>[kind,job?.duties?.[kind]?.member||""])));
   const [selectedCase, setSelectedCase] = useState<AssignmentCase | null>(null);
   const followId = useId();
+  const [servicePoint,setServicePoint]=useState<ServicePoint|null>(job?.servicePoint||null);
+  const [locationAddress,setLocationAddress]=useState(()=>job?.location?[job.location.address,job.location.city,job.location.state,job.location.zip].filter(Boolean).join(", "):"");
   const [standalone, setStandalone] = useState(!!job && !job.caseId);
   const linkedCase: AssignmentCase | null = job?.caseId
     ? data.cases.find((c) => c.id === job.caseId) ?? {
@@ -2909,7 +2913,15 @@ function AssignmentForm({
           setError("Set a service date on the linked case or turn off Follow the case service date.");
           return;
         }
+        let finalPoint=servicePoint;
+        if(!finalPoint){
+          const address=standalone?locationAddress:currentCase?.address||"";
+          if(!address){setError("Enter a service address before saving.");return;}
+          try{finalPoint=await api<ServicePoint>("/taskboard/service-location/geocode",{method:"POST",body:{address}});setServicePoint(finalPoint);}
+          catch(e){setError("Could not locate the service address. "+(e as Error).message);return;}
+        }
         await onSave({
+          servicePoint:finalPoint,
           dutyMembers: Object.fromEntries(dutyNames.map(kind=>[kind,dutyMembers[kind]||null])),
           attendanceManagerId: attendanceOverride || defaultApprover || undefined,
           caseId: standalone ? null : linkedCase!.id,
@@ -2950,7 +2962,8 @@ function AssignmentForm({
         </label>
       )}
       {standalone ? (
-        <fieldset className="grid min-w-0 gap-3 rounded-xl border p-4 sm:grid-cols-2">
+        <fieldset className="grid min-w-0 gap-3 rounded-xl border p-4 sm:grid-cols-2"
+          onChange={e=>{const f=new FormData(e.currentTarget.form||undefined);setLocationAddress(["locationAddress","locationCity","locationState","locationZip"].map(k=>String(f.get(k)||"")).filter(Boolean).join(", "));setServicePoint(null);}}>
           <legend className="px-1 font-semibold">Customer and service location</legend>
           <label>Bill-to customer
             <select name="locationClient" disabled={!!job} required defaultValue={job?.location?.clientId || ""}>
@@ -2970,7 +2983,10 @@ function AssignmentForm({
           Linked case
           <input value={[currentCase?.number ?? linkedCase?.number, currentCase?.tenant].filter(Boolean).join(" · ")} readOnly />
         </label>
-      ) : <AssignmentCasePicker selected={selectedCase} onSelect={setSelectedCase} />}
+      ) : <AssignmentCasePicker selected={selectedCase} onSelect={c=>{setSelectedCase(c);setServicePoint(null);}} />}
+      <ServiceLocationPicker
+        address={standalone?locationAddress:[currentCase?.address].filter(Boolean).join(", ")}
+        point={servicePoint} onChange={setServicePoint}/>
       <div className="space-y-2">
         <label id={followId + "-approver-label"}>Service attendance manager</label>
         {(() => {

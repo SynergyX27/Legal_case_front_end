@@ -1,0 +1,45 @@
+import {useEffect,useState} from "react";
+import {api} from "@/lib/api";
+import {toast} from "sonner";
+import {Button} from "@/components/ui/button";
+type Policy={mode:"off"|"warning"|"enforce";grace_minutes:number;missing_points:number;late_max:number;restriction_hours:number};
+type Eta={id:string;title:string;sent_at:string;expected_at:string;arrived_at:string|null;result:{suggestedPoints:number}|null;incident:string|null;reviewed_at:string|null};
+export function TravelPolicyPanel({member}:{member:string}){
+ const [p,setP]=useState<Policy>(),[rows,setRows]=useState<Eta[]>([]),[error,setError]=useState(""),[reason,setReason]=useState(""),[busy,setBusy]=useState(false);
+ const [gps,setGps]=useState<{id:string;points:{at:string;lat:number;lng:number}[];plannedSeconds:number;actualSeconds:number|null}>();
+ const base="/taskboard/";
+ useEffect(()=>{let live=true;setP(undefined);setRows([]);Promise.all([api<Policy>(base+"travel-policy/"+encodeURIComponent(member)),api<Eta[]>(base+"travel-eta/"+encodeURIComponent(member))]).then(([a,b])=>{if(live){setP(a);setRows(b);}}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;};},[member]);
+ async function save(){if(!p)return;setBusy(true);try{await api(base+"travel-policy/"+encodeURIComponent(member),{method:"PUT",body:{mode:p.mode,graceMinutes:p.grace_minutes,missingPoints:p.missing_points,lateMax:p.late_max,restrictionHours:p.restriction_hours||72}});toast.success("Travel settings saved");}catch(e){toast.error((e as Error).message);}finally{setBusy(false);}}
+ async function review(row:Eta,deduction:number){if(reason.trim().length<3){toast.error("Enter a review reason.");return;}setBusy(true);try{await api(base+"travel-eta/"+row.id+"/review",{method:"POST",body:{reason,deduction}});setRows(v=>v.map(r=>r.id===row.id?{...r,reviewed_at:new Date().toISOString()}:r));setReason("");toast.success("Review saved");}catch(e){toast.error((e as Error).message);}finally{setBusy(false);}}
+ if(error)return <p role="alert">{error}</p>;
+ if(!p)return <p>Loading travel settings…</p>;
+ return <section className="grid gap-4 rounded-xl border p-4">
+  <h3 className="font-semibold">Travel and ETA rules</h3>
+  <p className="text-sm text-muted-foreground">Warning mode records events without deductions. Enforcement closes the workday clock for missing ETAs. Late arrivals require a manager review.</p>
+  <label className="grid gap-1 text-sm">Enforcement
+   <select className="rounded-md border p-2" value={p.mode} onChange={e=>setP({...p,mode:e.target.value as Policy["mode"]})}>
+    <option value="off">Off</option><option value="warning">Warning only</option><option value="enforce">Enforce</option>
+   </select>
+  </label>
+  {([["grace_minutes","Grace period (minutes)",0,60],["missing_points","Missing ETA points",1,5],["late_max","Maximum late points",2,5],["restriction_hours","Restrict unresolved reports after hours",1,720]] as const).map(([key,label,min,max])=><label key={key} className="grid gap-1 text-sm">{label}<input type="number" min={min} max={max} className="rounded-md border p-2" value={p[key]} onChange={e=>setP({...p,[key]:Math.max(min,Math.min(max,Number(e.target.value)))})}/></label>)}
+  <Button disabled={busy} onClick={()=>void save()}>Save travel rules</Button>
+  <h4 className="font-semibold">ETA history</h4>
+  {!rows.length&&<p className="text-sm text-muted-foreground">No ETAs reported yet.</p>}
+  {rows.map(r=><div key={r.id} className="grid gap-2 rounded-lg border p-3 text-sm">
+   <strong>{r.title}</strong><span>Sent {new Date(r.sent_at).toLocaleString()}</span><span>Expected {new Date(r.expected_at).toLocaleString()}</span>
+   <span>Arrival {r.arrived_at?new Date(r.arrived_at).toLocaleString():"Pending"}</span>
+   <Button variant="outline" onClick={()=>void api<{points:{at:string;lat:number;lng:number}[];plannedSeconds:number;actualSeconds:number|null}>(base+"travel-eta/"+r.id+"/gps").then(v=>setGps({...v,id:r.id})).catch(e=>toast.error(e.message))}>View travel GPS</Button>
+   {gps?.id===r.id&&<div className="grid gap-1 rounded-lg border p-2"><span>Planned {Math.ceil(gps.plannedSeconds/60)} min · Actual {gps.actualSeconds==null?"In progress":Math.ceil(gps.actualSeconds/60)+" min"}</span>
+    {!gps.points.length&&<span>No GPS samples available.</span>}
+    {gps.points.slice(0,100).map((pt,i)=><a key={i} className="underline" href={`https://www.google.com/maps?q=${pt.lat},${pt.lng}`} target="_blank" rel="noreferrer">{new Date(pt.at).toLocaleTimeString()} · {pt.lat.toFixed(4)}, {pt.lng.toFixed(4)}</a>)}
+   </div>}
+   {r.incident&&<span>Incident report · {r.incident}</span>}
+   {r.result?.suggestedPoints? <span>Suggested deduction · {r.result.suggestedPoints}</span>:null}
+   {!!r.result?.suggestedPoints&&!r.reviewed_at&&p.mode==="enforce"&&<>
+    <input className="rounded-md border p-2" placeholder="Review reason" value={reason} onChange={e=>setReason(e.target.value)}/>
+    <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={()=>void review(r,r.result!.suggestedPoints)}>Apply points</Button><Button variant="outline" disabled={busy} onClick={()=>void review(r,0)}>Waive</Button></div>
+   </>}
+   {r.reviewed_at&&<span>Reviewed</span>}
+  </div>)}
+ </section>;
+}

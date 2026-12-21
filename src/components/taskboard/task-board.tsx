@@ -1,3 +1,4 @@
+import {AvailabilityEditor,useCrewAvailability,availabilityLabel} from "./crew-availability";
 import {ProfileAvatar} from "@/components/lf/profile-avatar";
 import { VehiclePaySettings } from "@/components/taskboard/vehicle-pay-settings";
 import {CrewStandingPanel, useCrewStanding, metricLabels} from "./crew-standing";
@@ -1384,6 +1385,7 @@ export function TaskBoard() {
         {[
           ["board", office ? "Task Board" : "My assignments"],
           ["crew", office ? "Crew directory" : "My profile"],
+          ...(me?.role==="crew"?[["availability","My availability"]]:[]),
           ["time", "Time & Attendance"],["inbox","Property inbox"],["clock","Clock"],
           ...(office?[["duties","Property assignments"]]:[]),
           ...(office
@@ -1493,6 +1495,7 @@ export function TaskBoard() {
             {pendingDays > 0 && <p className="mt-3 text-sm text-muted-foreground">Approve overlapping case hours before approving a working day.</p>}
           </section>
       )}
+      {page === "availability" && me?.role === "crew" && <AvailabilityEditor/>}
       {page === "clock" && me?.role === "crew" && <CrewClockSummary userId={me.id} onBack={() => setPage("board")} />}
       {page === "clock" && office && me && <FieldReport people={Array.from(new Map([...data.people.filter(person=>canProfile(person)),...data.managers].map(person=>[person.id,person])).values())} edit={me.role==="owner" || can(me,"cases.edit")}/>}
       {page==="inbox" && me && <AssignmentChat userId={me.id} canSend={me.role!=="manager" || can(me,"cases.edit")}/>}
@@ -2775,12 +2778,14 @@ function OnsiteMilestones({
   );
 }
 
-function AssignmentPeoplePicker({ people, selected, disabled, onChange }: {
+function AssignmentPeoplePicker({ people, selected, disabled, onChange, day }: {
   people: { id: string; name: string; avatarVersion?: string | null; data?: { area?: string; arrangement?: string } }[];
   selected: string[];
+  day: string;
   disabled: boolean;
   onChange: (ids: string[]) => void;
 }) {
+  const {rows:availability,error:availabilityError}=useCrewAvailability(day,true);
   const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(30);
   const all = people.map(p => ({ ...p, detail: [p.data?.arrangement, p.data?.area].filter(Boolean).join(" · ") }));
@@ -2808,12 +2813,13 @@ function AssignmentPeoplePicker({ people, selected, disabled, onChange }: {
         {!selected.length && <span className="text-xs text-muted-foreground">No people selected yet.</span>}
       </div>
     </div>
-    <p className="text-xs text-muted-foreground">{visible.length} people found</p>
+    <p className="text-xs text-muted-foreground">Availability for {day} · {visible.length} people found</p>
+    {availabilityError&&<p role="alert" className="text-sm text-destructive">{availabilityError}</p>}
     <div className="tb-people-table" aria-label="Available people">
       {visible.slice(0, limit).map(p => <div key={p.id} className="tb-people-row">
         <ProfileAvatar id={p.id} name={p.name} version={p.avatarVersion} className="size-8 text-xs" />
         <span className="tb-people-name"><strong>{p.name}</strong>
-          <small>{p.detail || "Crew member"}</small></span>
+          <small>{p.detail || "Crew member"} · {availabilityLabel(availability[p.id])}</small></span>
         <button type="button" role="switch" aria-checked={selected.includes(p.id)}
           aria-label={`Assign ${p.name}`} disabled={disabled}
           className="tb-people-toggle" onClick={() => toggle(p.id)}><span /></button>
@@ -3057,6 +3063,7 @@ function AssignmentForm({
         />
       </label>
       <AssignmentPeoplePicker
+        day={scheduledDate}
         people={[
           ...data.people.filter(p => p.status === "Active"),
           ...(data.assignableOffice ?? []).filter(p => job?.crew.includes(p.id) && !data.people.some(c => c.id === p.id))

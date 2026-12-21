@@ -1,3 +1,4 @@
+import {TravelPolicyPanel} from "./travel-policy";
 import {useEffect,useId,useState} from "react";
 import {api} from "@/lib/api";
 import {Button} from "@/components/ui/button";
@@ -69,6 +70,7 @@ export function CrewStandingPanel({member,section="all"}:{member:string;section?
  const field="w-full min-w-0 rounded-lg border border-input bg-background px-3 py-2.5 text-sm text-foreground shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50";
  return <section className="grid gap-5">
  <div className="rounded-xl border p-4"><strong style={{color:data.color}}>{data.score===null?"—":data.score+"%"} · {data.status}</strong><p>Rank {data.rank||"Unassigned"}</p><p className="text-sm text-muted-foreground">Base KPI {data.baseScore??"—"} · Standing adjustment {data.adjustment} points</p></div>
+ {section!=="violations"&&<TravelPolicyPanel member={member}/>}
  {section!=="violations"&&<form className={panel} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void send("","PUT",{rank:f.get("rank")||null,recovery:Number(f.get("recovery")),inactivityDays:Number(f.get("days"))});}}>
  <div><h3 className="text-lg font-semibold">Standing settings</h3><p className="text-sm text-muted-foreground">Set the crew rank and automatic recovery rules.</p></div>
  <label>Management rank<select className={field} name="rank" defaultValue={data.rank||""}><option value="">Unassigned</option>{["C1","C2","C3","L1","L2","L3"].map(r=><option key={r}>{r}</option>)}</select></label>

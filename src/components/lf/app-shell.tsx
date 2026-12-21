@@ -571,7 +571,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                                 approval: "pending",
                               },
                             });
-                          } else if (n.link) navigate({ to: n.link });
+                          } else if (n.link) {
+                            const target = new URL(n.link, window.location.origin);
+                            if (target.origin === window.location.origin) window.location.assign(target.pathname + target.search + target.hash);
+                          }
                         }}
                       >
                         <span

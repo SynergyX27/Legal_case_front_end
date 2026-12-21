@@ -207,7 +207,9 @@ export function TaskBoard() {
   const [unreadOpen, setUnreadOpen] = useState(false);
   const [unreadError, setUnreadError] = useState(false);
   useEffect(() => {
-    setDetailTab(openChatFor.current && openChatFor.current === jobId ? "Chat" : "Overview");
+    const params = new URLSearchParams(window.location.search);
+    setDetailTab(openChatFor.current && openChatFor.current === jobId ? "Chat" :
+      params.get("assignment") === jobId && params.get("tab") === "Travel" ? "Travel" : "Overview");
     openChatFor.current = "";
   }, [jobId]);
   const chatUserId = me?.id;
@@ -694,9 +696,10 @@ export function TaskBoard() {
         <div className="tb-detail-meta"><span><CalendarDays size={15}/>{compactDate(selected.date)} · {assignmentTime(selected.time, use24HourTime)}</span>{office && selected.caseId && <a href={"/cases/" + encodeURIComponent(selected.caseId)}><Folder size={14}/>Open case file</a>}</div>
       </header>
       <nav className="tb-detail-tabs" aria-label="Assignment sections">
-        {["Overview", "Crew", "Activity", "Evidence", "Work hours", "Chat"].map(t => <button key={t} className={detailTab === t ? "active" : ""} aria-pressed={detailTab === t} onClick={() => setDetailTab(t)}>{t}{t === "Evidence" && <small>{galleryTotal}</small>}{t === "Chat" && !!unreadChat[selected.id] && <small>{unreadChat[selected.id]}</small>}</button>)}
+        {["Overview", "Crew", "Activity", "Evidence", "Work hours", ...(office ? ["Travel"] : []), "Chat"].map(t => <button key={t} className={detailTab === t ? "active" : ""} aria-pressed={detailTab === t} onClick={() => setDetailTab(t)}>{t}{t === "Evidence" && <small>{galleryTotal}</small>}{t === "Chat" && !!unreadChat[selected.id] && <small>{unreadChat[selected.id]}</small>}</button>)}
       </nav>
       <div className={"tb-detail-body" + (detailTab === "Overview" ? " tb-overview-layout" : "")}>
+      {detailTab === "Travel" && office && <AssignmentTravel assignment={selected.id} highlighted={new URLSearchParams(window.location.search).get("eta") || ""}/>}
       {detailTab === "Overview" && <>
         <div className="tb-overview-workspace">
           <div className="tb-overview-primary">
@@ -3474,4 +3477,32 @@ function BreakEditor({ initial }: { initial: { start: string; end: string }[] })
       </Button>
     </section>
   );
+}
+
+type TravelEntry = {id:string;member_name:string;sent_at:string;expected_at:string;arrived_at:string|null;planned_seconds:number;incident:string|null;result:{suggestedPoints?:number}|null};
+function AssignmentTravel({assignment,highlighted}:{assignment:string;highlighted:string}){
+ const [rows,setRows]=useState<TravelEntry[]>([]),[error,setError]=useState(""),[loading,setLoading]=useState(true);
+ useEffect(()=>{let live=true;setLoading(true);setError("");
+ const refresh=()=>api<TravelEntry[]>("/taskboard/assignment-travel/"+encodeURIComponent(assignment))
+ .then(v=>{if(live){setRows(v);setLoading(false);}})
+ .catch(e=>{if(live){setError(e.message);setLoading(false);}});
+ void refresh();const timer=setInterval(()=>void refresh(),15000);
+ return()=>{live=false;clearInterval(timer);};
+ },[assignment]);
+ return <section className="grid gap-3">
+ <h3 className="font-semibold">Live ETA history</h3>
+ <p className="text-sm text-muted-foreground">Travel estimates sent by crew for this service. Arrival and incident details appear here when recorded.</p>
+ {loading&&<p>Loading travel records…</p>}{error&&<p role="alert">{error}</p>}
+ {!loading&&!error&&!rows.length&&<p>No ETAs sent for this service yet.</p>}
+ {rows.map(r=><article key={r.id} className={"grid gap-2 rounded-xl border p-4 "+(r.id===highlighted?"border-primary bg-primary/5":"")}>
+ <strong>{r.member_name}</strong>
+ <span>Sent · {new Date(r.sent_at).toLocaleString()}</span>
+ <span>Expected arrival · {new Date(r.expected_at).toLocaleString()}</span>
+ <span>Estimated travel · {Math.ceil(r.planned_seconds/60)} min</span>
+ <span>Actual arrival · {r.arrived_at?new Date(r.arrived_at).toLocaleString():"Pending"}</span>
+ {r.arrived_at&&<span>Actual travel · {Math.max(0,Math.ceil((+new Date(r.arrived_at)-+new Date(r.sent_at))/60000))} min</span>}
+ {r.incident&&<p>Incident report · {r.incident}</p>}
+ {!!r.result?.suggestedPoints&&<span>Suggested deduction · {r.result.suggestedPoints} points</span>}
+ </article>)}
+ </section>;
 }

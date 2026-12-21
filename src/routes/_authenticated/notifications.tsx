@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { Bell, CheckCheck } from "lucide-react";
 import { PageHeader, Panel } from "@/components/lf/ui-bits";
 import { Button } from "@/components/ui/button";
@@ -30,13 +30,13 @@ function Page() {
                 <p className="text-sm font-medium">{n.text}</p>
                 <p className="mt-1 text-xs text-muted-foreground">{fmtDate(n.at)}</p>
                 {n.link && (
-                  <Link
+                  <a
                     className="mt-2 inline-block text-sm text-primary"
-                    to={n.link}
+                    href={n.link.startsWith("/") && !n.link.startsWith("//") ? n.link : undefined}
                     onClick={() => s.markRead(n.id)}
                   >
                     View update
-                  </Link>
+                  </a>
                 )}
               </div>
               {!n.read && (

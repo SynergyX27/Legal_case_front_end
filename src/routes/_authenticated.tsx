@@ -1,3 +1,4 @@
+import {WorkAccessGate} from "@/components/taskboard/work-access-gate";
 import { PaymentMode } from "@/components/lf/payment-mode";
 import { createFileRoute, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
@@ -34,20 +35,21 @@ function AuthLayout() {
       </div>
     );
   }
-  const content = (section === "security" ? me.role === "owner" && (!me.roleProfile || me.roleProfile === "super_admin") : me.role==="crew" && section==="settings" || canAccess(me, section === "ai-insights" ? "ai" : section === "crew-performance" ? "task-board" : section)) ? (
+  const content = (section === "availability-requests" ? ["owner","manager"].includes(me.role) : section === "security" ? me.role === "owner" && (!me.roleProfile || me.roleProfile === "super_admin") : me.role==="crew" && section==="settings" || canAccess(me, section === "ai-insights" ? "ai" : section === "crew-performance" ? "task-board" : section)) ? (
     <Outlet />
   ) : (
     <p className="rounded-lg border bg-card p-8">
       This section is not available for your role.
     </p>
   );
+  const gated = me.role==="crew" ? <WorkAccessGate>{content}</WorkAccessGate> : content;
   if (section === "communications") {
-    return <div className="h-dvh min-h-0 overflow-hidden bg-background">{content}</div>;
+    return <div className="h-dvh min-h-0 overflow-hidden bg-background">{gated}</div>;
   }
   return (
     <AppShell>
       {me.role !== "crew" && <PaymentMode />}
-      {content}
+      {gated}
     </AppShell>
   );
 }

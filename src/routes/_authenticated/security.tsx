@@ -1,3 +1,4 @@
+import {AvailabilityReviews,VisitReviews,GapReviews} from "@/components/taskboard/security-reviews";
 import {createFileRoute,Link} from "@tanstack/react-router";
 import {useEffect,useState} from "react";
 import {api} from "@/lib/api";
@@ -24,6 +25,9 @@ function Security(){
  if(me?.role!=="owner" || (me.roleProfile && me.roleProfile!=="super_admin"))return <p>Owner access required.</p>;
  return <main className="mx-auto grid max-w-6xl gap-5 pb-10">
   <header className="rounded-2xl border bg-card p-6"><div className="flex items-center gap-2 text-primary"><ShieldCheck size={20}/><span className="text-xs font-bold uppercase tracking-widest">Management</span></div><h1 className="mt-2 text-3xl font-semibold">Security</h1><p className="mt-2 text-sm text-muted-foreground">Review service addresses and saved GPS locations. Mark older services to locate them on Google Maps.</p></header>
+  <AvailabilityReviews/>
+  <VisitReviews/>
+  <GapReviews/>
   <section className="grid gap-3 rounded-2xl border bg-card p-4"><h2 className="font-semibold">Service locations</h2>
    <ServiceLocationsMap locations={rows}/>
    <p className="text-xs text-muted-foreground">Map shows marked locations on this page.</p>

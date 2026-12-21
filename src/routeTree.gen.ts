@@ -14,6 +14,7 @@ import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
 import { Route as CrewLoginRouteImport } from './routes/crew-login'
 import { Route as CrewWorkspaceRouteImport } from './routes/crew-workspace'
 import { Route as TaskBoardPreviewRouteImport } from './routes/task-board-preview'
+import { Route as AuthenticatedAvailabilityRequestsRouteImport } from './routes/_authenticated/availability-requests'
 import { Route as AuthenticatedCalendarRouteImport } from './routes/_authenticated/calendar'
 import { Route as AuthenticatedCasesRouteImport } from './routes/_authenticated/cases'
 import { Route as AuthenticatedClientsRouteImport } from './routes/_authenticated/clients'
@@ -65,6 +66,12 @@ const TaskBoardPreviewRoute = TaskBoardPreviewRouteImport.update({
   path: '/task-board-preview',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthenticatedAvailabilityRequestsRoute =
+  AuthenticatedAvailabilityRequestsRouteImport.update({
+    id: '/availability-requests',
+    path: '/availability-requests',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedCalendarRoute = AuthenticatedCalendarRouteImport.update({
   id: '/calendar',
   path: '/calendar',
@@ -208,6 +215,7 @@ export interface FileRoutesByFullPath {
   '/crew-login': typeof CrewLoginRoute
   '/crew-workspace': typeof CrewWorkspaceRoute
   '/task-board-preview': typeof TaskBoardPreviewRoute
+  '/availability-requests': typeof AuthenticatedAvailabilityRequestsRoute
   '/calendar': typeof AuthenticatedCalendarRoute
   '/cases': typeof AuthenticatedCasesRouteWithChildren
   '/clients': typeof AuthenticatedClientsRouteWithChildren
@@ -240,6 +248,7 @@ export interface FileRoutesByTo {
   '/crew-login': typeof CrewLoginRoute
   '/crew-workspace': typeof CrewWorkspaceRoute
   '/task-board-preview': typeof TaskBoardPreviewRoute
+  '/availability-requests': typeof AuthenticatedAvailabilityRequestsRoute
   '/calendar': typeof AuthenticatedCalendarRoute
   '/communications': typeof AuthenticatedCommunicationsRoute
   '/company-documents': typeof AuthenticatedCompanyDocumentsRoute
@@ -272,6 +281,7 @@ export interface FileRoutesById {
   '/crew-login': typeof CrewLoginRoute
   '/crew-workspace': typeof CrewWorkspaceRoute
   '/task-board-preview': typeof TaskBoardPreviewRoute
+  '/_authenticated/availability-requests': typeof AuthenticatedAvailabilityRequestsRoute
   '/_authenticated/calendar': typeof AuthenticatedCalendarRoute
   '/_authenticated/cases': typeof AuthenticatedCasesRouteWithChildren
   '/_authenticated/clients': typeof AuthenticatedClientsRouteWithChildren
@@ -306,6 +316,7 @@ export interface FileRouteTypes {
     | '/crew-login'
     | '/crew-workspace'
     | '/task-board-preview'
+    | '/availability-requests'
     | '/calendar'
     | '/cases'
     | '/clients'
@@ -338,6 +349,7 @@ export interface FileRouteTypes {
     | '/crew-login'
     | '/crew-workspace'
     | '/task-board-preview'
+    | '/availability-requests'
     | '/calendar'
     | '/communications'
     | '/company-documents'
@@ -369,6 +381,7 @@ export interface FileRouteTypes {
     | '/crew-login'
     | '/crew-workspace'
     | '/task-board-preview'
+    | '/_authenticated/availability-requests'
     | '/_authenticated/calendar'
     | '/_authenticated/cases'
     | '/_authenticated/clients'
@@ -443,6 +456,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/task-board-preview'
       preLoaderRoute: typeof TaskBoardPreviewRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_authenticated/availability-requests': {
+      id: '/_authenticated/availability-requests'
+      path: '/availability-requests'
+      fullPath: '/availability-requests'
+      preLoaderRoute: typeof AuthenticatedAvailabilityRequestsRouteImport
+      parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/calendar': {
       id: '/_authenticated/calendar'
@@ -658,6 +678,7 @@ const AuthenticatedClientsRouteWithChildren =
   AuthenticatedClientsRoute._addFileChildren(AuthenticatedClientsRouteChildren)
 
 interface AuthenticatedRouteChildren {
+  AuthenticatedAvailabilityRequestsRoute: typeof AuthenticatedAvailabilityRequestsRoute
   AuthenticatedCalendarRoute: typeof AuthenticatedCalendarRoute
   AuthenticatedCasesRoute: typeof AuthenticatedCasesRouteWithChildren
   AuthenticatedClientsRoute: typeof AuthenticatedClientsRouteWithChildren
@@ -680,6 +701,8 @@ interface AuthenticatedRouteChildren {
 }
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
+  AuthenticatedAvailabilityRequestsRoute:
+    AuthenticatedAvailabilityRequestsRoute,
   AuthenticatedCalendarRoute: AuthenticatedCalendarRoute,
   AuthenticatedCasesRoute: AuthenticatedCasesRouteWithChildren,
   AuthenticatedClientsRoute: AuthenticatedClientsRouteWithChildren,

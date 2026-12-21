@@ -436,6 +436,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const section = navigation.find((n) => path === n.to || path.startsWith(n.to + "/"));
   const notifications = s.notifications;
+  const unreadNotifications = notifications.filter((n) => !n.read).length;
   const clients = s.clients.filter((c) =>
     me?.role === "owner"
       ? true
@@ -535,12 +536,14 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <Button
                     variant="ghost"
                     size="icon"
-                    aria-label="Notifications"
+                    aria-label={`Notifications, ${unreadNotifications} unread`}
                     className="relative"
                   >
                     <Bell className="size-[18px]" />
-                    {notifications.some((n) => !n.read) && (
-                      <span className="absolute right-2 top-2 size-1.5 rounded-full bg-primary ring-2 ring-white" />
+                    {unreadNotifications > 0 && (
+                      <span aria-hidden="true" className="absolute -right-1 -top-1 grid min-w-5 place-items-center rounded-full bg-destructive px-1 text-[10px] font-bold leading-5 text-white ring-2 ring-background">
+                        {unreadNotifications > 99 ? "99+" : unreadNotifications}
+                      </span>
                     )}
                   </Button>
                 </PopoverTrigger>

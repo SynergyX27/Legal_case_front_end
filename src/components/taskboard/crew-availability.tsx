@@ -18,6 +18,16 @@ export function useCrewAvailability(day:string,enabled:boolean){
 export function AvailabilityEditor(){
  const [day,setDay]=useState(localDay()),[zone,setZone]=useState(Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC");
  const [start,setStart]=useState("09:00"),[end,setEnd]=useState("17:00"),[off,setOff]=useState(false),[reminder,setReminder]=useState("");
+ const [saved,setSaved]=useState<Availability[]>([]),[listError,setListError]=useState("");
+ const [revision,setRevision]=useState(0);
+ useEffect(()=>{let live=true;setListError("");const year=new Date().getFullYear();
+ Promise.all([year-1,year,year+1].map(y=>api<Availability[]>("/taskboard/availability?"+new URLSearchParams({start:y+"-01-01",end:y+"-12-31"}))))
+ .then(v=>{if(live)setSaved(v.flat());}).catch(e=>{if(live)setListError(e.message);});
+ return()=>{live=false;};},[revision]);
+ async function remove(dayToRemove:string){if(!window.confirm("Delete availability for "+dayToRemove+"?"))return;
+ setBusy(true);try{await api("/taskboard/availability/"+dayToRemove,{method:"DELETE"});setRevision(v=>v+1);
+ if(day===dayToRemove){setRow(undefined);setOff(false);setReminder("");setStart("09:00");setEnd("17:00");}
+ toast.success("Availability deleted");}catch(e){toast.error((e as Error).message);}finally{setBusy(false);}}
  const [row,setRow]=useState<Availability>(),[busy,setBusy]=useState(false),[error,setError]=useState("");
  useEffect(()=>{let live=true;setRow(undefined);setError("");api<Availability[]>("/taskboard/availability?"+new URLSearchParams({start:day,end:day})).then(rows=>{
  if(!live)return;const r=rows[0];setRow(r);setStart(r?.start||"09:00");setEnd(r?.end||"17:00");setOff(r?.off||false);
@@ -28,11 +38,11 @@ export function AvailabilityEditor(){
   if(!off&&end<=start)throw new Error("Choose an end time after the start time.");
   const reminderAt=reminder?new Date(reminder).toISOString():null;
   await api("/taskboard/availability",{method:"PUT",body:{day,start,end,off,timezone:zone,reminder:reminderAt}});
-  setRow({day,start,end,off,timezone:zone,confirmed_at:null,reminder_at:reminderAt});toast.success("Availability saved");
+  setRevision(v=>v+1);setRow({day,start:off?null:start,end:off?null:end,off,timezone:zone,confirmed_at:null,reminder_at:reminderAt});toast.success("Availability saved");
  }catch(e){toast.error((e as Error).message);}finally{setBusy(false);}}
- async function confirm(){setBusy(true);try{await api("/taskboard/availability/"+day+"/confirm",{method:"POST",body:{}});setRow(r=>r?{...r,confirmed_at:new Date().toISOString()}:r);toast.success("Availability confirmed");}catch(e){toast.error((e as Error).message);}finally{setBusy(false);}}
+ async function confirm(){setBusy(true);try{await api("/taskboard/availability/"+day+"/confirm",{method:"POST",body:{}});setRow(r=>r?{...r,confirmed_at:new Date().toISOString()}:r);setRevision(v=>v+1);toast.success("Availability confirmed");}catch(e){toast.error((e as Error).message);}finally{setBusy(false);}}
  const field="rounded-lg border bg-background p-2 text-sm";
- return <section className="grid gap-4 rounded-2xl border bg-card p-5">
+ return <div className="grid gap-5"><section className="grid gap-4 rounded-2xl border bg-card p-5">
  <h2 className="text-xl font-semibold">My daily availability</h2><p className="text-sm text-muted-foreground">Set your hours for each day. Confirm them to tell the office you are available.</p>
  {error&&<p role="alert">{error}</p>}
  <label className="grid gap-1">Date<input className={field} type="date" value={day} required onChange={e=>setDay(e.target.value)}/></label>
@@ -41,7 +51,17 @@ export function AvailabilityEditor(){
  <label className="grid gap-1">Time zone<input className={field} value={zone} onChange={e=>setZone(e.target.value)}/></label>
  <label className="grid gap-1">Remind me to confirm (optional)<input type="datetime-local" className={field} value={reminder} onChange={e=>setReminder(e.target.value)}/></label>
  <div className="flex flex-wrap gap-2"><Button disabled={busy||!day} onClick={()=>void save()}>Save availability</Button>
- <Button variant="outline" disabled={busy||!row||row.off||!!row.confirmed_at||row.start!==start||row.end!==end||row.timezone!==zone||row.off!==off} onClick={()=>void confirm()}>I am available</Button></div>
+ <Button variant="outline" disabled={busy||!row||row.off||!!row.confirmed_at||(!off&&(row.start!==start||row.end!==end))||row.timezone!==zone||row.off!==off} onClick={()=>void confirm()}>I am available</Button></div>
  {row?.confirmed_at&&<p className="text-sm text-green-700">Confirmed {new Date(row.confirmed_at).toLocaleString()}</p>}
- </section>;
+ </section>
+ <section className="grid gap-3 rounded-2xl border bg-card p-5">
+ <h2 className="text-xl font-semibold">Saved availability</h2>
+ <p className="text-sm text-muted-foreground">Saved dates from last year through next year. Select Edit to change hours or Delete to remove the date.</p>
+ {listError&&<p role="alert">{listError}</p>}
+ {!saved.length&&!listError&&<p className="text-sm text-muted-foreground">No saved dates in this range.</p>}
+ {saved.map(r=><div key={r.day} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3">
+ <div><strong>{r.day}</strong><p className="text-sm text-muted-foreground">{r.off?"Unavailable all day":availabilityLabel(r)} · {r.timezone}</p></div>
+ <div className="flex gap-2"><Button variant="outline" disabled={busy} onClick={()=>{if(day===r.day){setOff(r.off);setStart(r.start||"09:00");setEnd(r.end||"17:00");}else setDay(r.day);}}>Edit</Button>
+ <Button variant="destructive" disabled={busy} onClick={()=>void remove(r.day)}>Delete</Button></div></div>)}
+ </section></div>;
 }

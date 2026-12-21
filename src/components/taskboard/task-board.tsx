@@ -1,3 +1,4 @@
+import {TravelReview,type TravelReviewRecord} from "./travel-review";
 import {TrackCrew} from "./track-crew";
 import {IncidentHistory,type IncidentReport} from "./incident-history";
 import {AvailabilityEditor,useCrewAvailability,availabilityLabel} from "./crew-availability";
@@ -3482,7 +3483,7 @@ function BreakEditor({ initial }: { initial: { start: string; end: string }[] })
   );
 }
 
-type TravelEntry = {id:string;member_name:string;sent_at:string;expected_at:string;arrived_at:string|null;planned_seconds:number;incident:string|null;incident_at?:string|null;reports?:IncidentReport[];result:{suggestedPoints?:number}|null};
+type TravelEntry = TravelReviewRecord & {id:string;member:string;member_name:string;sent_at:string;expected_at:string;arrived_at:string|null;planned_seconds:number;incident:string|null;incident_at?:string|null;reports?:IncidentReport[];result:{suggestedPoints?:number}|null};
 function AssignmentTravel({assignment,highlighted}:{assignment:string;highlighted:string}){
  const [rows,setRows]=useState<TravelEntry[]>([]),[error,setError]=useState(""),[loading,setLoading]=useState(true);
  useEffect(()=>{let live=true;setLoading(true);setError("");
@@ -3497,15 +3498,14 @@ function AssignmentTravel({assignment,highlighted}:{assignment:string;highlighte
  <p className="text-sm text-muted-foreground">Travel estimates sent by crew for this service. Arrival and incident details appear here when recorded.</p>
  {loading&&<p>Loading travel records…</p>}{error&&<p role="alert">{error}</p>}
  {!loading&&!error&&!rows.length&&<p>No ETAs sent for this service yet.</p>}
- {rows.map(r=><article key={r.id} className={"grid gap-2 rounded-xl border p-4 "+(r.id===highlighted?"border-primary bg-primary/5":"")}>
- <strong>{r.member_name}</strong>
+ {Array.from(new Set(rows.map(r=>r.member))).map(member=><section key={member} className="grid gap-3 rounded-2xl border bg-card p-3"><div className="flex items-center justify-between gap-2"><strong>{rows.find(r=>r.member===member)?.member_name}</strong><Link to="/crew-performance/$member" params={{member}} className="text-xs font-medium text-primary hover:underline">Performance ↗</Link></div>{rows.filter(r=>r.member===member).map(r=><article key={r.id} className={"grid gap-2 rounded-xl border p-4 "+(r.result?.suggestedPoints&&!r.reviewed_at?"border-red-300":r.id===highlighted?"border-primary bg-primary/5":"")}>
  <span>Sent · {new Date(r.sent_at).toLocaleString()}</span>
  <span>Expected arrival · {new Date(r.expected_at).toLocaleString()}</span>
  <span>Estimated travel · {Math.ceil(r.planned_seconds/60)} min</span>
  <span>Actual arrival · {r.arrived_at?new Date(r.arrived_at).toLocaleString():"Pending"}</span>
  {r.arrived_at&&<span>Actual travel · {Math.max(0,Math.ceil((+new Date(r.arrived_at)-+new Date(r.sent_at))/60000))} min</span>}
  <IncidentHistory reports={r.reports} legacy={r.incident} legacyAt={r.incident_at} member={r.member_name}/>
- {!!r.result?.suggestedPoints&&<span>Suggested deduction · {r.result.suggestedPoints} points</span>}
- </article>)}
+ <TravelReview row={r} member={r.member} onReviewed={(reason)=>{setRows(v=>v.map(x=>x.id===r.id?{...x,reviewed_at:new Date().toISOString(),review_reason:reason}:x));void api<TravelEntry[]>("/taskboard/assignment-travel/"+encodeURIComponent(assignment)).then(setRows).catch(e=>toast.error(e.message));}}/>
+ </article>)}</section>)}
  </section>;
 }

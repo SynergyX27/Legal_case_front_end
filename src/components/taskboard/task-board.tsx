@@ -122,17 +122,23 @@ type Data = {
   onboardingQuestions: string[];
   limits: any;
 };
+type ServiceTimeReference = {id:string;title:string|null;start:string;end:string|null;status:string;breaks?:{start:string;end:string}[]};
+function ServiceTimeReferences({services}:{services:ServiceTimeReference[]}) {
+  return <div className="mt-2 space-y-2 rounded-lg border bg-muted/30 p-3">
+    <p>Reference only. Payroll uses the approved day clock.</p>
+    {!services.length && <p>No service timers recorded for this day.</p>}
+    {services.map(s=><div key={s.id}><strong className="text-foreground">{s.title || "Service"}</strong>
+      <div>{new Date(s.start).toLocaleString()} – {s.end ? new Date(s.end).toLocaleString() : "Running"}</div>
+      <div>{s.end ? Math.max(0,(Date.parse(s.end)-Date.parse(s.start)-(s.breaks||[]).reduce((n,b)=>n+Math.max(0,Date.parse(b.end)-Date.parse(b.start)),0))/3600000).toFixed(2)+" h" : "In progress"} · {s.status}</div>
+    </div>)}
+  </div>;
+}
 function canReviewTime(data: Data, user: { id: string; role: string; permissions?: Record<string,boolean> } | null | undefined, entry: Data["times"][number]) {
   if (user && ["owner","manager","staff"].includes(user.role) && user.permissions?.["attendance.approve_all"]) return true;
   return user?.role === "manager" && !!entry.attendance_approver && entry.attendance_approver === user.id;
 }
 
-function hasUnapprovedCaseHours(entries: Data["times"], day: Data["times"][number], now: number) {
-  return !day.assignment_id && !!day.ended_at && entries.some(entry =>
-    entry.assignment_id && entry.user_id === day.user_id && entry.status !== "Approved" &&
-    Date.parse(entry.started_at) < Date.parse(day.ended_at) &&
-    (entry.ended_at ? Date.parse(entry.ended_at) : now) > Date.parse(day.started_at));
-}
+
 
 const statuses = ["Scheduled", "In Progress", "Completed", "Rescheduled", "Cancelled"];
 const label = (d: FormData, k: string) => String(d.get(k) || "");
@@ -3382,6 +3388,12 @@ function TimeReport({
                             <small className="block text-xs text-muted-foreground">
                               {t.assignment_id ? t.attendance_service_title || data.jobs.find(j => j.id === t.assignment_id)?.title || "Service" : "Working day"}
                             </small>
+                            {!t.assignment_id && t.status === "Pending" && (
+                              <details className="mt-2 text-xs text-muted-foreground">
+                                <summary className="cursor-pointer font-medium text-primary">Review service time references</summary>
+                                <ServiceTimeReferences services={t.attendance_services || []} />
+                              </details>
+                            )}
                             {t.assignment_id && <div className="mt-1 flex flex-wrap gap-2 text-xs">
                               <button type="button" className="text-primary underline" onClick={()=>onOpenService(t.assignment_id)}>Open service</button>
                               {t.attendance_case_id && <Link className="text-primary underline" to="/cases/$id" params={{id:t.attendance_case_id}}>Case {t.attendance_case_number || "file"}</Link>}
@@ -3405,13 +3417,13 @@ function TimeReport({
                     </td>
                     <td>
                       {t.status==="Draft" && t.user_id===me?.id && <Button size="sm" disabled={busy} onClick={()=>onSubmitTime(t.id)}>Submit</Button>}
-                      {canReviewTime(data, me, t) && (
+                      {!t.assignment_id && canReviewTime(data, me, t) && (
                         <div className="tb-flex">
                           {t.ended_at && (
                             <>
                               <Button
                                 size="sm"
-                                disabled={busy || t.status === "Approved" || hasUnapprovedCaseHours(data.times, t, now)}
+                                disabled={busy || t.status !== "Pending" || !!t.assignment_id}
                                 onClick={() => onApprove(t.id)}
                               >
                                 Approve
@@ -3422,8 +3434,6 @@ function TimeReport({
                             </>
                           )}
                           <Button size="sm" variant="ghost" onClick={() => onAudit(t.id)}>History</Button>
-                          {t.status === "Pending" && hasUnapprovedCaseHours(data.times, t, now) &&
-                            <small className="basis-full">Awaiting case-hour approval.</small>}
                         </div>
                       )}
                     </td>

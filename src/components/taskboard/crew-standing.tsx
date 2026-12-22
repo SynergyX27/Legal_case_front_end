@@ -1,3 +1,5 @@
+import {useMe} from "@/lib/store";
+import {can} from "@/lib/access";
 import {TravelPolicyPanel} from "./travel-policy";
 import {useEffect,useId,useState} from "react";
 import {api} from "@/lib/api";
@@ -55,6 +57,7 @@ function StandingHistory({history}:{history:StandingEvent[]}){
  </section>;
 }
 export function CrewStandingPanel({member,section="all"}:{member:string;section?:"all"|"settings"|"violations"}){
+ const me=useMe(),canManage=can(me,"kpi.manage");
  const {data,error}=useCrewStanding(member);
  const [busy,setBusy]=useState(false);
  const violationListId=useId();
@@ -71,16 +74,16 @@ export function CrewStandingPanel({member,section="all"}:{member:string;section?
  return <section className="grid gap-5">
  <div className="rounded-xl border p-4"><strong style={{color:data.color}}>{data.score===null?"—":data.score+"%"} · {data.status}</strong><p>Rank {data.rank||"Unassigned"}</p><p className="text-sm text-muted-foreground">Base KPI {data.baseScore??"—"} · Standing adjustment {data.adjustment} points</p></div>
  {section!=="violations"&&<TravelPolicyPanel member={member}/>}
- {section!=="violations"&&<form className={panel} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void send("","PUT",{rank:f.get("rank")||null,recovery:Number(f.get("recovery")),inactivityDays:Number(f.get("days"))});}}>
+ {canManage&&section!=="violations"&&<form className={panel} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void send("","PUT",{rank:f.get("rank")||null,recovery:Number(f.get("recovery")),inactivityDays:Number(f.get("days"))});}}>
  <div><h3 className="text-lg font-semibold">Standing settings</h3><p className="text-sm text-muted-foreground">Set the crew rank and automatic recovery rules.</p></div>
  <label>Management rank<select className={field} name="rank" defaultValue={data.rank||""}><option value="">Unassigned</option>{["C1","C2","C3","L1","L2","L3"].map(r=><option key={r}>{r}</option>)}</select></label>
  <label>Daily recovery points<input className={field} name="recovery" type="number" min=".1" max="1" step=".1" defaultValue={data.recovery} required/></label>
  <label>Inactive after days<input className={field} name="days" type="number" min="1" max="365" defaultValue={data.inactivityDays} required/></label>
  <Button disabled={busy}>Save standing settings</Button></form>}
- {section!=="violations"&&<form className={panel} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void send("/adjust","POST",{amount:Number(f.get("amount")),reason:f.get("reason")});}}>
+ {canManage&&section!=="violations"&&<form className={panel} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void send("/adjust","POST",{amount:Number(f.get("amount")),reason:f.get("reason")});}}>
  <div><h3 className="text-lg font-semibold">KPI adjustment</h3><p className="text-sm text-muted-foreground">Add or subtract points with a recorded reason.</p></div>
  <label>Adjust KPI (−20 to +20)<input className={field} name="amount" type="number" min="-20" max="20" step=".1" required/></label><label>Reason<input className={field} name="reason" minLength={3} required/></label><Button disabled={busy}>Apply adjustment</Button></form>}
- {<><form className={panel} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void send("/violation","POST",{category:f.get("category"),reason:f.get("reason"),deduction:Number(f.get("deduction")),requirements:String(f.get("requirements")||"").split("\n").map(x=>x.trim()).filter(Boolean)});}}>
+ {canManage&&<><form className={panel} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void send("/violation","POST",{category:f.get("category"),reason:f.get("reason"),deduction:Number(f.get("deduction")),requirements:String(f.get("requirements")||"").split("\n").map(x=>x.trim()).filter(Boolean)});}}>
  <div><h3 className="text-lg font-semibold">Record restriction</h3><p className="text-sm text-muted-foreground">Record a violation, deduction and required actions.</p></div>
  <label>Violation type
   <input className={field} name="category" list={violationListId} placeholder="Select or enter a violation type" minLength={2} maxLength={100} autoComplete="off" required/>

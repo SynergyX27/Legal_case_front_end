@@ -1,3 +1,5 @@
+import {useMe} from "@/lib/store";
+import {can} from "@/lib/access";
 import {TravelReview} from "./travel-review";
 import {IncidentHistory,type IncidentReport} from "./incident-history";
 import {Dialog,DialogContent,DialogTitle,DialogDescription} from "@/components/ui/dialog";
@@ -8,6 +10,7 @@ import {Button} from "@/components/ui/button";
 type Policy={mode:"off"|"warning"|"enforce";grace_minutes:number;missing_points:number;late_max:number;restriction_hours:number};
 type Eta={id:string;title:string;sent_at:string;expected_at:string;arrived_at:string|null;incident:string|null;incident_at?:string|null;reports?:IncidentReport[];reviewed_at:string|null;review_reason?:string|null;result:({suggestedPoints:number;lateSeconds?:number})|null};
 export function TravelPolicyPanel({member}:{member:string}){
+ const me=useMe(),canManage=can(me,"kpi.manage");
  const [p,setP]=useState<Policy>(),[rows,setRows]=useState<Eta[]>([]),[error,setError]=useState(""),[busy,setBusy]=useState(false);
  const [gps,setGps]=useState<{id:string;points:{at:string;lat:number;lng:number}[];plannedSeconds:number;actualSeconds:number|null}>();
  const [historyOpen,setHistoryOpen]=useState(false),[page,setPage]=useState(0),[filter,setFilter]=useState("");
@@ -23,12 +26,12 @@ export function TravelPolicyPanel({member}:{member:string}){
   <h3 className="font-semibold">Travel and ETA rules</h3>
   <p className="text-sm text-muted-foreground">Warning mode records events for optional manual review. Enforcement closes the workday clock for missing ETAs. Late deductions can be applied or waived by a manager in either warning or enforce mode.</p>
   <label className="grid gap-1 text-sm">Enforcement
-   <select className="rounded-md border p-2" value={p.mode} onChange={e=>setP({...p,mode:e.target.value as Policy["mode"]})}>
+   <select disabled={!canManage} className="rounded-md border p-2" value={p.mode} onChange={e=>setP({...p,mode:e.target.value as Policy["mode"]})}>
     <option value="off">Off</option><option value="warning">Warning only</option><option value="enforce">Enforce</option>
    </select>
   </label>
-  {([["grace_minutes","Grace period (minutes)",0,60],["missing_points","Missing ETA points",1,5],["late_max","Maximum late points",2,5],["restriction_hours","Restrict unresolved reports after hours",1,720]] as const).map(([key,label,min,max])=><label key={key} className="grid gap-1 text-sm">{label}<input type="number" min={min} max={max} className="rounded-md border p-2" value={p[key]} onChange={e=>setP({...p,[key]:Math.max(min,Math.min(max,Number(e.target.value)))})}/></label>)}
-  <Button disabled={busy} onClick={()=>void save()}>Save travel rules</Button>
+  {([["grace_minutes","Grace period (minutes)",0,60],["missing_points","Missing ETA points",1,5],["late_max","Maximum late points",2,5],["restriction_hours","Restrict unresolved reports after hours",1,720]] as const).map(([key,label,min,max])=><label key={key} className="grid gap-1 text-sm">{label}<input disabled={!canManage} type="number" min={min} max={max} className="rounded-md border p-2" value={p[key]} onChange={e=>setP({...p,[key]:Math.max(min,Math.min(max,Number(e.target.value)))})}/></label>)}
+  {canManage&&<Button disabled={busy} onClick={()=>void save()}>Save travel rules</Button>}
   <div className="flex items-center justify-between gap-3"><h4 className="font-semibold">ETA history</h4>
   <Button variant="outline" onClick={()=>{setPage(0);setFilter("");setQuery("");setHistoryOpen(true);}}>View history</Button></div>
   <Dialog open={historyOpen} onOpenChange={setHistoryOpen}><DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">

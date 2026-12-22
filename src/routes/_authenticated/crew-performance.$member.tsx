@@ -1,3 +1,4 @@
+import {CrewPpi} from "@/components/taskboard/crew-ppi";
 import {createFileRoute,Link} from "@tanstack/react-router";
 import {useEffect,useState} from "react";
 import {api} from "@/lib/api";
@@ -11,9 +12,9 @@ export const Route=createFileRoute("/_authenticated/crew-performance/$member")({
 type Kind="assignments"|"history"|"violations"|"attendance";
 type Row={id:string;title?:string;date?:string;status?:string;address?:string;number?:string;kind?:string;amount?:string;category?:string;reason?:string;actor?:string;created_at?:string;resolved_at?:string;started_at?:string;ended_at?:string};
 type Result={rows:Row[];total:number;page:number;limit:number};
-const tabs=["Overview","Assignments","KPI history","Violations","Violation totals","Attendance","Settings"] as const;
+const tabs=["Overview","Assignments","KPI history","Violations","Violation totals","Attendance","PPI","Settings"] as const;
 type Tab=typeof tabs[number];
-const icons={Overview:Activity,Assignments:BriefcaseBusiness,"KPI history":History,Violations:CircleAlert,"Violation totals":ChartNoAxesCombined,Attendance:CalendarClock,Settings:Settings2};
+const icons={Overview:Activity,Assignments:BriefcaseBusiness,"KPI history":History,Violations:CircleAlert,"Violation totals":ChartNoAxesCombined,Attendance:CalendarClock,PPI:ChartNoAxesCombined,Settings:Settings2};
 const kinds:Partial<Record<Tab,Kind>>={"Assignments":"assignments","KPI history":"history","Violations":"violations","Attendance":"attendance"};
 function date(value?:string){return value?new Date(value.length===10?value+"T12:00:00":value).toLocaleString():"—";}
 function PerformancePage(){
@@ -41,6 +42,7 @@ function PerformancePage(){
    </>}
   </section>}
   {kinds[tab]&&<Records key={member+tab} member={member} kind={kinds[tab]!}/>}
+  {tab==="PPI"&&<CrewPpi member={member}/>}
   {tab==="Settings"&&<div className="grid gap-5"><VehiclePaySettings key={member} member={member}/><CrewStandingPanel key={member} member={member} section="settings"/></div>}
   {tab==="Violation totals"&&<section className="grid gap-4 rounded-2xl border bg-card p-6">
    <div><h2 className="text-xl font-semibold">Violation totals</h2><p className="text-sm text-muted-foreground">Recorded violations by category and rolling period.</p></div>

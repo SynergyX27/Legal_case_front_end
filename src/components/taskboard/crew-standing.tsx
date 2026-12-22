@@ -7,7 +7,7 @@ import {Button} from "@/components/ui/button";
 import {toast} from "sonner";
 
 type StandingEvent={id:string;kind:string;amount:string;category:string|null;reason:string;created_at:string;resolved_at:string|null;requirements:string[]};
-export type Standing={score:number|null;baseScore:number|null;adjustment:number;status:string;color:string;rank:string|null;recovery:number;inactivityDays:number;violations:StandingEvent[];history:StandingEvent[];counts:{category:string;day:number;week:number;month:number;year:number}[];metrics:Record<string,number|null|string>};
+export type Standing={score:number|null;baseScore:number|null;usingStartingKpi?:boolean;startingKpi?:number;adjustment:number;status:string;color:string;rank:string|null;recovery:number;inactivityDays:number;violations:StandingEvent[];history:StandingEvent[];counts:{category:string;day:number;week:number;month:number;year:number}[];metrics:Record<string,number|null|string>};
 
 // Limit concurrent requests when opening a board with many crew cards.
 let active=0;
@@ -72,7 +72,7 @@ export function CrewStandingPanel({member,section="all"}:{member:string;section?
  const panel="grid gap-4 rounded-2xl border bg-card p-5 shadow-sm [&_label]:grid [&_label]:gap-2 [&_label]:text-sm [&_label]:font-medium";
  const field="w-full min-w-0 rounded-lg border border-input bg-background px-3 py-2.5 text-sm text-foreground shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50";
  return <section className="grid gap-5">
- <div className="rounded-xl border p-4"><strong style={{color:data.color}}>{data.score===null?"—":data.score+"%"} · {data.status}</strong><p>Rank {data.rank||"Unassigned"}</p><p className="text-sm text-muted-foreground">Base KPI {data.baseScore??"—"} · Standing adjustment {data.adjustment} points</p></div>
+ <div className="rounded-xl border p-4"><strong style={{color:data.color}}>{data.score===null?"—":data.score+"%"} · {data.status}</strong><p>Rank {data.rank||"Unassigned"}</p><p className="text-sm text-muted-foreground">{data.usingStartingKpi?"Starting KPI":"Base KPI"} {data.baseScore??data.startingKpi??"—"} · Standing adjustment {data.adjustment} points</p></div>
  {section!=="violations"&&<TravelPolicyPanel member={member}/>}
  {canManage&&section!=="violations"&&<form className={panel} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void send("","PUT",{rank:f.get("rank")||null,recovery:Number(f.get("recovery")),inactivityDays:Number(f.get("days"))});}}>
  <div><h3 className="text-lg font-semibold">Standing settings</h3><p className="text-sm text-muted-foreground">Set the crew rank and automatic recovery rules.</p></div>

@@ -1,3 +1,4 @@
+import {AttendanceDelegation} from "./attendance-delegation";
 import {ServiceLocationPicker,type ServicePoint} from "./service-location-picker";
 import {TravelFlagCard,type TravelFlag} from "./travel-flag";
 import {TravelReview,type TravelReviewRecord} from "./travel-review";
@@ -121,7 +122,8 @@ type Data = {
   onboardingQuestions: string[];
   limits: any;
 };
-function canReviewTime(data: Data, user: { id: string; role: string } | null | undefined, entry: Data["times"][number]) {
+function canReviewTime(data: Data, user: { id: string; role: string; permissions?: Record<string,boolean> } | null | undefined, entry: Data["times"][number]) {
+  if (user && ["owner","manager","staff"].includes(user.role) && user.permissions?.["attendance.approve_all"]) return true;
   return user?.role === "manager" && !!entry.attendance_approver && entry.attendance_approver === user.id;
 }
 
@@ -168,6 +170,11 @@ function formatClockHours(workedHours: number) {
 }
 
 export function TaskBoard() {
+  const user=useMe();
+  if(user && ["owner","manager","staff"].includes(user.role) && can(user,"attendance.approve_all") && (user.role==="staff" || !can(user,"cases.details"))) return <AttendanceDelegation/>;
+  return <StandardTaskBoard/>;
+}
+function StandardTaskBoard() {
   const [batch] = useState(() => new URLSearchParams(window.location.search).get("batch") || "");
   const me = useMe();
   const office = me?.role === "owner" || me?.role === "manager";

@@ -818,7 +818,7 @@ function StandardTaskBoard() {
         </div>
       </>}
       {detailTab==="Crew" && me && <PropertyDuties key={selected.id} job={selected} user={me.id}
-        manage={office && canManage(selected) && (me.role==="owner" || can(me,"cases.edit"))} closed={assignmentLocked(selected)||selected.status==="Cancelled"} busy={busy}
+        manage={office && canManage(selected) && can(me,"taskboard.edit")} closed={assignmentLocked(selected)||selected.status==="Cancelled"} busy={busy}
         name={id=>p(id)?.name || selected.crewNames?.[id] || id} assign={(kind,member,expected)=>void mutate("/assignments/"+encodeURIComponent(selected.id)+"/duty",{kind,member,expected})}
         release={office ? (kind,file,enable)=>void mutate("/assignments/"+encodeURIComponent(selected.id)+"/release",{kind,file,enable}) : undefined}
         view={id=>void openFile({id,name:"Property task photo",mime:"image/jpeg"})}
@@ -1370,7 +1370,7 @@ function StandardTaskBoard() {
           <h1>{page === "groups" ? "Crew groups" : page === "insights" ? "Crew insights" : page === "time" ? "Time & Attendance" : page === "clock" && me?.role === "crew" ? "Clock summary" : page === "crew" ? (office ? "Crew directory" : "My profile") : me?.role === "crew" ? "My work" : "Task Board"}</h1>
           <p>{page === "groups" ? "Manage reusable teams for service assignments." : page === "insights" ? "Review recorded field activity and supervisor adjustments." : page === "time" ? "Track shifts, review case hours, and reconcile daily totals." : page === "clock" && me?.role === "crew" ? "Review your work, drive, break, and shift hours." : page === "crew" && office ? "Browse crew members, groups, and onboarding progress." : "Case services, crew updates and reviewed working hours."}</p>
         </div>
-        <div className="tb-flex">{office && page==='board'&&<Button onClick={()=>setDialog('assignment')}><Plus size={16}/>Add service</Button>}
+        <div className="tb-flex">{office && can(me,"taskboard.create") && page==='board'&&<Button onClick={()=>setDialog('assignment')}><Plus size={16}/>Add service</Button>}
         <Button variant="outline" onClick={() => setUnreadOpen(open => !open)}
           aria-expanded={unreadOpen} aria-label={unreadError ? "Assignment messages: unread count unavailable" : unreadTotal + " unread assignment messages"}>
           <Bell size={16} aria-hidden="true" />

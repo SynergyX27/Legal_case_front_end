@@ -1,3 +1,4 @@
+import {AttendanceOverlapDetails} from "./attendance-overlaps";
 import {AttendanceDelegation} from "./attendance-delegation";
 import {ServiceLocationPicker,type ServicePoint} from "./service-location-picker";
 import {TravelFlagCard,type TravelFlag} from "./travel-flag";
@@ -1098,7 +1099,7 @@ function StandardTaskBoard() {
                 <span className="tb-badge">{t.status}</span>
                 {t.status === "Draft" && t.user_id===me?.id && <Button size="sm" disabled={busy} onClick={()=>mutate("/time/"+t.id+"/submit",{})}>Submit attendance</Button>}
                 {t.ended_at && t.status === "Pending" && canReviewTime(data, me, t) &&
-                  <Button size="sm" disabled={busy} onClick={() => approveTime(t.id)}>Approve hours</Button>}
+                  !(t.attendance_overlaps?.length) && <Button size="sm" disabled={busy} onClick={() => approveTime(t.id)}>Approve hours</Button>}
               </div>
             </div>
           ))}
@@ -3390,6 +3391,8 @@ function TimeReport({
                             <small className="block text-xs text-muted-foreground">
                               {t.assignment_id ? t.attendance_service_title || data.jobs.find(j => j.id === t.assignment_id)?.title || "Service" : "Working day"}
                             </small>
+                            {!t.assignment_id && <AttendanceOverlapDetails records={t.attendance_overlaps || []}
+                              onCorrect={id=>{if(data.times.some(row=>row.id===id))onCorrect(id);else toast.error("Record is outside this view. Refresh or contact the attendance manager.");}} />}
                             {!t.assignment_id && t.status === "Pending" && (
                               <details className="mt-2 text-xs text-muted-foreground">
                                 <summary className="cursor-pointer font-medium text-primary">Review service time references</summary>
@@ -3423,13 +3426,13 @@ function TimeReport({
                         <div className="tb-flex">
                           {t.ended_at && (
                             <>
-                              <Button
+                              {t.status === "Pending" && !(t.attendance_overlaps?.length) && <Button
                                 size="sm"
-                                disabled={busy || t.status !== "Pending" || !!t.assignment_id}
+                                disabled={busy}
                                 onClick={() => onApprove(t.id)}
                               >
                                 Approve
-                              </Button>
+                              </Button>}
                               <Button size="sm" variant="outline" disabled={busy} onClick={() => onCorrect(t.id)}>
                                 Correct
                               </Button>

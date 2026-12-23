@@ -6,7 +6,7 @@ import {toast} from "sonner";
 type Entry={id:string;crew_name:string;service_name:string|null;started_at:string;ended_at:string;breaks?:{start:string;end:string}[];attendance_overlaps?:AttendanceOverlap[];services?:{id:string;title:string;start:string;end:string|null;status:string}[]};
 export function AttendanceDelegation(){
  const [rows,setRows]=useState<Entry[]>([]),[error,setError]=useState(""),[busy,setBusy]=useState(false);
- const [correction,setCorrection]=useState<{id:string;started_at:string;ended_at:string;breaks?:{start:string;end:string}[]}|null>(null);
+ const [correction,setCorrection]=useState<{id:string;started_at:string;ended_at:string;attendance_overlaps?:AttendanceOverlap[];breaks?:{start:string;end:string}[]}|null>(null);
  const load=useCallback(async()=>{try{setRows(await api<Entry[]>("/taskboard/attendance-review"));setError("");}catch(e){setError((e as Error).message);}},[]);
  useEffect(()=>{void load();},[load]);
  async function approve(id:string){setBusy(true);try{await api("/taskboard/time/"+encodeURIComponent(id)+"/review",{method:"POST",body:{}});toast.success("Attendance approved");await load();}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
@@ -17,7 +17,7 @@ export function AttendanceDelegation(){
  {!rows.length&&<p>No pending attendance records.</p>}
  {rows.map(r=><section key={r.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4"><div><b>{r.crew_name}</b><p>{r.service_name||"Day attendance"}</p><p className="text-sm text-muted-foreground">{new Date(r.started_at).toLocaleString()} – {new Date(r.ended_at).toLocaleString()}</p><AttendanceOverlapDetails records={r.attendance_overlaps||[]} onCorrect={id=>{
   const other=r.attendance_overlaps?.find(o=>o.id===id);
-  if(other?.end)setCorrection({id:other.id,started_at:other.start,ended_at:other.end,breaks:other.breaks});
+  if(other?.end)setCorrection({id:other.id,started_at:other.start,ended_at:other.end,breaks:other.breaks,attendance_overlaps:[{id:r.id,start:r.started_at,end:r.ended_at,status:"Pending",breaks:r.breaks}]});
  }}/><details className="mt-2 text-sm"><summary className="cursor-pointer text-primary">Review service time references</summary>
  {r.services?.length ? r.services.map(s=><p key={s.id}>{s.title||"Service"} · {new Date(s.start).toLocaleString()} – {s.end?new Date(s.end).toLocaleString():"Running"}</p>):<p>No service timers recorded.</p>}</details></div><div className="flex gap-2">
  <Button variant="outline" disabled={busy} onClick={()=>setCorrection(r)}>Correct</Button>

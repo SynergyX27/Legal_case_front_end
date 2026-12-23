@@ -1,4 +1,4 @@
-import {AttendanceOverlapDetails} from "./attendance-overlaps";
+import {AttendanceOverlapDetails,OverlapGuidance} from "./attendance-overlaps";
 import {AttendanceDelegation} from "./attendance-delegation";
 import {ServiceLocationPicker,type ServicePoint} from "./service-location-picker";
 import {TravelFlagCard,type TravelFlag} from "./travel-flag";
@@ -2145,7 +2145,7 @@ function StandardTaskBoard() {
             (() => {
               const t = data.times.find((t) => t.id === jobId);
               return (
-                t && (
+                t && t.status !== "Approved" && (
                   <form
                     onSubmit={(e) =>
                       form(e, (d) => {
@@ -2169,18 +2169,25 @@ function StandardTaskBoard() {
                       })
                     }
                   >
+                    <OverlapGuidance start={t.started_at} end={t.ended_at} records={t.attendance_overlaps || []}
+                      onUse={(start,end,form)=>{ 
+                        for(const [name,value] of [["start",start],["end",end]]) {
+                          const input=form.elements.namedItem(name) as HTMLInputElement|null;
+                          if(input){input.value=value;input.dispatchEvent(new Event("input",{bubbles:true}));}
+                        }
+                      }} />
                     <label>
                       Start
                       <input
                         name="start"
                         required
-                        type="datetime-local"
+                        type="datetime-local" step="1"
                         defaultValue={new Date(
                           Date.parse(t.started_at) -
                             new Date(t.started_at).getTimezoneOffset() * 60000,
                         )
                           .toISOString()
-                          .slice(0, 16)}
+                          .slice(0, 19)}
                       />
                     </label>
                     <label>
@@ -2188,12 +2195,12 @@ function StandardTaskBoard() {
                       <input
                         name="end"
                         required
-                        type="datetime-local"
+                        type="datetime-local" step="1"
                         defaultValue={new Date(
                           Date.parse(t.ended_at) - new Date(t.ended_at).getTimezoneOffset() * 60000,
                         )
                           .toISOString()
-                          .slice(0, 16)}
+                          .slice(0, 19)}
                       />
                     </label>
                     <BreakEditor initial={t.breaks} />
@@ -3391,7 +3398,7 @@ function TimeReport({
                             <small className="block text-xs text-muted-foreground">
                               {t.assignment_id ? t.attendance_service_title || data.jobs.find(j => j.id === t.assignment_id)?.title || "Service" : "Working day"}
                             </small>
-                            {!t.assignment_id && <AttendanceOverlapDetails records={t.attendance_overlaps || []}
+                            {!t.assignment_id && t.status !== "Approved" && <AttendanceOverlapDetails records={t.attendance_overlaps || []}
                               onCorrect={id=>{if(data.times.some(row=>row.id===id))onCorrect(id);else toast.error("Record is outside this view. Refresh or contact the attendance manager.");}} />}
                             {!t.assignment_id && t.status === "Pending" && (
                               <details className="mt-2 text-xs text-muted-foreground">
@@ -3433,9 +3440,9 @@ function TimeReport({
                               >
                                 Approve
                               </Button>}
-                              <Button size="sm" variant="outline" disabled={busy} onClick={() => onCorrect(t.id)}>
+                              {t.status !== "Approved" && <Button size="sm" variant="outline" disabled={busy} onClick={() => onCorrect(t.id)}>
                                 Correct
-                              </Button>
+                              </Button>}
                             </>
                           )}
                           <Button size="sm" variant="ghost" onClick={() => onAudit(t.id)}>History</Button>

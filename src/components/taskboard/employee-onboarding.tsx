@@ -4,7 +4,7 @@ import {api} from "@/lib/api";
 import {can} from "@/lib/access";
 import type {User} from "@/lib/domain";
 import {Button} from "@/components/ui/button";
-type Question={id:string;section:string;text:string};
+type Question={id:string;section:string;text:string;example?:string};
 type Entry={member:string;name:string;email:string;username:string;avatar_version?:string|null;first_name?:string|null;last_name?:string|null;registration:string;status:string;questions:Question[];answers:Record<string,string>;review_note:string;initial_kpi:number;trainingRequirements:string[];training_completed:string[]};
 type Template={id:string;name:string;questions:Question[];active:boolean};
 export function EmployeeOnboardingPanel({me}:{me:User|null|undefined}){
@@ -63,20 +63,22 @@ export function EmployeeOnboardingPanel({me}:{me:User|null|undefined}){
     <Button variant="outline" disabled={busy} onClick={()=>void action("registration",false)}>Reject</Button>
    </div>}
    {row.questions.map(q=><div key={q.id} className="border-b pb-2"><p className="text-xs text-muted-foreground">{q.section}</p><p className="font-medium">{q.text}</p><p className="whitespace-pre-wrap text-sm">{row.answers[q.id]||"Not answered"}</p></div>)}
+   {row.status==="Changes requested"&&!!row.review_note&&<p className="rounded-lg border border-destructive/40 p-3"><strong>Rejection reason</strong><br/>{row.review_note}</p>}
    {row.status==="Submitted"&&can(me,"onboarding.approve")&&<>
     <h4 className="font-semibold">Supervisor training checklist</h4>
     {row.trainingRequirements.map(t=><label key={t} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={training.includes(t)} onChange={e=>setTraining(old=>e.target.checked?[...old,t]:old.filter(x=>x!==t))}/>{t}</label>)}
-    <textarea className="rounded-lg border bg-background p-2" placeholder="Review note (required for changes)" value={note} onChange={e=>setNote(e.target.value)} maxLength={3000}/>
+    <textarea className="rounded-lg border bg-background p-2" aria-label="Rejection reason" placeholder="Explain what the employee needs to correct (required to reject)" value={note} onChange={e=>setNote(e.target.value)} maxLength={3000}/>
     <div className="flex gap-2"><Button disabled={busy||!row.trainingRequirements.every(t=>training.includes(t))} onClick={()=>void action("review",true)}>Approve onboarding</Button>
-     <Button variant="outline" disabled={busy||note.trim().length<3} onClick={()=>void action("review",false)}>Request changes</Button></div>
+     <Button variant="outline" disabled={busy||note.trim().length<3} onClick={()=>void action("review",false)}>Reject · request corrections</Button></div>
    </>}
   </div>}
   {can(me,"onboarding.templates")&&<div className="grid gap-3 border-t pt-4">
    <p className="font-medium">Questionnaire template · {templates.find(t=>t.active)?.name||"Loading"}</p>
    {!editing?<Button variant="outline" onClick={()=>{const t=templates.find(t=>t.active);if(t){setName(t.name);setQuestions(t.questions);setEditing(true);}}}>Edit template</Button>:<>
     <input className="rounded border p-2" value={name} onChange={e=>setName(e.target.value)}/>
-    {questions.map((q,i)=><div key={q.id} className="flex gap-2"><input className="min-w-0 flex-1 rounded border p-2" value={q.text} onChange={e=>setQuestions(old=>old.map((x,j)=>j===i?{...x,text:e.target.value}:x))}/>
-     <Button variant="outline" onClick={()=>setQuestions(old=>old.filter((_,j)=>j!==i))}>Remove</Button></div>)}
+    {questions.map((q,i)=><div key={q.id} className="grid gap-2 rounded-lg border p-2"><div className="flex gap-2"><input className="min-w-0 flex-1 rounded border p-2" value={q.text} onChange={e=>setQuestions(old=>old.map((x,j)=>j===i?{...x,text:e.target.value}:x))}/>
+     <Button variant="outline" onClick={()=>setQuestions(old=>old.filter((_,j)=>j!==i))}>Remove</Button></div>
+     <label className="grid gap-1 text-xs">Example answer (optional)<input className="rounded border bg-background p-2 text-sm" value={q.example||""} onChange={e=>setQuestions(old=>old.map((x,j)=>j===i?{...x,example:e.target.value}:x))}/></label></div>)}
     <Button variant="outline" onClick={()=>setQuestions(old=>[...old,{id:"q-"+Date.now(),section:"General",text:""}])}>Add question</Button>
     <div className="flex gap-2"><Button disabled={busy||!name.trim()||questions.some(q=>!q.text.trim())} onClick={()=>void publish()}>Publish new version</Button><Button variant="outline" onClick={()=>setEditing(false)}>Cancel</Button></div>
     <p className="text-xs text-muted-foreground">New approvals use the published version. Existing forms retain their questions.</p>

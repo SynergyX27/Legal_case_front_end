@@ -1,3 +1,4 @@
+import {ChatComposer} from "@/components/lf/chat-composer";
 import {ChatAttachment} from "@/components/lf/chat-attachment";
 import {ChatToolbar} from "@/components/lf/chat-toolbar";
 import {FileDown,Paperclip} from "lucide-react";
@@ -227,24 +228,10 @@ function PrivateThread({ assignmentId, member,userId, canSend, fullScreen = fals
             ))}
           </div>
         </div>
-        {canSend && (
-          <form className={fullScreen ? "border-t bg-background p-3 sm:px-6 sm:py-4" : "space-y-2"} onSubmit={event => { event.preventDefault(); void send(); }}>
-            <div className="flex items-end gap-2">
-              <label className="sr-only" htmlFor={fullScreen ? "full-message-draft" : "assignment-message-draft"}>Message</label>
-              <textarea id={fullScreen ? "full-message-draft" : "assignment-message-draft"} rows={fullScreen ? 2 : 3} value={draft} maxLength={4000} disabled={sending}
-                placeholder="Write a message…" className={fullScreen ? "min-h-12 flex-1 resize-none rounded-2xl border bg-muted/30 px-4 py-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" : "w-full"}
-                onChange={event => setDraft(event.target.value)} />
-              <label title="Attach file" className="grid size-10 cursor-pointer place-items-center rounded-xl border text-muted-foreground hover:bg-muted">
-                <Paperclip className="size-5"/><span className="sr-only">Attach file</span><input type="file" className="sr-only" accept="image/jpeg,image/png,image/webp,image/gif,image/avif,application/pdf,.docx,.xlsx,.txt,.csv" disabled={sending} onChange={e=>{setFile(e.target.files?.[0]||null);e.currentTarget.value="";}}/>
-              </label>
-              <Button className={fullScreen ? "h-11 rounded-full px-4" : ""} disabled={(!draft.trim()&&!file) || sending || !!loadError} aria-label="Send message">
-                <Send size={16} /> <span className={fullScreen ? "hidden sm:inline" : ""}>{sending ? "Sending…" : fullScreen ? "Send" : "Send message"}</span>
-              </Button>
-            </div>
-            {file&&<div className="mt-2 flex items-center gap-2 text-xs">{file.name}<button type="button" className="underline" onClick={()=>setFile(null)}>Remove</button></div>}
-            {actionError && <p role="alert" className="pt-2 text-sm text-destructive">{actionError}</p>}
-          </form>
-        )}
+        {canSend && <>
+          <ChatComposer value={draft} onChange={setDraft} onSend={()=>void send()} file={file} onFile={setFile} busy={sending} disabled={!!loadError} variant="property"/>
+          {actionError&&<p role="alert" className="px-4 pb-2 text-sm text-destructive">{actionError}</p>}
+        </>}
       </div>
     </section>
   );

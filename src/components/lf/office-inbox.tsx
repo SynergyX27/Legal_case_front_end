@@ -1,3 +1,4 @@
+import {ChatComposer} from "./chat-composer";
 import {ChatToolbar} from "./chat-toolbar";
 import {FileDown, Paperclip} from "lucide-react";
 import {ChatAttachment,downloadConversation,downloadChatText,type ChatFile} from "./chat-attachment";
@@ -69,11 +70,7 @@ export function OfficeInbox({userId}:{userId:string}){
      {m.authorId!==userId&&<ProfileAvatar id={m.authorId} name={m.authorName} version={m.avatarVersion} className="size-8"/>}
      <div className={`rounded-2xl px-4 py-2.5 ${m.authorId===userId?"rounded-br-sm bg-primary !text-white":"rounded-bl-sm border bg-card"}`}><p className="whitespace-pre-wrap break-words text-sm">{m.attachment&&m.body===m.attachment.name?null:messageLinkParts(m.body).map((part,i)=>part.id?<a key={i} className="underline font-semibold" href={"/task-board?assignment="+encodeURIComponent(part.id)}>Open assignment</a>:part.text)}</p>{m.attachment&&<ChatAttachment file={m.attachment} url={base+"/messages/"+encodeURIComponent(m.id)+"/attachment"}/>}<time className="mt-1 block text-right text-[10px] opacity-70">{new Date(m.sentAt).toLocaleString([],{dateStyle:"medium",timeStyle:"short"})}</time><button type="button" aria-label="Download message text" title="Download message text" className="mt-1 rounded p-1 opacity-70 hover:bg-muted" onClick={()=>downloadChatText(m)}><FileDown className="size-4"/></button></div>
     </div>)}</div>
-    <form className="flex flex-wrap items-end gap-2 border-t p-3" onSubmit={e=>{e.preventDefault();void send()}}><textarea rows={2} value={draft} onChange={e=>setDraft(e.target.value)} maxLength={4000} placeholder="Write a message…" className="min-h-11 flex-1 rounded-xl bg-muted px-4 py-2 text-sm outline-none"/><label title="Attach file" className="grid size-10 cursor-pointer place-items-center rounded-xl border text-muted-foreground hover:bg-muted"><Paperclip className="size-5"/><span className="sr-only">Attach file</span>
-     <input type="file" className="sr-only" accept="image/jpeg,image/png,image/webp,image/gif,image/avif,application/pdf,.docx,.xlsx,.txt,.csv" disabled={busy}
-      onChange={e=>{setFile(e.target.files?.[0]||null);e.currentTarget.value="";}}/></label>
-     {file&&<span className="text-xs">{file.name} <button type="button" className="underline" onClick={()=>setFile(null)}>Remove</button></span>}
-     <button disabled={busy||(!draft.trim()&&!file)} className="rounded-full bg-primary px-4 text-primary-foreground disabled:opacity-50" aria-label="Send"><Send className="size-4"/></button></form>
+    <ChatComposer value={draft} onChange={setDraft} onSend={()=>void send()} file={file} onFile={setFile} busy={busy}/>
    </>:<div className="m-auto text-center text-muted-foreground"><MessageCircle className="mx-auto mb-3 size-10"/><p>Select a conversation</p></div>}
   </div>
   {error&&<p role="alert" className="p-3 text-sm text-destructive">{error}</p>}

@@ -1,3 +1,4 @@
+import {OnboardingDocuments} from "./onboarding-documents";
 import {EmployeeOnboardingPanel} from "./employee-onboarding";
 import {assignmentLink,copyAssignmentLink} from "@/lib/assignment-links";
 import {attachAttendanceClock, futureAttendanceMs, FutureAttendanceNotice} from "./future-attendance";
@@ -193,7 +194,7 @@ function StandardTaskBoard() {
   const [data, setData] = useState<Data | null>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
-    [page, setPage] = useState("board"),
+    [page, setPage] = useState(() => new URLSearchParams(window.location.search).get("tab")==="crew"?"crew":"board"),
     [timeView, setTimeView] = useState<{ mode: "day" | "case"; pending: boolean; assignmentId?: string }>({ mode: "day", pending: false }),
     [view, setView] = useState("week"),
     [assignmentMap, setAssignmentMap] = useState<AssignmentMapSelection | null>(null),
@@ -227,6 +228,15 @@ function StandardTaskBoard() {
       name: string;
       id: string;
     } | null>(null);
+  const [onboardingCount,setOnboardingCount]=useState(0);
+  useEffect(()=>{
+    if(!office||!["employee.approve","onboarding.approve","onboarding.review"].some(k=>can(me,k)))return;
+    let active=true;
+    const refresh=()=>void api<{total:number}>("/onboarding/office-counts").then(r=>{if(active)setOnboardingCount(r.total);}).catch(()=>{});
+    refresh();const timer=window.setInterval(refresh,15000);
+    window.addEventListener("focus",refresh);
+    return()=>{active=false;clearInterval(timer);window.removeEventListener("focus",refresh);};
+  },[me?.id,office]);
   const openChatFor = useRef("");
   const [unreadChat, setUnreadChat] = useState<Record<string, number>>({});
   const [unreadOpen, setUnreadOpen] = useState(false);
@@ -1330,6 +1340,7 @@ function StandardTaskBoard() {
           )}
           {tab === "Documents" && (
             <section className="space-y-4">
+              <OnboardingDocuments member={person.id}/>
               <h3>Private onboarding documents</h3>
               {canEdit && <label className="tb-panel border-dashed">
                 <span className="font-medium">Attach crew documents</span>
@@ -1444,6 +1455,7 @@ function StandardTaskBoard() {
         ].map(([id, t]) => (
           <button key={id} className={page === id ? "active" : ""} onClick={() => id === "time" ? openTime("day") : setPage(id)}>
             {t}
+            {id === "crew" && onboardingCount > 0 && <small aria-label={onboardingCount+" pending onboarding reviews"} className="ml-1 rounded-full bg-red-600 px-1.5 text-white">{onboardingCount}</small>}
             {id === "time" && pendingTime.length > 0 && <small className="ml-1 rounded-full bg-amber-100 px-1.5 text-amber-900">{pendingTime.length}</small>}
             {id === "review" && pendingServices.length > 0 && <small className="ml-1 rounded-full bg-amber-100 px-1.5 text-amber-900">{pendingServices.length}</small>}
           </button>
@@ -1877,7 +1889,7 @@ function StandardTaskBoard() {
       )}
       {page === "crew" && office && <EmployeeOnboardingPanel me={me}/>}
       {page === "crew" && (
-        <CrewDirectory data={data} office={office} today={localDate(new Date(now))} onOpen={setPerson} />
+        <CrewDirectory data={data} office={office} me={me} onRefresh={load} today={localDate(new Date(now))} onOpen={setPerson} />
       )}
       {office && page === "groups" && (
         <section className="grid gap-5" aria-label="Crew groups">
@@ -2288,11 +2300,13 @@ function StandardTaskBoard() {
     </div>
   );
 }
-function CrewDirectory({ data, office, today, onOpen }: {
+function CrewDirectory({ data, office, today, onOpen, me, onRefresh }: {
   data: Data;
   office: boolean;
   today: string;
   onOpen: (id: string) => void;
+  me: ReturnType<typeof useMe>;
+  onRefresh: ()=>Promise<void>;
 }) {
   const [search, setSearch] = useState("");
   const query = search.trim().toLowerCase();
@@ -2370,6 +2384,7 @@ function CrewDirectory({ data, office, today, onOpen }: {
                 <div className="h-1 overflow-hidden rounded-full bg-muted" aria-hidden="true">
                   <div className="h-full rounded-full bg-primary" style={{ width: `${onboarding ?? 0}%` }} />
                 </div>
+                {office&&can(me,"crew.edit")&&<CrewAccountControls person={person} onRefresh={onRefresh}/>}
                 <button type="button" onClick={() => onOpen(person.id)} aria-label={`View crew profile for ${person.name}`}
                   className="mb-1 flex items-center justify-between gap-2 rounded-md py-2 text-left text-xs font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary">
                   View crew profile <Eye size={16} aria-hidden="true" />
@@ -2381,6 +2396,27 @@ function CrewDirectory({ data, office, today, onOpen }: {
       </div>
     </section>
   );
+}
+
+function CrewAccountControls({person,onRefresh}:{person:any;onRefresh:()=>Promise<void>}){
+ const [busy,setBusy]=useState(false),[error,setError]=useState("");
+ async function change(patch:Record<string,unknown>){
+  setBusy(true);setError("");
+  try{await api("/taskboard/crew/"+encodeURIComponent(person.id),{method:"PATCH",body:patch});await onRefresh();}
+  catch(e){setError((e as Error).message);}finally{setBusy(false);}
+ }
+ const paused=person.data?.availabilityPaused===true;
+ return <div className="grid gap-3 rounded-xl border bg-muted/30 p-3">
+  <div className="flex items-center justify-between gap-3">
+   <div><p className="text-sm font-semibold">Account active</p><p className="text-xs text-muted-foreground">Inactive accounts cannot sign in.</p></div>
+   <Switch aria-label={"Account active for "+person.name} checked={person.status==="Active"} disabled={busy} onCheckedChange={v=>void change({status:v?"Active":"Inactive"})}/>
+  </div>
+  <div className="flex items-center justify-between gap-3">
+   <div><p className="text-sm font-semibold">Available for work</p><p className="text-xs text-muted-foreground">{paused?"Unavailable until the office turns this on.":"Daily availability still applies."}</p></div>
+   <Switch aria-label={"Available for work for "+person.name} checked={!paused} disabled={busy} onCheckedChange={v=>void change({availabilityPaused:!v})}/>
+  </div>
+  {error&&<p role="alert" className="text-xs text-destructive">{error}</p>}
+ </div>;
 }
 
 function crewInsights(data: Data, userId: string, today: string, adjustment: number) {

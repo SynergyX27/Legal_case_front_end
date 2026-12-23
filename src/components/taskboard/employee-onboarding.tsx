@@ -1,8 +1,10 @@
+import {OnboardingDocuments} from "./onboarding-documents";
 import {ProfileAvatar} from "@/components/lf/profile-avatar";
 import {useEffect,useState} from "react";
 import {api} from "@/lib/api";
 import {can} from "@/lib/access";
 import type {User} from "@/lib/domain";
+import {Switch} from "@/components/ui/switch";
 import {Button} from "@/components/ui/button";
 type Question={id:string;section:string;text:string;example?:string};
 type Entry={member:string;name:string;email:string;username:string;avatar_version?:string|null;first_name?:string|null;last_name?:string|null;registration:string;status:string;questions:Question[];answers:Record<string,string>;review_note:string;initial_kpi:number;trainingRequirements:string[];training_completed:string[]};
@@ -17,7 +19,7 @@ export function EmployeeOnboardingPanel({me}:{me:User|null|undefined}){
    if(can(me,"onboarding.templates"))setTemplates(await api<Template[]>("/onboarding/templates"));
   }catch(e){setError((e as Error).message);}
  }
- useEffect(()=>{void load();},[me?.id,allowed]);
+ useEffect(()=>{void load();const timer=window.setInterval(()=>void load(),15000);return()=>clearInterval(timer);},[me?.id,allowed]);
  if(!allowed&&!can(me,"onboarding.templates"))return null;
  const row=rows.find(r=>r.member===selected);
  async function action(kind:"registration"|"review",approve:boolean){
@@ -62,11 +64,29 @@ export function EmployeeOnboardingPanel({me}:{me:User|null|undefined}){
     <Button disabled={busy} onClick={()=>void action("registration",true)}>Approve registration</Button>
     <Button variant="outline" disabled={busy} onClick={()=>void action("registration",false)}>Reject</Button>
    </div>}
-   {row.questions.map(q=><div key={q.id} className="border-b pb-2"><p className="text-xs text-muted-foreground">{q.section}</p><p className="font-medium">{q.text}</p><p className="whitespace-pre-wrap text-sm">{row.answers[q.id]||"Not answered"}</p></div>)}
+   {!!row.questions.length&&<div className="grid gap-3">
+    <h4 className="font-semibold">Questionnaire answers · {row.questions.filter(q=>row.answers[q.id]?.trim()).length}/{row.questions.length}</h4>
+    {Array.from(new Set(row.questions.map(q=>q.section))).map((section,i)=><details key={section} open={i===0} className="rounded-xl border bg-background">
+     <summary className="cursor-pointer px-4 py-3 font-semibold">{section} · {row.questions.filter(q=>q.section===section).length} questions</summary>
+     <div className="grid gap-3 border-t p-4">
+      {row.questions.filter(q=>q.section===section).map((q,j)=><div key={q.id} className="grid gap-2 rounded-lg bg-muted/40 p-3">
+       <p className="text-xs font-semibold text-muted-foreground">Question {j+1}</p>
+       <p className="font-medium">{q.text}</p><p className="whitespace-pre-wrap break-words text-sm">{row.answers[q.id]||"Not answered"}</p>
+      </div>)}
+     </div>
+    </details>)}
+   </div>}
+   {row.status==="Completed"&&<OnboardingDocuments member={row.member}/>}
    {row.status==="Changes requested"&&!!row.review_note&&<p className="rounded-lg border border-destructive/40 p-3"><strong>Rejection reason</strong><br/>{row.review_note}</p>}
    {row.status==="Submitted"&&can(me,"onboarding.approve")&&<>
     <h4 className="font-semibold">Supervisor training checklist</h4>
-    {row.trainingRequirements.map(t=><label key={t} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={training.includes(t)} onChange={e=>setTraining(old=>e.target.checked?[...old,t]:old.filter(x=>x!==t))}/>{t}</label>)}
+    <p className="text-sm text-muted-foreground">Turn on each item once the training has been reviewed.</p>
+    <div className="grid gap-2 lg:grid-cols-2">
+     {row.trainingRequirements.map(t=><div key={t} className="flex items-center justify-between gap-3 rounded-xl border bg-muted/30 p-3">
+      <span className="text-sm font-medium">{t}</span>
+      <Switch aria-label={t} checked={training.includes(t)} onCheckedChange={checked=>setTraining(old=>checked?[...old,t]:old.filter(x=>x!==t))}/>
+     </div>)}
+    </div>
     <textarea className="rounded-lg border bg-background p-2" aria-label="Rejection reason" placeholder="Explain what the employee needs to correct (required to reject)" value={note} onChange={e=>setNote(e.target.value)} maxLength={3000}/>
     <div className="flex gap-2"><Button disabled={busy||!row.trainingRequirements.every(t=>training.includes(t))} onClick={()=>void action("review",true)}>Approve onboarding</Button>
      <Button variant="outline" disabled={busy||note.trim().length<3} onClick={()=>void action("review",false)}>Reject · request corrections</Button></div>

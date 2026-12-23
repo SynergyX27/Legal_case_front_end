@@ -1,3 +1,6 @@
+import {ChatAttachment} from "@/components/lf/chat-attachment";
+import {ChatToolbar} from "@/components/lf/chat-toolbar";
+import {FileDown,Paperclip} from "lucide-react";
 import {messageLinkParts} from "@/lib/assignment-links";
 import {ProfileAvatar} from "@/components/lf/profile-avatar";
 import { useEffect, useRef, useState } from "react";
@@ -12,21 +15,6 @@ type History = { messages: Message[]; hasOlder: boolean };
 function mergeMessages(existing: Message[], incoming: Message[]) {
   const byId = new Map([...existing, ...incoming].map(message => [message.id, message]));
   return [...byId.values()].sort((a, b) => a.id.length - b.id.length || a.id.localeCompare(b.id));
-}
-
-function MessageAttachment({url,file}:{url:string;file:Attachment}){
- const [preview,setPreview]=useState("");
- useEffect(()=>{
-  if(!file.mime.startsWith("image/"))return;
-  let active=true,objectUrl="";
-  void fetch("/api"+url,{credentials:"same-origin"}).then(r=>{if(!r.ok)throw new Error("Preview unavailable");return r.blob();})
-   .then(blob=>{if(active){objectUrl=URL.createObjectURL(blob);setPreview(objectUrl);}}).catch(()=>{});
-  return()=>{active=false;if(objectUrl)URL.revokeObjectURL(objectUrl);};
- },[url,file.mime]);
- return <div className="mt-2 space-y-1">
-  {preview&&<img src={preview} alt={file.name} className="max-h-48 max-w-full rounded-lg object-contain"/>}
-  <a href={"/api"+url} className="block text-xs font-semibold underline" download>{file.name} · Download</a>
- </div>;
 }
 
 function PrivateThread({ assignmentId, member,userId, canSend, fullScreen = false, conversation, onBack }: {
@@ -210,15 +198,10 @@ function PrivateThread({ assignmentId, member,userId, canSend, fullScreen = fals
       ) : (
         <div><h3>Assignment chat</h3><p className="text-muted-foreground">Private property conversation with the office and authorized participants.</p></div>
       )}
-      <div className="flex flex-wrap items-center gap-2 border-b p-3">
-       <form className="flex min-w-0 flex-1 gap-2" onSubmit={e=>{e.preventDefault();const q=searchInput.trim();if(q!==search){setMessages([]);setSearch(q);}}}>
-        <input aria-label="Search conversation" placeholder="Search this conversation" value={searchInput} onChange={e=>setSearchInput(e.target.value)} maxLength={200} className="min-w-0 flex-1 rounded-lg border bg-background px-3 text-sm"/>
-        <Button size="sm" type="submit">Search</Button>
-        {search&&<Button size="sm" type="button" variant="outline" onClick={()=>{setSearchInput("");setMessages([]);setSearch("");}}>Clear</Button>}
-       </form>
-       <Button type="button" size="sm" variant="outline" disabled={exporting} onClick={()=>void exportThread("word")}>Word</Button>
-       <Button type="button" size="sm" variant="outline" disabled={exporting} onClick={()=>void exportThread("csv")}>Excel CSV</Button>
-      </div>
+      <ChatToolbar value={searchInput} onChange={setSearchInput} search={search} exporting={exporting}
+       onSearch={()=>{const q=searchInput.trim();if(q!==search){setMessages([]);setSearch(q);}}}
+       onClear={()=>{setSearchInput("");if(search){setMessages([]);setSearch("");}}}
+       onExport={format=>void exportThread(format)}/>
       <div className={fullScreen ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "space-y-4"}>
         <div className={fullScreen ? "flex min-h-0 flex-1 flex-col bg-muted/20" : "space-y-3"}>
           {older && <div className={fullScreen ? "border-b px-4 py-2 text-center" : ""}><Button type="button" variant="outline" size="sm" disabled={paging} onClick={loadOlder}>{paging ? "Loading…" : "Load older messages"}</Button></div>}
@@ -237,9 +220,9 @@ function PrivateThread({ assignmentId, member,userId, canSend, fullScreen = fals
                   <strong className={message.authorId === userId ? "!text-white" : "text-foreground"}>{message.authorId === userId ? "You" : message.authorName}</strong>
                   <time dateTime={message.sentAt}>{new Date(message.sentAt).toLocaleString([], {dateStyle:"medium",timeStyle:"short"})}</time>
                 </div>
-                <p className={`whitespace-pre-wrap break-words text-sm leading-relaxed ${message.authorId === userId ? "!text-white" : ""}`}>{messageLinkParts(message.body).map((part,i)=>part.id?<a key={i} className="underline font-semibold" href={"/task-board?assignment="+encodeURIComponent(part.id)}>Open assignment</a>:part.text)}</p>
-                {message.attachment&&<MessageAttachment url={url+"/"+message.id+"/attachment"} file={message.attachment}/>}
-                <button type="button" className="mt-1 text-xs underline opacity-75" onClick={()=>download("message-"+message.id+".txt",new Date(message.sentAt).toLocaleString()+" · "+message.authorName+"\n"+message.body,"text/plain;charset=utf-8")}>Download text</button>
+                <p className={`whitespace-pre-wrap break-words text-sm leading-relaxed ${message.authorId === userId ? "!text-white" : ""}`}>{message.attachment&&message.body===message.attachment.name?null:messageLinkParts(message.body).map((part,i)=>part.id?<a key={i} className="underline font-semibold" href={"/task-board?assignment="+encodeURIComponent(part.id)}>Open assignment</a>:part.text)}</p>
+                {message.attachment&&<ChatAttachment url={url+"/"+message.id+"/attachment"} file={message.attachment}/>}
+                <button type="button" aria-label="Download message text" title="Download message text" className="mt-1 rounded p-1 opacity-70 hover:bg-muted" onClick={()=>download("message-"+message.id+".txt",new Date(message.sentAt).toLocaleString()+" · "+message.authorName+"\n"+message.body,"text/plain;charset=utf-8")}><FileDown className="size-4"/></button>
               </article></div>
             ))}
           </div>
@@ -251,8 +234,8 @@ function PrivateThread({ assignmentId, member,userId, canSend, fullScreen = fals
               <textarea id={fullScreen ? "full-message-draft" : "assignment-message-draft"} rows={fullScreen ? 2 : 3} value={draft} maxLength={4000} disabled={sending}
                 placeholder="Write a message…" className={fullScreen ? "min-h-12 flex-1 resize-none rounded-2xl border bg-muted/30 px-4 py-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" : "w-full"}
                 onChange={event => setDraft(event.target.value)} />
-              <label className="cursor-pointer rounded-lg border px-3 py-2 text-xs">
-                Attach<input type="file" className="sr-only" accept="image/jpeg,image/png,image/webp,image/gif,image/avif,application/pdf,.docx,.xlsx,.txt,.csv" disabled={sending} onChange={e=>{setFile(e.target.files?.[0]||null);e.currentTarget.value="";}}/>
+              <label title="Attach file" className="grid size-10 cursor-pointer place-items-center rounded-xl border text-muted-foreground hover:bg-muted">
+                <Paperclip className="size-5"/><span className="sr-only">Attach file</span><input type="file" className="sr-only" accept="image/jpeg,image/png,image/webp,image/gif,image/avif,application/pdf,.docx,.xlsx,.txt,.csv" disabled={sending} onChange={e=>{setFile(e.target.files?.[0]||null);e.currentTarget.value="";}}/>
               </label>
               <Button className={fullScreen ? "h-11 rounded-full px-4" : ""} disabled={(!draft.trim()&&!file) || sending || !!loadError} aria-label="Send message">
                 <Send size={16} /> <span className={fullScreen ? "hidden sm:inline" : ""}>{sending ? "Sending…" : fullScreen ? "Send" : "Send message"}</span>

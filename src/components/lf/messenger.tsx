@@ -404,7 +404,7 @@ export function FloatingMessenger() {
     navigate = useNavigate();
   const launcher = useRef<HTMLButtonElement>(null),
     windowRef = useRef<HTMLDivElement>(null);
-  const inboxPage = useRouterState({ select: (s) => s.location.pathname === "/communications" });
+  const inboxPage = useRouterState({ select: (s) => s.location.pathname.replace(/\/$/,"") === "/communications" });
   const restoreFocus = () => {
     (inboxPage ? document.getElementById("open-chat-popup") : launcher.current)?.focus({
       preventScroll: true,
@@ -439,7 +439,11 @@ export function FloatingMessenger() {
     };
   }, [ui.chatOpen, ui.setChatOpen]);
   const officeUnread=useOfficeUnread();
-  if (!me) return null;
+  useEffect(()=>{
+    if(inboxPage&&ui.chatOpen)ui.setChatOpen(false);
+  },[inboxPage,ui.chatOpen,ui.setChatOpen]);
+  // The full inbox already provides the conversation UI, including on narrow screens.
+  if (!me||inboxPage) return null;
   const unread = s.conversations
     .filter((c) => canReadConversation(me, c, s.users, s.cases))
     .reduce((sum, c) => sum + conversationUnread(c, me.id, s.chatRead ?? {}), me.role==="crew"?officeUnread:0);

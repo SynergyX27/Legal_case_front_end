@@ -1,10 +1,11 @@
+import {ProfileAvatar} from "@/components/lf/profile-avatar";
 import {useEffect,useState} from "react";
 import {api} from "@/lib/api";
 import {can} from "@/lib/access";
 import type {User} from "@/lib/domain";
 import {Button} from "@/components/ui/button";
 type Question={id:string;section:string;text:string};
-type Entry={member:string;name:string;email:string;registration:string;status:string;questions:Question[];answers:Record<string,string>;review_note:string;initial_kpi:number;trainingRequirements:string[];training_completed:string[]};
+type Entry={member:string;name:string;email:string;username:string;avatar_version?:string|null;first_name?:string|null;last_name?:string|null;registration:string;status:string;questions:Question[];answers:Record<string,string>;review_note:string;initial_kpi:number;trainingRequirements:string[];training_completed:string[]};
 type Template={id:string;name:string;questions:Question[];active:boolean};
 export function EmployeeOnboardingPanel({me}:{me:User|null|undefined}){
  const allowed=["employee.approve","onboarding.review","onboarding.approve"].some(k=>can(me,k));
@@ -35,12 +36,28 @@ export function EmployeeOnboardingPanel({me}:{me:User|null|undefined}){
   <div><h2 className="text-lg font-semibold">Employee onboarding</h2><p className="text-sm text-muted-foreground">Review registrations and submitted questionnaires.</p></div>
   {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
   {rows.map(r=><button key={r.member} type="button" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-left hover:bg-muted" onClick={()=>{select(selected===r.member?"":r.member);setNote("");setTraining(r.training_completed||[]);}}>
-   <span><strong>{r.name}</strong><span className="block text-xs text-muted-foreground">{r.email}</span></span>
+   <span className="flex min-w-0 items-center gap-3">
+    <ProfileAvatar id={r.member} name={r.name} version={r.avatar_version} className="size-11"/>
+    <span className="min-w-0"><strong className="block">{r.name}</strong><span className="block break-all text-xs text-muted-foreground">{r.email}</span></span>
+   </span>
    <span className="rounded-full bg-muted px-3 py-1 text-xs">{r.registration} · {r.status}</span>
   </button>)}
   {allowed&&!rows.length&&<p className="text-sm text-muted-foreground">No onboarding records yet.</p>}
   {row&&<div className="grid gap-3 rounded-xl border p-4">
-   <h3 className="font-semibold">{row.name} · Initial KPI {row.initial_kpi}</h3>
+   <div className="flex flex-wrap items-center gap-4">
+    <ProfileAvatar id={row.member} name={row.name} version={row.avatar_version} className="size-20 text-xl"/>
+    <div><h3 className="text-lg font-semibold">{row.name}</h3>
+     <p className="text-sm text-muted-foreground">Employee registration · Initial KPI {row.initial_kpi}</p>
+    </div>
+   </div>
+   <dl className="grid gap-3 rounded-xl bg-muted/40 p-4 text-sm sm:grid-cols-2">
+    {[
+     ["First name",row.first_name||"Not provided"],
+     ["Last name",row.last_name||"Not provided"],
+     ["Email",row.email],
+     ["Username",row.username]
+    ].map(([label,value])=><div key={label} className="min-w-0"><dt className="text-xs text-muted-foreground">{label}</dt><dd className="break-words font-medium">{value||"Not provided"}</dd></div>)}
+   </dl>
    {row.registration==="Pending"&&can(me,"employee.approve")&&<div className="flex gap-2">
     <Button disabled={busy} onClick={()=>void action("registration",true)}>Approve registration</Button>
     <Button variant="outline" disabled={busy} onClick={()=>void action("registration",false)}>Reject</Button>

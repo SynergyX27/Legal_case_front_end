@@ -4,7 +4,7 @@ import {ChartNoAxesCombined,Wallet,Clock3,SlidersHorizontal,ShieldCheck} from "l
 import {useEffect,useState} from "react";
 import {api} from "@/lib/api";
 import {Button} from "@/components/ui/button";
-type Settings={startingKpi?:number;thresholdOverride:number|null;timezone:string;multiplier:number[];rob:number[];increment:number;rounding:string;dailyHours:number;weeklyHours:number;fraction:number;points:Record<string,number>;dutyPoints:Record<string,number>;kpiAccept:number[];bonusEnabled:boolean};
+export type Settings={startingKpi?:number;thresholdOverride:number|null;timezone:string;multiplier:number[];rob:number[];increment:number;rounding:string;dailyHours:number;weeklyHours:number;fraction:number;points:Record<string,number>;dutyPoints:Record<string,number>;kpiAccept:number[];bonusEnabled:boolean};
 type Data={day:string;settings:Settings;rank:string|null;kpi:number|null;score:number;threshold:number|null;rate:number;hourly:number|null;worked:string;eligible:string;base:string;incentive:string;approved_base:string;approved_incentive:string;bonusRate:number;average:string|null;history:{id:string;kind:string;points:string;reason:string;occurred_at:string;score_after:string}[];slots:{slot_start:string;ppi:string;kpi:string;threshold:string;incentive_amount:string;approved:boolean}[]};
 const field="min-h-10 w-full rounded-lg border bg-background px-3 text-sm focus-visible:outline-primary";
 export function CrewPpi({member}:{member:string}){
@@ -90,15 +90,6 @@ export function PpiPolicyControls({member,settings,onSaved}:{member:string;setti
    <input className={field} name="reason" placeholder="Reason for policy override" required minLength={3}/>
    <Button disabled={busy}>Save period policy</Button>
   </form>
-  <form className="mt-4 grid gap-3 border-t pt-3" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void save("settings","PUT",{settings:{startingKpi:Number(f.get("startingKpi")),timezone:f.get("timezone"),points:Object.fromEntries(Object.keys(settings.points).map(k=>[k,Number(f.get(k))])),kpiAccept:[0,1,2].map(i=>Number(f.get("k"+i))),dutyPoints:Object.fromEntries(Object.keys(settings.dutyPoints).map(k=>[k,Number(f.get("globalDuty"+k))]))},reason:f.get("reason")});}}>
-   <h3 className="font-semibold">Global scoring policy</h3>
-   <label>Starting KPI for crew without measured activity (%)<input className={field} name="startingKpi" type="number" min="0" max="100" step=".1" required defaultValue={settings.startingKpi??75}/><span className="block text-xs text-muted-foreground">Used until a measured KPI is available. Changes apply to all crew without a measured KPI.</span></label>
-   <label>Time zone<input className={field} name="timezone" required defaultValue={settings.timezone}/></label>
-   <div className="grid gap-3 sm:grid-cols-3">{Object.entries(settings.points).map(([k,v])=><label key={k}>{k}<input className={field} name={k} type="number" min="-100" max="100" step=".01" defaultValue={v}/></label>)}
-    {settings.kpiAccept.map((v,i)=><label key={i}>KPI acceptance band {i+1}<input className={field} name={"k"+i} type="number" min="-4" max="5" step=".1" defaultValue={v}/></label>)}</div>
-   <h4 className="font-semibold">Default duty points for new crew</h4>
-   <div className="grid gap-3 sm:grid-cols-3">{Object.entries(settings.dutyPoints).map(([k,v])=><label key={k}>{k}<input className={field} name={"globalDuty"+k} type="number" min="-100" max="100" step=".01" defaultValue={v}/></label>)}</div>
-   <input className={field} name="reason" required minLength={3} placeholder="Reason for global policy change"/><Button disabled={busy}>Save global policy</Button>
-  </form>{error&&<p role="alert" className="text-destructive">{error}</p>}
+  {error&&<p role="alert" className="text-destructive">{error}</p>}
  </details>;
 }

@@ -12,7 +12,7 @@ import {TrackCrew} from "./track-crew";
 import {IncidentHistory,type IncidentReport} from "./incident-history";
 import {AvailabilityEditor,useCrewAvailability,availabilityLabel} from "./crew-availability";
 import {ProfileAvatar} from "@/components/lf/profile-avatar";
-import { VehiclePaySettings } from "@/components/taskboard/vehicle-pay-settings";
+import {CrewDefaults} from "./crew-defaults";
 import {CrewStandingPanel, useCrewStanding, metricLabels} from "./crew-standing";
 import {FieldReport} from "./field-report";
 import {PropertyDuties,dutyNames,type Duties} from "./property-duties";
@@ -1215,7 +1215,7 @@ function StandardTaskBoard() {
     const canManageAccount = supervisor && can(me, "crew.edit");
     const canEdit = (self || (supervisor && (can(me, "cases.edit") || canManageAccount))) &&
       (me?.role !== "manager" || can(me, "cases.edit") || canManageAccount);
-    const tabs: CrewProfileTab[] = ["Overview", "Assignments", "Onboarding", "Documents", "Performance", "Base pay", "Vehicle", "Incidents"];
+    const tabs: CrewProfileTab[] = ["Overview", "Assignments", "Documents", "Incidents"];
     const allowedTabs = tabs.filter(tab =>
       (tab === "Base pay" || tab === "Vehicle") ? supervisor && ["owner", "manager"].includes(me?.role || "") :
       tab === "Performance" || tab === "Incidents" ? supervisor :
@@ -1270,6 +1270,11 @@ function StandardTaskBoard() {
                 <dd className="break-words text-sm font-medium">{value || "—"}</dd>
               </div>)}
             </dl>
+            <OnboardingDocuments member={person.id}/>
+            {supervisor&&<div className="flex flex-wrap items-center gap-3 rounded-xl border bg-muted/30 p-4">
+              <Link to="/crew-performance/$member" params={{member:person.id}} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">Open full performance page ↗</Link>
+              <p className="text-sm text-muted-foreground">Update base pay, vehicle details and performance settings on the full performance page.</p>
+            </div>}
             <p className="tb-info">Attendance approvers are selected on each service.</p>
             <dl className="flex flex-wrap justify-between gap-4 border-y py-4">
               <div><dt className="text-xs text-muted-foreground">Assignments</dt><dd className="text-lg font-semibold">{jobs.length}</dd></div>
@@ -1359,7 +1364,7 @@ function StandardTaskBoard() {
 
             </section>
           )}
-          {(tab === "Base pay" || tab === "Vehicle") && <VehiclePaySettings key={person.id+tab} member={person.id} section={tab==="Base pay"?"pay":"vehicle"} />}
+
           {tab === "Incidents" && (
             <section className="space-y-4">
               <h3>Private incident reports</h3>
@@ -1888,6 +1893,7 @@ function StandardTaskBoard() {
         </section>
       )}
       {page === "crew" && office && <EmployeeOnboardingPanel me={me}/>}
+      {page === "crew" && office && <CrewDefaults me={me}/>}
       {page === "crew" && (
         <CrewDirectory data={data} office={office} me={me} onRefresh={load} today={localDate(new Date(now))} onOpen={setPerson} />
       )}
@@ -2310,7 +2316,7 @@ function CrewDirectory({ data, office, today, onOpen, me, onRefresh }: {
 }) {
   const [search, setSearch] = useState("");
   const query = search.trim().toLowerCase();
-  const members = data.people.map(person => {
+  const members = data.people.filter(person=>!office||!person.onboarding_status||person.onboarding_status==="Completed").map(person => {
     const groups = data.groups
       .filter(group => group.lead_id === person.id || group.members.includes(person.id))
       .map(group => group.name);

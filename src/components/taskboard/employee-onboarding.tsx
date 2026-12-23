@@ -9,18 +9,18 @@ import {Button} from "@/components/ui/button";
 type Question={id:string;section:string;text:string;example?:string};
 type Entry={member:string;name:string;email:string;username:string;avatar_version?:string|null;first_name?:string|null;last_name?:string|null;registration:string;status:string;questions:Question[];answers:Record<string,string>;review_note:string;initial_kpi:number;trainingRequirements:string[];training_completed:string[]};
 type Template={id:string;name:string;questions:Question[];active:boolean};
-export function EmployeeOnboardingPanel({me}:{me:User|null|undefined}){
+export function EmployeeOnboardingPanel({me,templatesOnly=false}:{me:User|null|undefined;templatesOnly?:boolean}){
  const allowed=["employee.approve","onboarding.review","onboarding.approve"].some(k=>can(me,k));
  const [rows,setRows]=useState<Entry[]>([]),[selected,select]=useState(""),[note,setNote]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
  const [training,setTraining]=useState<string[]>([]);
  const [templates,setTemplates]=useState<Template[]>([]),[editing,setEditing]=useState(false),[name,setName]=useState(""),[questions,setQuestions]=useState<Question[]>([]);
  async function load(){
-  try{if(allowed)setRows(await api<Entry[]>("/onboarding/office"));
+  try{if(allowed&&!templatesOnly)setRows((await api<Entry[]>("/onboarding/office")).filter(r=>r.registration==="Pending"||r.registration==="Approved"&&r.status!=="Completed"));
    if(can(me,"onboarding.templates"))setTemplates(await api<Template[]>("/onboarding/templates"));
   }catch(e){setError((e as Error).message);}
  }
  useEffect(()=>{void load();const timer=window.setInterval(()=>void load(),15000);return()=>clearInterval(timer);},[me?.id,allowed]);
- if(!allowed&&!can(me,"onboarding.templates"))return null;
+ if(templatesOnly?!can(me,"onboarding.templates"):!allowed||!rows.length)return null;
  const row=rows.find(r=>r.member===selected);
  async function action(kind:"registration"|"review",approve:boolean){
   if(!row)return;
@@ -35,7 +35,7 @@ export function EmployeeOnboardingPanel({me}:{me:User|null|undefined}){
   catch(e){setError((e as Error).message);}finally{setBusy(false);}
  }
  return <section className="grid gap-4 rounded-2xl border bg-card p-5">
-  <div><h2 className="text-lg font-semibold">Employee onboarding</h2><p className="text-sm text-muted-foreground">Review registrations and submitted questionnaires.</p></div>
+  {!templatesOnly&&<div><h2 className="text-lg font-semibold">Pending employee reviews</h2><p className="text-sm text-muted-foreground">Review registrations and submitted questionnaires.</p></div>}
   {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
   {rows.map(r=><button key={r.member} type="button" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-left hover:bg-muted" onClick={()=>{select(selected===r.member?"":r.member);setNote("");setTraining(r.training_completed||[]);}}>
    <span className="flex min-w-0 items-center gap-3">
@@ -44,7 +44,7 @@ export function EmployeeOnboardingPanel({me}:{me:User|null|undefined}){
    </span>
    <span className="rounded-full bg-muted px-3 py-1 text-xs">{r.registration} · {r.status}</span>
   </button>)}
-  {allowed&&!rows.length&&<p className="text-sm text-muted-foreground">No onboarding records yet.</p>}
+  {!templatesOnly&&allowed&&!rows.length&&<p className="text-sm text-muted-foreground">No onboarding records yet.</p>}
   {row&&<div className="grid gap-3 rounded-xl border p-4">
    <div className="flex flex-wrap items-center gap-4">
     <ProfileAvatar id={row.member} name={row.name} version={row.avatar_version} className="size-20 text-xl"/>
@@ -92,7 +92,7 @@ export function EmployeeOnboardingPanel({me}:{me:User|null|undefined}){
      <Button variant="outline" disabled={busy||note.trim().length<3} onClick={()=>void action("review",false)}>Reject · request corrections</Button></div>
    </>}
   </div>}
-  {can(me,"onboarding.templates")&&<div className="grid gap-3 border-t pt-4">
+  {templatesOnly&&can(me,"onboarding.templates")&&<div className="grid gap-3 border-t pt-4">
    <p className="font-medium">Questionnaire template · {templates.find(t=>t.active)?.name||"Loading"}</p>
    {!editing?<Button variant="outline" onClick={()=>{const t=templates.find(t=>t.active);if(t){setName(t.name);setQuestions(t.questions);setEditing(true);}}}>Edit template</Button>:<>
     <input className="rounded border p-2" value={name} onChange={e=>setName(e.target.value)}/>

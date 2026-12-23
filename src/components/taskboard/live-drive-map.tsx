@@ -16,16 +16,18 @@ export function LiveDriveMap({
   points,
   live,
   driveTitle,
+  workday = false,
 }: {
   points: DriveMapPoint[];
   live: boolean;
   driveTitle: string;
+  workday?: boolean;
 }) {
   const canvas = useRef<HTMLDivElement>(null);
   const runtime = useRef<{
     maps: MapsRuntime;
     map: MapInstance;
-    path?: PolylineInstance;
+    paths?: PolylineInstance[];
     start?: MarkerInstance;
     latest?: MarkerInstance;
     fitted: boolean;
@@ -67,25 +69,26 @@ export function LiveDriveMap({
     const first = coordinates[0];
     const latest = coordinates[coordinates.length - 1];
 
-    if (!current.path) {
-      current.path = new current.maps.Polyline({
-        map: current.map,
-        path: coordinates,
-        geodesic: true,
-        strokeColor: "#286e94",
-        strokeOpacity: 0.9,
-        strokeWeight: 5,
-        clickable: false,
-      });
-    } else {
-      current.path.setPath(coordinates);
-    }
+    const segments: typeof coordinates[] = [[]];
+    points.forEach((point, index) => {
+      if (workday && index > 0 && Date.parse(point.at) - Date.parse(points[index - 1].at) > 15 * 60000) segments.push([]);
+      segments[segments.length - 1].push({ lat: point.lat, lng: point.lng });
+    });
+    current.paths ||= [];
+    segments.forEach((segment, index) => {
+      if (current.paths![index]) current.paths![index].setPath(segment);
+      else current.paths!.push(new current.maps.Polyline({
+        map: current.map, path: segment, geodesic: true, strokeColor: "#286e94",
+        strokeOpacity: 0.9, strokeWeight: 5, clickable: false,
+      }));
+    });
+    current.paths.splice(segments.length).forEach(path => path.setMap(null));
 
     if (!current.start) {
       current.start = new current.maps.marker.AdvancedMarkerElement({
         map: current.map,
         position: first,
-        title: "Drive started",
+        title: workday ? "Sharing started" : "Drive started",
       });
       const startPin = document.createElement("span");
       startPin.className = "block size-4 rounded-full border-[3px] border-white bg-emerald-600 shadow-md";
@@ -119,13 +122,13 @@ export function LiveDriveMap({
       // Keep the active marker in view without repeatedly zooming the map.
       current.map.setCenter(latest);
     }
-  }, [points, ready, live]);
+  }, [points, ready, live, workday]);
 
   return (
     <div className="overflow-hidden rounded-xl border bg-background">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
         <div>
-          <p className="text-sm font-semibold">{live ? "Live crew location" : "Recorded drive route"}</p>
+          <p className="text-sm font-semibold">{live ? "Live crew location" : workday ? "Recorded workday route" : "Recorded drive route"}</p>
           <p className="text-xs text-muted-foreground">
             {live
               ? "Latest GPS position updates while the crew app is sharing location."
@@ -159,11 +162,11 @@ export function LiveDriveMap({
       )}
 
       <div className="flex flex-wrap gap-x-5 gap-y-2 border-t px-4 py-3 text-xs text-muted-foreground">
-        <span className="inline-flex items-center gap-2"><span className="size-3 rounded-full bg-emerald-600" />Drive start</span>
+        <span className="inline-flex items-center gap-2"><span className="size-3 rounded-full bg-emerald-600" />{workday ? "Sharing start" : "Drive start"}</span>
         <span className="inline-flex items-center gap-2"><span className="size-3 rounded-full bg-blue-700" />{live ? "Current position" : "Last position"}</span>
         <span className="inline-flex items-center gap-2"><span className="h-1 w-5 rounded bg-primary" />Recorded GPS trail</span>
         <span className="basis-full text-muted-foreground/80">
-          The trail shows recorded locations, not turn-by-turn driving directions. Updates depend on the crew device’s GPS and network connection.
+          {workday ? "Gaps longer than 15 minutes are left disconnected. " : ""}The trail shows recorded locations, not turn-by-turn driving directions. Updates depend on the crew device’s GPS and network connection.
         </span>
       </div>
     </div>

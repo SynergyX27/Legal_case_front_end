@@ -1,3 +1,4 @@
+import {WorkdayGps} from "./workday-gps";
 import {AttendanceOverlapDetails,OverlapGuidance} from "./attendance-overlaps";
 import {AttendanceDelegation} from "./attendance-delegation";
 import {ServiceLocationPicker,type ServicePoint} from "./service-location-picker";
@@ -3249,6 +3250,7 @@ function TimeReport({
             { value: "day", label: "Day attendance" },
             { value: "case", label: "Case hours" },
             { value: "reconciliation", label: "Daily reconciliation" },
+            ...(["owner","manager"].includes(me?.role) ? [{value:"gps",label:"Workday GPS"}] : []),
           ].map(({ value, label }) => (
             <button type="button" key={value} aria-pressed={mode === value}
               onClick={() => { setAssignmentId(undefined); setMode(value); }}
@@ -3258,7 +3260,7 @@ function TimeReport({
             </button>
           ))}
         </nav>
-        <Button
+        {mode !== "gps" && <Button
           variant="outline"
           disabled={!count}
           onClick={() => {
@@ -3304,8 +3306,9 @@ function TimeReport({
           }}
         >
           <Download size={16} /> Export CSV
-        </Button>
+        </Button>}
       </header>
+      {mode === "gps" ? <WorkdayGps/> : <>
       <div className="grid items-end gap-3 border-b bg-muted/20 p-4 sm:grid-cols-2 sm:px-5 xl:grid-cols-[repeat(4,minmax(0,1fr))_auto]">
         <label className="min-w-0 font-medium">From date
           <input className="w-full" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
@@ -3455,6 +3458,7 @@ function TimeReport({
           </tbody>
         </table>
       </div>}
+      </>}
     </section>
   );
 }

@@ -1099,7 +1099,7 @@ function StandardTaskBoard() {
                 <span className="tb-badge">{t.status}</span>
                 {t.status === "Draft" && t.user_id===me?.id && <Button size="sm" disabled={busy} onClick={()=>mutate("/time/"+t.id+"/submit",{})}>Submit attendance</Button>}
                 {t.ended_at && t.status === "Pending" && canReviewTime(data, me, t) &&
-                  !(t.attendance_overlaps?.length) && <Button size="sm" disabled={busy} onClick={() => approveTime(t.id)}>Approve hours</Button>}
+                  !t.future_finish && !(t.attendance_overlaps?.length) && <Button size="sm" disabled={busy} onClick={() => approveTime(t.id)}>Approve hours</Button>}
               </div>
             </div>
           ))}
@@ -3431,9 +3431,10 @@ function TimeReport({
                       {t.status==="Draft" && t.user_id===me?.id && <Button size="sm" disabled={busy} onClick={()=>onSubmitTime(t.id)}>Submit</Button>}
                       {!t.assignment_id && canReviewTime(data, me, t) && (
                         <div className="tb-flex">
+                          {t.status === "Pending" && t.future_finish && <p className="text-xs text-amber-700 dark:text-amber-300">Finish time is in the future. Wait or correct the pending record.</p>}
                           {t.ended_at && (
                             <>
-                              {t.status === "Pending" && !(t.attendance_overlaps?.length) && <Button
+                              {t.status === "Pending" && !t.future_finish && !(t.attendance_overlaps?.length) && <Button
                                 size="sm"
                                 disabled={busy}
                                 onClick={() => onApprove(t.id)}

@@ -1,3 +1,4 @@
+import {messageLinkParts} from "@/lib/assignment-links";
 import {useEffect,useRef,useState} from "react";
 import {MessageCircle,Send,Search} from "lucide-react";
 import {api} from "@/lib/api";
@@ -42,9 +43,9 @@ export function OfficeInbox({userId}:{userId:string}){
    {person?<><header className="flex items-center gap-3 border-b p-4"><button className="md:hidden" onClick={()=>select("")}>Back</button><ProfileAvatar id={person.id} name={person.name} version={person.avatarVersion}/><strong>{person.name}</strong></header>
     <div ref={log} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-muted/20 p-5">{messages.map(m=><div key={m.id} className={`flex max-w-[85%] items-end gap-2 ${m.authorId===userId?"self-end":"self-start"}`}>
      {m.authorId!==userId&&<ProfileAvatar id={m.authorId} name={m.authorName} version={m.avatarVersion} className="size-8"/>}
-     <div className={`rounded-2xl px-4 py-2.5 ${m.authorId===userId?"rounded-br-sm bg-primary !text-white":"rounded-bl-sm border bg-card"}`}><p className="whitespace-pre-wrap break-words text-sm">{m.body}</p><time className="mt-1 block text-right text-[10px] opacity-70">{new Date(m.sentAt).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})}</time></div>
+     <div className={`rounded-2xl px-4 py-2.5 ${m.authorId===userId?"rounded-br-sm bg-primary !text-white":"rounded-bl-sm border bg-card"}`}><p className="whitespace-pre-wrap break-words text-sm">{messageLinkParts(m.body).map((part,i)=>part.id?<a key={i} className="underline font-semibold" href={"/task-board?assignment="+encodeURIComponent(part.id)}>Open assignment</a>:part.text)}</p><time className="mt-1 block text-right text-[10px] opacity-70">{new Date(m.sentAt).toLocaleString([],{dateStyle:"medium",timeStyle:"short"})}</time></div>
     </div>)}</div>
-    <form className="flex gap-2 border-t p-3" onSubmit={e=>{e.preventDefault();void send()}}><input value={draft} onChange={e=>setDraft(e.target.value)} maxLength={4000} placeholder="Write a message…" className="h-11 flex-1 rounded-full bg-muted px-4 text-sm outline-none"/><button disabled={busy||!draft.trim()} className="rounded-full bg-primary px-4 text-primary-foreground disabled:opacity-50" aria-label="Send"><Send className="size-4"/></button></form>
+    <form className="flex gap-2 border-t p-3" onSubmit={e=>{e.preventDefault();void send()}}><textarea rows={2} value={draft} onChange={e=>setDraft(e.target.value)} maxLength={4000} placeholder="Write a message…" className="min-h-11 flex-1 rounded-xl bg-muted px-4 py-2 text-sm outline-none"/><button disabled={busy||!draft.trim()} className="rounded-full bg-primary px-4 text-primary-foreground disabled:opacity-50" aria-label="Send"><Send className="size-4"/></button></form>
    </>:<div className="m-auto text-center text-muted-foreground"><MessageCircle className="mx-auto mb-3 size-10"/><p>Select a conversation</p></div>}
   </div>
   {error&&<p role="alert" className="p-3 text-sm text-destructive">{error}</p>}

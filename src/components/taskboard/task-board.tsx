@@ -1,3 +1,4 @@
+import {assignmentLink,copyAssignmentLink} from "@/lib/assignment-links";
 import {attachAttendanceClock, futureAttendanceMs, FutureAttendanceNotice} from "./future-attendance";
 import {WorkdayGps} from "./workday-gps";
 import {AttendanceOverlapDetails,OverlapGuidance} from "./attendance-overlaps";
@@ -29,6 +30,7 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/compone
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { toast } from "sonner";
 import {
+  Link2,
   CalendarDays,
   Bell,
   Clock,
@@ -715,6 +717,15 @@ function StandardTaskBoard() {
         <div className="tb-heading-top"><div className="tb-kicker">ASSIGNMENT · {c(selected)?.number || "Standalone"}</div><span className={"tb-badge " + badgeClass(selected.status)}>{selected.status}</span></div>
         <h2>{selected.title}</h2>
         <p>{[c(selected)?.tenant, c(selected)?.community, c(selected)?.ref].filter(Boolean).join(" · ")}</p>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="outline" onClick={async()=>{
+            try{await copyAssignmentLink(selected.id);toast.success("Assignment link copied");}
+            catch{toast.error("Clipboard unavailable. Select and copy the link below.");}
+          }}><Link2 size={15}/> Copy assignment link</Button>
+          <details className="text-xs"><summary className="cursor-pointer text-muted-foreground">Show link</summary>
+            <input aria-label="Assignment link" readOnly value={assignmentLink(selected.id)} onFocus={e=>e.currentTarget.select()} className="w-full rounded border p-2"/>
+          </details>
+        </div>
         <div className="tb-detail-meta"><span><CalendarDays size={15}/>{compactDate(selected.date)} · {assignmentTime(selected.time, use24HourTime)}</span>{office && selected.caseId && <a href={"/cases/" + encodeURIComponent(selected.caseId)}><Folder size={14}/>Open case file</a>}</div>
         {office && <div className="mt-3 flex flex-wrap items-center gap-2"><TrackCrew assignment={selected.id}/><span className="text-xs text-muted-foreground">View active drive GPS</span></div>}
       </header>

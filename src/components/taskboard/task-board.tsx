@@ -1,3 +1,4 @@
+import {attachAttendanceClock, futureAttendanceMs, FutureAttendanceNotice} from "./future-attendance";
 import {WorkdayGps} from "./workday-gps";
 import {AttendanceOverlapDetails,OverlapGuidance} from "./attendance-overlaps";
 import {AttendanceDelegation} from "./attendance-delegation";
@@ -328,7 +329,7 @@ function StandardTaskBoard() {
       if (requested) params.set("assignment", requested);
       if (batch) params.set("batch", batch);
       const next = await api<Data>("/taskboard/state?" + params);
-      setData(next);
+      setData({...next,times:next.times.map(t=>attachAttendanceClock(t))});
       setError("");
     } catch (e) {
       setError((e as Error).message);
@@ -1100,7 +1101,7 @@ function StandardTaskBoard() {
                 <span className="tb-badge">{t.status}</span>
                 {t.status === "Draft" && t.user_id===me?.id && <Button size="sm" disabled={busy} onClick={()=>mutate("/time/"+t.id+"/submit",{})}>Submit attendance</Button>}
                 {t.ended_at && t.status === "Pending" && canReviewTime(data, me, t) &&
-                  !t.future_finish && !(t.attendance_overlaps?.length) && <Button size="sm" disabled={busy} onClick={() => approveTime(t.id)}>Approve hours</Button>}
+                  !futureAttendanceMs(t, now) && !(t.attendance_overlaps?.length) && <Button size="sm" disabled={busy} onClick={() => approveTime(t.id)}>Approve hours</Button>}
               </div>
             </div>
           ))}
@@ -3434,10 +3435,10 @@ function TimeReport({
                       {t.status==="Draft" && t.user_id===me?.id && <Button size="sm" disabled={busy} onClick={()=>onSubmitTime(t.id)}>Submit</Button>}
                       {!t.assignment_id && canReviewTime(data, me, t) && (
                         <div className="tb-flex">
-                          {t.status === "Pending" && t.future_finish && <p className="text-xs text-amber-700 dark:text-amber-300">Finish time is in the future. Wait or correct the pending record.</p>}
+                          {t.status === "Pending" && <FutureAttendanceNotice record={t} now={now}/>}
                           {t.ended_at && (
                             <>
-                              {t.status === "Pending" && !t.future_finish && !(t.attendance_overlaps?.length) && <Button
+                              {t.status === "Pending" && !futureAttendanceMs(t, now) && !(t.attendance_overlaps?.length) && <Button
                                 size="sm"
                                 disabled={busy}
                                 onClick={() => onApprove(t.id)}

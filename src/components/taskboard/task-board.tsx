@@ -1,3 +1,4 @@
+import {EmployeeOnboardingPanel} from "./employee-onboarding";
 import {assignmentLink,copyAssignmentLink} from "@/lib/assignment-links";
 import {attachAttendanceClock, futureAttendanceMs, FutureAttendanceNotice} from "./future-attendance";
 import {WorkdayGps} from "./workday-gps";
@@ -1874,6 +1875,7 @@ function StandardTaskBoard() {
           )}
         </section>
       )}
+      {page === "crew" && office && <EmployeeOnboardingPanel me={me}/>}
       {page === "crew" && (
         <CrewDirectory data={data} office={office} today={localDate(new Date(now))} onOpen={setPerson} />
       )}

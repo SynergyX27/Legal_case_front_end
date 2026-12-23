@@ -1,0 +1,69 @@
+import {useEffect,useState} from "react";
+import {api} from "@/lib/api";
+import {can} from "@/lib/access";
+import type {User} from "@/lib/domain";
+import {Button} from "@/components/ui/button";
+type Question={id:string;section:string;text:string};
+type Entry={member:string;name:string;email:string;registration:string;status:string;questions:Question[];answers:Record<string,string>;review_note:string;initial_kpi:number;trainingRequirements:string[];training_completed:string[]};
+type Template={id:string;name:string;questions:Question[];active:boolean};
+export function EmployeeOnboardingPanel({me}:{me:User|null|undefined}){
+ const allowed=["employee.approve","onboarding.review","onboarding.approve"].some(k=>can(me,k));
+ const [rows,setRows]=useState<Entry[]>([]),[selected,select]=useState(""),[note,setNote]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
+ const [training,setTraining]=useState<string[]>([]);
+ const [templates,setTemplates]=useState<Template[]>([]),[editing,setEditing]=useState(false),[name,setName]=useState(""),[questions,setQuestions]=useState<Question[]>([]);
+ async function load(){
+  try{if(allowed)setRows(await api<Entry[]>("/onboarding/office"));
+   if(can(me,"onboarding.templates"))setTemplates(await api<Template[]>("/onboarding/templates"));
+  }catch(e){setError((e as Error).message);}
+ }
+ useEffect(()=>{void load();},[me?.id,allowed]);
+ if(!allowed&&!can(me,"onboarding.templates"))return null;
+ const row=rows.find(r=>r.member===selected);
+ async function action(kind:"registration"|"review",approve:boolean){
+  if(!row)return;
+  setBusy(true);setError("");
+  try{await api("/onboarding/"+encodeURIComponent(row.member)+"/"+kind,{method:"POST",body:{approve,note,training}});
+   select("");setNote("");setTraining([]);await load();
+  }catch(e){setError((e as Error).message);}finally{setBusy(false);}
+ }
+ async function publish(){
+  setBusy(true);setError("");
+  try{await api("/onboarding/templates",{method:"POST",body:{name,questions}});setEditing(false);await load();}
+  catch(e){setError((e as Error).message);}finally{setBusy(false);}
+ }
+ return <section className="grid gap-4 rounded-2xl border bg-card p-5">
+  <div><h2 className="text-lg font-semibold">Employee onboarding</h2><p className="text-sm text-muted-foreground">Review registrations and submitted questionnaires.</p></div>
+  {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
+  {rows.map(r=><button key={r.member} type="button" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-left hover:bg-muted" onClick={()=>{select(selected===r.member?"":r.member);setNote("");setTraining(r.training_completed||[]);}}>
+   <span><strong>{r.name}</strong><span className="block text-xs text-muted-foreground">{r.email}</span></span>
+   <span className="rounded-full bg-muted px-3 py-1 text-xs">{r.registration} · {r.status}</span>
+  </button>)}
+  {allowed&&!rows.length&&<p className="text-sm text-muted-foreground">No onboarding records yet.</p>}
+  {row&&<div className="grid gap-3 rounded-xl border p-4">
+   <h3 className="font-semibold">{row.name} · Initial KPI {row.initial_kpi}</h3>
+   {row.registration==="Pending"&&can(me,"employee.approve")&&<div className="flex gap-2">
+    <Button disabled={busy} onClick={()=>void action("registration",true)}>Approve registration</Button>
+    <Button variant="outline" disabled={busy} onClick={()=>void action("registration",false)}>Reject</Button>
+   </div>}
+   {row.questions.map(q=><div key={q.id} className="border-b pb-2"><p className="text-xs text-muted-foreground">{q.section}</p><p className="font-medium">{q.text}</p><p className="whitespace-pre-wrap text-sm">{row.answers[q.id]||"Not answered"}</p></div>)}
+   {row.status==="Submitted"&&can(me,"onboarding.approve")&&<>
+    <h4 className="font-semibold">Supervisor training checklist</h4>
+    {row.trainingRequirements.map(t=><label key={t} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={training.includes(t)} onChange={e=>setTraining(old=>e.target.checked?[...old,t]:old.filter(x=>x!==t))}/>{t}</label>)}
+    <textarea className="rounded-lg border bg-background p-2" placeholder="Review note (required for changes)" value={note} onChange={e=>setNote(e.target.value)} maxLength={3000}/>
+    <div className="flex gap-2"><Button disabled={busy||!row.trainingRequirements.every(t=>training.includes(t))} onClick={()=>void action("review",true)}>Approve onboarding</Button>
+     <Button variant="outline" disabled={busy||note.trim().length<3} onClick={()=>void action("review",false)}>Request changes</Button></div>
+   </>}
+  </div>}
+  {can(me,"onboarding.templates")&&<div className="grid gap-3 border-t pt-4">
+   <p className="font-medium">Questionnaire template · {templates.find(t=>t.active)?.name||"Loading"}</p>
+   {!editing?<Button variant="outline" onClick={()=>{const t=templates.find(t=>t.active);if(t){setName(t.name);setQuestions(t.questions);setEditing(true);}}}>Edit template</Button>:<>
+    <input className="rounded border p-2" value={name} onChange={e=>setName(e.target.value)}/>
+    {questions.map((q,i)=><div key={q.id} className="flex gap-2"><input className="min-w-0 flex-1 rounded border p-2" value={q.text} onChange={e=>setQuestions(old=>old.map((x,j)=>j===i?{...x,text:e.target.value}:x))}/>
+     <Button variant="outline" onClick={()=>setQuestions(old=>old.filter((_,j)=>j!==i))}>Remove</Button></div>)}
+    <Button variant="outline" onClick={()=>setQuestions(old=>[...old,{id:"q-"+Date.now(),section:"General",text:""}])}>Add question</Button>
+    <div className="flex gap-2"><Button disabled={busy||!name.trim()||questions.some(q=>!q.text.trim())} onClick={()=>void publish()}>Publish new version</Button><Button variant="outline" onClick={()=>setEditing(false)}>Cancel</Button></div>
+    <p className="text-xs text-muted-foreground">New approvals use the published version. Existing forms retain their questions.</p>
+   </>}
+  </div>}
+ </section>;
+}

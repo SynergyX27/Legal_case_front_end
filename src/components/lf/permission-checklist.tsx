@@ -1,6 +1,7 @@
 import { permissionActions, eligiblePermission } from "@/lib/role-profiles";
 const categories: [string, (key: string) => boolean][] = [
   ["Case files", k => k.startsWith("cases.") || k === "team.assign"],
+  ["Employee onboarding", k => k.startsWith("employee.") || k.startsWith("onboarding.")],
   ["Crew performance", k => k.startsWith("ppi.") || k.startsWith("kpi.")],
   ["Task Board", k => k.startsWith("taskboard.") || k.startsWith("crew.") || k.startsWith("attendance.")],
   ["File Manager", k => k.startsWith("files.")],

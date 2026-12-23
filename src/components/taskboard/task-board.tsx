@@ -1160,6 +1160,7 @@ function StandardTaskBoard() {
                           mutate("/assignments/" + selected.id + "/review", {
                             accept: label(d, "decision") === "accept",
                             feedback: label(d, "feedback"),
+                            reasonCode: label(d, "reasonCode") || "quality",
                           }),
                         )
                       }
@@ -1169,6 +1170,7 @@ function StandardTaskBoard() {
                         <option value="accept">Accept completed work</option>
                         <option value="changes">Request changes</option>
                       </select>
+                      <label>Review reason<select name="reasonCode"><option value="quality">General quality / changes</option><option value="missingPhotos">Missing photos</option></select></label>
                       <textarea
                         name="feedback"
                         placeholder="Feedback (required when requesting changes)"

@@ -12,9 +12,9 @@ export const Route=createFileRoute("/_authenticated/crew-performance/$member")({
 type Kind="assignments"|"history"|"violations"|"attendance";
 type Row={id:string;title?:string;date?:string;status?:string;address?:string;number?:string;kind?:string;amount?:string;category?:string;reason?:string;actor?:string;created_at?:string;resolved_at?:string;started_at?:string;ended_at?:string};
 type Result={rows:Row[];total:number;page:number;limit:number};
-const tabs=["Overview","Assignments","KPI history","Violations","Violation totals","Attendance","PPI","Settings"] as const;
+const tabs=["Overview","Assignments","KPI history","Violations","Violation totals","Attendance","Base pay","Vehicle","PPI","Settings"] as const;
 type Tab=typeof tabs[number];
-const icons={Overview:Activity,Assignments:BriefcaseBusiness,"KPI history":History,Violations:CircleAlert,"Violation totals":ChartNoAxesCombined,Attendance:CalendarClock,PPI:ChartNoAxesCombined,Settings:Settings2};
+const icons={Overview:Activity,Assignments:BriefcaseBusiness,"KPI history":History,Violations:CircleAlert,"Violation totals":ChartNoAxesCombined,Attendance:CalendarClock,"Base pay":Settings2,Vehicle:Activity,PPI:ChartNoAxesCombined,Settings:Settings2};
 const kinds:Partial<Record<Tab,Kind>>={"Assignments":"assignments","KPI history":"history","Violations":"violations","Attendance":"attendance"};
 function date(value?:string){return value?new Date(value.length===10?value+"T12:00:00":value).toLocaleString():"—";}
 function PerformancePage(){
@@ -43,7 +43,9 @@ function PerformancePage(){
   </section>}
   {kinds[tab]&&<Records key={member+tab} member={member} kind={kinds[tab]!}/>}
   {tab==="PPI"&&<CrewPpi member={member}/>}
-  {tab==="Settings"&&<div className="grid gap-5"><VehiclePaySettings key={member} member={member}/><CrewStandingPanel key={member} member={member} section="settings"/></div>}
+  {tab==="Base pay"&&<VehiclePaySettings key={member} member={member} section="pay"/>}
+  {tab==="Vehicle"&&<VehiclePaySettings key={member} member={member} section="vehicle"/>}
+  {tab==="Settings"&&<div className="grid gap-5"><CrewStandingPanel key={member} member={member} section="settings"/></div>}
   {tab==="Violation totals"&&<section className="grid gap-4 rounded-2xl border bg-card p-6">
    <div><h2 className="text-xl font-semibold">Violation totals</h2><p className="text-sm text-muted-foreground">Recorded violations by category and rolling period.</p></div>
    {error?<p role="alert">Unable to load totals. Please try again later.</p>:!data?<p>Loading totals…</p>:!data.counts.length?<p className="rounded-xl bg-muted p-4">No violations recorded.</p>:<div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b text-muted-foreground">{["Category","24 hours","7 days","30 days","365 days"].map(x=><th className="p-3" key={x}>{x}</th>)}</tr></thead><tbody>{data.counts.map(c=><tr className="border-b" key={c.category}><td className="p-3 font-medium">{c.category}</td>{[c.day,c.week,c.month,c.year].map((v,i)=><td key={i} className="p-3 tabular-nums">{v}</td>)}</tr>)}</tbody></table></div>}

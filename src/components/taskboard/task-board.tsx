@@ -105,7 +105,7 @@ type Job = {
   reviewFeedback?: string;
   workItems?: WorkItem[];
 };
-type CrewProfileTab = "Overview" | "Assignments" | "Onboarding" | "Documents" | "Performance" | "Vehicle & pay" | "Incidents";
+type CrewProfileTab = "Overview" | "Assignments" | "Onboarding" | "Documents" | "Performance" | "Base pay" | "Vehicle" | "Incidents";
 
 type Data = {
   jobs: Job[];
@@ -1188,9 +1188,9 @@ function StandardTaskBoard() {
     const canManageAccount = supervisor && can(me, "crew.edit");
     const canEdit = (self || (supervisor && (can(me, "cases.edit") || canManageAccount))) &&
       (me?.role !== "manager" || can(me, "cases.edit") || canManageAccount);
-    const tabs: CrewProfileTab[] = ["Overview", "Assignments", "Onboarding", "Documents", "Performance", "Vehicle & pay", "Incidents"];
+    const tabs: CrewProfileTab[] = ["Overview", "Assignments", "Onboarding", "Documents", "Performance", "Base pay", "Vehicle", "Incidents"];
     const allowedTabs = tabs.filter(tab =>
-      tab === "Vehicle & pay" ? supervisor && ["owner", "manager"].includes(me?.role || "") :
+      (tab === "Base pay" || tab === "Vehicle") ? supervisor && ["owner", "manager"].includes(me?.role || "") :
       tab === "Performance" || tab === "Incidents" ? supervisor :
         tab === "Documents" || tab === "Onboarding" ? supervisor || self : true);
     const tab = allowedTabs.includes(profileTab) ? profileTab : "Overview";
@@ -1331,7 +1331,7 @@ function StandardTaskBoard() {
 
             </section>
           )}
-          {tab === "Vehicle & pay" && <VehiclePaySettings key={person.id} member={person.id} />}
+          {(tab === "Base pay" || tab === "Vehicle") && <VehiclePaySettings key={person.id+tab} member={person.id} section={tab==="Base pay"?"pay":"vehicle"} />}
           {tab === "Incidents" && (
             <section className="space-y-4">
               <h3>Private incident reports</h3>

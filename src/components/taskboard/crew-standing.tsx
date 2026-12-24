@@ -57,9 +57,44 @@ function StandingHistory({history,kpi=false}:{history:StandingEvent[];kpi?:boole
  </section>;
 }
 
-// Read-only summary for the crew profile slide-out. Uses the same standing
-// calculation and access checks as the full performance page.
+const adjustmentField="w-full min-w-0 rounded-lg border border-input bg-background px-3 py-2.5 text-sm text-foreground shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+function KpiAdjustmentForm({member,onSaved}:{member:string;onSaved?:()=>void}){
+ const [busy,setBusy]=useState(false),[error,setError]=useState("");
+ async function submit(form:HTMLFormElement){
+  if(busy)return;
+  const fields=new FormData(form),amount=Number(fields.get("amount")),reason=String(fields.get("reason")||"").trim();
+  if(!Number.isFinite(amount)||amount===0||amount < -20||amount > 20||reason.length<3||reason.length>1000){
+   setError("Enter a nonzero adjustment between −20 and +20 and a reason of at least 3 characters.");return;
+  }
+  setBusy(true);setError("");
+  try{
+   await api("/taskboard/standing/"+encodeURIComponent(member)+"/adjust",{method:"POST",body:{amount,reason}});
+   form.reset();
+   window.dispatchEvent(new CustomEvent("relmm-standing-updated",{detail:member}));
+   toast.success("KPI adjustment saved");
+   onSaved?.();
+  }catch(e){setError((e as Error).message||"Could not save the adjustment.");}
+  finally{setBusy(false);}
+ }
+ return <form className="grid gap-4 rounded-2xl border bg-card p-4 shadow-sm" onSubmit={e=>{e.preventDefault();void submit(e.currentTarget);}}>
+  <div><h3 className="font-semibold">KPI adjustment</h3><p className="text-xs text-muted-foreground">Add or subtract points. The reason is saved in KPI history.</p></div>
+  <label className="grid gap-2 text-sm font-medium">Adjust KPI (−20 to +20)
+   <input className={adjustmentField} name="amount" type="number" min="-20" max="20" step="0.1" placeholder="e.g. 5 or -5" required/>
+  </label>
+  <label className="grid gap-2 text-sm font-medium">Reason
+   <textarea className={adjustmentField} name="reason" rows={3} minLength={3} maxLength={1000} placeholder="Explain why the KPI is changing" required/>
+  </label>
+  {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
+  <Button type="submit" disabled={busy}>{busy?"Saving…":"Apply adjustment"}</Button>
+ </form>;
+}
+
+// Uses the same standing calculation and access checks as the full performance page.
 export function CrewProfileKpi({member}:{member:string}){
+ const me=useMe(),canManage=can(me,"kpi.manage");
+ const [adjusting,setAdjusting]=useState(false);
+ const adjustmentId=useId();
  const {data,error}=useCrewStanding(member);
  if(error)return <p role="alert" className="text-sm text-destructive">KPI unavailable: {error}</p>;
  if(!data)return <p role="status" className="text-sm text-muted-foreground">Loading KPI and history…</p>;
@@ -92,6 +127,11 @@ export function CrewProfileKpi({member}:{member:string}){
     <dl className="mt-3 grid gap-2">{metrics.map(m=><div key={m.key} className="flex justify-between gap-3 text-sm"><dt className="text-muted-foreground">{m.label}</dt><dd className="font-medium tabular-nums">{m.value}%</dd></div>)}</dl>
    </details>}
   </section>
+  {canManage&&<div className="grid gap-3">
+   <Button type="button" variant="outline" aria-expanded={adjusting} aria-controls={adjustmentId}
+    onClick={()=>setAdjusting(v=>!v)}>{adjusting?"Close adjustment form":"Adjust KPI"}</Button>
+   <div id={adjustmentId} hidden={!adjusting}>{adjusting&&<KpiAdjustmentForm member={member} onSaved={()=>setAdjusting(false)}/>}</div>
+  </div>}
   <StandingHistory key={member} history={data.history} kpi/>
  </div>;
 }
@@ -119,9 +159,7 @@ export function CrewStandingPanel({member,section="all"}:{member:string;section?
  <label>Daily recovery points<input className={field} name="recovery" type="number" min=".1" max="1" step=".1" defaultValue={data.recovery} required/></label>
  <label>Inactive after days<input className={field} name="days" type="number" min="1" max="365" defaultValue={data.inactivityDays} required/></label>
  <Button disabled={busy}>Save standing settings</Button></form>}
- {canManage&&section!=="violations"&&<form className={panel} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void send("/adjust","POST",{amount:Number(f.get("amount")),reason:f.get("reason")});}}>
- <div><h3 className="text-lg font-semibold">KPI adjustment</h3><p className="text-sm text-muted-foreground">Add or subtract points with a recorded reason.</p></div>
- <label>Adjust KPI (−20 to +20)<input className={field} name="amount" type="number" min="-20" max="20" step=".1" required/></label><label>Reason<input className={field} name="reason" minLength={3} required/></label><Button disabled={busy}>Apply adjustment</Button></form>}
+ {canManage&&section!=="violations"&&<KpiAdjustmentForm key={member} member={member}/>}
  {canManage&&<><form className={panel} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void send("/violation","POST",{category:f.get("category"),reason:f.get("reason"),deduction:Number(f.get("deduction")),requirements:String(f.get("requirements")||"").split("\n").map(x=>x.trim()).filter(Boolean)});}}>
  <div><h3 className="text-lg font-semibold">Record restriction</h3><p className="text-sm text-muted-foreground">Record a violation, deduction and required actions.</p></div>
  <label>Violation type

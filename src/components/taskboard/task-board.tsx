@@ -13,7 +13,7 @@ import {IncidentHistory,type IncidentReport} from "./incident-history";
 import {AvailabilityEditor,useCrewAvailability,availabilityLabel} from "./crew-availability";
 import {ProfileAvatar} from "@/components/lf/profile-avatar";
 import {CrewDefaults} from "./crew-defaults";
-import {CrewStandingPanel, useCrewStanding, metricLabels} from "./crew-standing";
+import {CrewStandingPanel, CrewProfileKpi, useCrewStanding, metricLabels} from "./crew-standing";
 import {FieldReport} from "./field-report";
 import {PropertyDuties,dutyNames,type Duties} from "./property-duties";
 import { useEffect, useId, useRef, useState } from "react";
@@ -1279,7 +1279,6 @@ function StandardTaskBoard() {
             <dl className="flex flex-wrap justify-between gap-4 border-y py-4">
               <div><dt className="text-xs text-muted-foreground">Assignments</dt><dd className="text-lg font-semibold">{jobs.length}</dd></div>
               {(supervisor || self) && <div><dt className="text-xs text-muted-foreground">Onboarding</dt><dd className="text-lg font-semibold">{data.onboardingQuestions.length ? Math.round(answered / data.onboardingQuestions.length * 100) + "%" : "—"}</dd></div>}
-              {supervisor && <StandingSnapshot member={person.id}/>}
             </dl>
             {canEdit && (
               <section className="tb-panel">
@@ -1319,6 +1318,7 @@ function StandardTaskBoard() {
                 </div>}
               </section>
             )}
+            {supervisor && <CrewProfileKpi key={person.id} member={person.id}/>}
           </>}
           {tab === "Assignments" && (
             <section className="tb-working grid gap-3 [&>.tb-job]:m-0" aria-label="Crew member assignments">
@@ -2509,11 +2509,6 @@ function CrewInsights({ data, people, today, onReview }: {
       </div>
     </section>
   );
-}
-
-function StandingSnapshot({member}:{member:string}){
- const {data,error}=useCrewStanding(member);
- return <div><dt className="text-xs text-muted-foreground">Standing KPI</dt><dd className="text-lg font-semibold">{error?"Unavailable":data?.score==null?"—":data.score+"%"}</dd></div>;
 }
 
 function StandingCard({person,data,onReview}:{person:Data["people"][number];data:Data;onReview:(id:string)=>void}){

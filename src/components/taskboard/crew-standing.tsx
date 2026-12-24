@@ -38,11 +38,11 @@ export const violationTypes=[
  "Incomplete duties","Missing clock-in/out","Poor work quality",
  "Communication delay","Missing location updates"
 ];
-function StandingHistory({history}:{history:StandingEvent[]}){
+function StandingHistory({history,kpi=false}:{history:StandingEvent[];kpi?:boolean}){
  const [limit,setLimit]=useState(10);
  const labels:Record<string,string>={adjustment:"KPI adjustment",recovery:"Daily recovery",violation:"Restriction recorded",resolved:"Restriction resolved",settings:"Settings updated",notice:"System notice"};
  return <section className="grid gap-4 rounded-2xl border bg-card p-4 shadow-sm">
-  <div className="flex items-center justify-between gap-2"><div><h3 className="font-semibold">Standing history</h3><p className="text-xs text-muted-foreground">Recent changes and decisions</p></div><span className="rounded-full bg-muted px-3 py-1 text-xs">{history.length} events</span></div>
+  <div className="flex items-center justify-between gap-2"><div><h3 className="font-semibold">{kpi?"KPI history":"Standing history"}</h3><p className="text-xs text-muted-foreground">Recent changes and decisions</p></div><span className="rounded-full bg-muted px-3 py-1 text-xs">{history.length} events</span></div>
   {!history.length?<p className="rounded-xl bg-muted/40 p-4 text-sm text-muted-foreground">No standing events recorded.</p>:<div className="grid gap-3">
    {history.slice(0,limit).map(h=><article key={h.id} className="flex gap-3">
     <div className="flex flex-col items-center"><span className={`mt-1 size-3 rounded-full ring-4 ${h.kind==="violation"?"bg-rose-500 ring-rose-500/15":h.kind==="resolved"||h.kind==="recovery"?"bg-emerald-500 ring-emerald-500/15":"bg-primary ring-primary/15"}`}/><span className="mt-2 w-px flex-1 bg-border"/></div>
@@ -55,6 +55,45 @@ function StandingHistory({history}:{history:StandingEvent[]}){
    {limit<history.length&&<Button variant="outline" onClick={()=>setLimit(n=>n+10)}>Show more history</Button>}
   </div>}
  </section>;
+}
+
+// Read-only summary for the crew profile slide-out. Uses the same standing
+// calculation and access checks as the full performance page.
+export function CrewProfileKpi({member}:{member:string}){
+ const {data,error}=useCrewStanding(member);
+ if(error)return <p role="alert" className="text-sm text-destructive">KPI unavailable: {error}</p>;
+ if(!data)return <p role="status" className="text-sm text-muted-foreground">Loading KPI and history…</p>;
+ const increase=data.history.find(h=>h.kind==="adjustment"&&Number(h.amount)>0);
+ const metrics=Object.entries(metricLabels).flatMap(([key,label])=>{
+  const value=data.metrics?.[key];
+  return typeof value==="number"?[{key,label,value}]:[];
+ });
+ return <div className="grid gap-4">
+  <section className="grid gap-4 rounded-2xl border bg-card p-4 shadow-sm" aria-label="Crew KPI summary">
+   <div className="flex flex-wrap items-start justify-between gap-3">
+    <div><h3 className="font-semibold">Crew KPI</h3><p className="text-xs text-muted-foreground">Current standing score</p></div>
+    <span className="rounded-full border px-3 py-1 text-xs font-medium" style={{color:data.color}}>{data.status}</span>
+   </div>
+   <div className="grid grid-cols-2 gap-3">
+    <div className="rounded-xl bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Current KPI</p>
+     <p className="mt-1 text-2xl font-semibold tabular-nums" style={{color:data.color}}>{data.score??"—"}<span className="text-sm text-muted-foreground"> / 100</span></p></div>
+    <div className="rounded-xl bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Standing adjustment</p>
+     <p className="mt-1 text-2xl font-semibold tabular-nums">{data.adjustment>0?"+":""}{data.adjustment}<span className="text-sm text-muted-foreground"> pts</span></p></div>
+   </div>
+   <div className="rounded-xl border p-3">
+    <p className="text-xs text-muted-foreground">Latest manual increase</p>
+    {increase?<><p className="mt-1 font-semibold text-emerald-700 dark:text-emerald-400">+{Number(increase.amount)} / 20 max per adjustment</p>
+     <p className="mt-1 break-words text-sm">{increase.reason}</p>
+     <time dateTime={increase.created_at} className="mt-1 block text-xs text-muted-foreground">{new Date(increase.created_at).toLocaleString()}</time></>:
+     <p className="mt-1 text-sm text-muted-foreground">No manual increase recorded.</p>}
+   </div>
+   {metrics.length>0&&<details className="rounded-xl border p-3">
+    <summary className="cursor-pointer text-sm font-medium">KPI metrics</summary>
+    <dl className="mt-3 grid gap-2">{metrics.map(m=><div key={m.key} className="flex justify-between gap-3 text-sm"><dt className="text-muted-foreground">{m.label}</dt><dd className="font-medium tabular-nums">{m.value}%</dd></div>)}</dl>
+   </details>}
+  </section>
+  <StandingHistory key={member} history={data.history} kpi/>
+ </div>;
 }
 export function CrewStandingPanel({member,section="all"}:{member:string;section?:"all"|"settings"|"violations"}){
  const me=useMe(),canManage=can(me,"kpi.manage");

@@ -1,3 +1,4 @@
+import { wordPageSize, defaultWordLayout, type WordBlock, type WordLayout } from "./studio-word-blocks";
 import type { StudioParagraph } from "./studio-rich-text";
 import { argb, cellStyle, textStyle, type OfficeTextStyle, type SheetStyles, type SlideElement } from "./studio-office-style";
 export type StudioKind = "word" | "excel" | "powerpoint";
@@ -70,36 +71,49 @@ export function cellValue(rows: string[][], row: number, col: number, seen = new
 }
 
 export async function makeOfficeFile(input: {
-  kind: StudioKind; name: string; word: string; rows: string[][]; slides: Slide[]; paragraphs?: StudioParagraph[]; sheetStyles?: SheetStyles; columnWidths?: Record<number, number>; wordTitleStyle?: OfficeTextStyle;
+  kind: StudioKind; name: string; word: string; rows: string[][]; slides: Slide[]; paragraphs?: StudioParagraph[]; sheetStyles?: SheetStyles; columnWidths?: Record<number, number>; wordTitleStyle?: OfficeTextStyle; wordBlocks?: WordBlock[]; wordLayout?: WordLayout;
 }): Promise<File> {
   const { kind } = input;
   const format = formats[kind];
   let blob: Blob;
   if (kind === "word") {
-    const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, LevelFormat } = await import("docx");
-    const doc = new Document({ numbering: { config: [{ reference: "studio-numbered", levels: [{
-      level: 0, format: LevelFormat.DECIMAL, text: "%1.", alignment: AlignmentType.LEFT,
-    }] }] }, sections: [{ children: [
-      new Paragraph({ heading: HeadingLevel.TITLE, children: [new TextRun({
-        text: input.name, font: input.wordTitleStyle?.font, size: input.wordTitleStyle ? input.wordTitleStyle.size * 2 : undefined,
-        color: input.wordTitleStyle?.color.replace("#", ""), bold: input.wordTitleStyle?.bold,
-        italics: input.wordTitleStyle?.italic, underline: input.wordTitleStyle?.underline ? {} : undefined,
-      })], alignment: input.wordTitleStyle?.align === "center" ? AlignmentType.CENTER :
-        input.wordTitleStyle?.align === "right" ? AlignmentType.RIGHT : AlignmentType.LEFT }),
-      ...(input.paragraphs ?? input.word.split("\n").map(text => ({ runs: [{ text }] } as StudioParagraph))).map(p => new Paragraph({
-        children: p.runs.map(run => new TextRun({
-          text: run.text, bold: run.bold, italics: run.italic,
+    const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, LevelFormat,
+      ExternalHyperlink, Table, TableRow, TableCell, ImageRun, PageBreak } = await import("docx");
+    const paragraph = (p: StudioParagraph) => new Paragraph({
+      children: p.runs.map(run => {
+        const text = new TextRun({
+          text: run.text, bold: run.bold, italics: run.italic, strike: run.strike, subScript: run.subscript, superScript: run.superscript,
           underline: run.underline ? {} : undefined, color: run.color, font: run.font,
           size: run.size ? Math.round(run.size * 2) : undefined,
           shading: run.highlight ? { fill: run.highlight } : undefined,
-        })),
-        heading: p.heading === 1 ? HeadingLevel.HEADING_1 : p.heading === 2 ? HeadingLevel.HEADING_2 : undefined,
-        bullet: p.bullet ? { level: 0 } : undefined,
-        numbering: p.numbered ? { reference: "studio-numbered", level: 0 } : undefined,
-        alignment: p.alignment === "center" ? AlignmentType.CENTER : p.alignment === "right" ? AlignmentType.RIGHT : AlignmentType.LEFT,
-        spacing: { after: 120 },
-      })),
-    ] }] });
+        });
+        return run.href && /^(https?:|mailto:)/i.test(run.href)
+          ? new ExternalHyperlink({ link: run.href, children: [text] }) : text;
+      }),
+      heading: p.heading === 1 ? HeadingLevel.HEADING_1 : p.heading === 2 ? HeadingLevel.HEADING_2 : undefined,
+      bullet: p.bullet ? { level: 0 } : undefined,
+      numbering: p.numbered ? { reference: "studio-numbered", level: 0 } : undefined,
+      alignment: p.alignment === "center" ? AlignmentType.CENTER : p.alignment === "right" ? AlignmentType.RIGHT : p.alignment === "justify" ? AlignmentType.JUSTIFIED : AlignmentType.LEFT,
+      indent: p.indent ? { left: p.indent * 720 } : undefined,
+      spacing: { after: 120 },
+    });
+    const layout = input.wordLayout ?? defaultWordLayout;
+    const page = wordPageSize(layout);
+    const blocks: WordBlock[] = input.wordBlocks ?? (input.paragraphs ?? input.word.split("\n").map(text => ({ runs: [{ text }] }))).map(p => ({ type: "paragraph", paragraph: p }));
+    const children = blocks.map(block => {
+      if (block.type === "paragraph") return paragraph(block.paragraph);
+      if (block.type === "break") return new Paragraph({ children: [new PageBreak()] });
+      if (block.type === "table") return new Table({ rows: block.rows.map(row =>
+        new TableRow({ children: row.map(cell => new TableCell({ children: cell.map(paragraph) })) })) });
+      const data = block.data.split(",")[1];
+      const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0));
+      return new Paragraph({ children: [new ImageRun({ type: block.data.startsWith("data:image/png") ? "png" : "jpg",
+        data: bytes, transformation: { width: block.width, height: block.height } })] });
+    });
+    const doc = new Document({ numbering: { config: [{ reference: "studio-numbered", levels: [{
+      level: 0, format: LevelFormat.DECIMAL, text: "%1.", alignment: AlignmentType.LEFT,
+    }] }] }, sections: [{ properties: { page: { size: { width: page.width, height: page.height },
+      margin: { top: page.margin, bottom: page.margin, left: page.margin, right: page.margin } } }, children }] });
     blob = await Packer.toBlob(doc);
   } else if (kind === "excel") {
     const { default: ExcelJS } = await import("exceljs");

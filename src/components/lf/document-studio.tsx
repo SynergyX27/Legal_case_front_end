@@ -1,3 +1,4 @@
+import { WordRibbonStudio } from "./word-ribbon-studio";
 import { StudioFloatingTools } from "./studio-floating-tools";
 import { OfficeStyleTools } from "./office-style-tools";
 import { StudioSlideCanvas } from "./studio-slide-canvas";
@@ -300,7 +301,8 @@ export function DocumentStudio() {
     <div hidden={mode !== "canvas"}><PdfCanvasDesigner active={mode === "canvas"} onOpenPdf={file => { setCreatedPdf(file); setMode("pdf"); }}/></div>
     <div hidden={mode !== "author"}><PdfAuthor onOpenPdf={file => { setCreatedPdf(file); setMode("pdf"); }}/></div>
     <div hidden={mode !== "pdf"}><PdfStudio initialFile={createdPdf}/></div>
-    <div hidden={mode !== "office"}>
+    <div hidden={mode !== "office" || kind !== "word"}><WordRibbonStudio active={mode === "office" && kind === "word"}/></div>
+    <div hidden={mode !== "office" || kind === "word"}>
     <div className="studio-workspace">
       <section className="studio-editor-panel" aria-label="Document editor">
         <div className="studio-toolbar">
@@ -496,7 +498,7 @@ export function DocumentStudio() {
       </StudioFloatingTools>
     </div>
     </div>
-    {mode === "office" && <PrintContent kind={kind} name={names[kind]} paragraphs={paragraphs} rows={rows} slides={slides}
+    {mode === "office" && kind !== "word" && <PrintContent kind={kind} name={names[kind]} paragraphs={paragraphs} rows={rows} slides={slides}
       sheetStyles={sheetStyles} wordTitleStyle={wordTitleStyle}/>}
   </main>;
 }

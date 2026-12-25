@@ -1,6 +1,6 @@
 export const studioFonts = ["Arial", "Calibri", "Georgia", "Times New Roman", "Courier New"] as const;
 export type StudioFont = typeof studioFonts[number];
-export type StudioRun = { text: string; bold?: boolean; italic?: boolean; underline?: boolean; color?: string; highlight?: string; font?: StudioFont; size?: number };
+export type StudioRun = { text: string; bold?: boolean; italic?: boolean; underline?: boolean; strike?: boolean; subscript?: boolean; superscript?: boolean; href?: string; color?: string; highlight?: string; font?: StudioFont; size?: number };
 function readColor(value: string | null): string | undefined {
   if (!value) return;
   if (/^#[0-9a-f]{6}$/i.test(value)) return value.slice(1).toUpperCase();
@@ -22,7 +22,8 @@ export type StudioParagraph = {
   heading?: 1 | 2;
   bullet?: boolean;
   numbered?: boolean;
-  alignment?: "left" | "center" | "right";
+  alignment?: "left" | "center" | "right" | "justify";
+  indent?: number;
 };
 
 export function plainParagraphs(text: string): StudioParagraph[] {
@@ -61,6 +62,10 @@ export function readStudioParagraphs(root: HTMLElement): StudioParagraph[] {
       bold: marks.bold || ["b", "strong"].includes(tag) || node.style.fontWeight === "bold" || Number(node.style.fontWeight) >= 600,
       italic: marks.italic || ["i", "em"].includes(tag) || node.style.fontStyle === "italic",
       underline: marks.underline || tag === "u" || node.style.textDecoration.includes("underline"),
+      subscript: marks.subscript || tag === "sub" || node.style.verticalAlign === "sub",
+      superscript: marks.superscript || tag === "sup" || node.style.verticalAlign === "super",
+      strike: marks.strike || ["s", "strike", "del"].includes(tag) || node.style.textDecoration.includes("line-through"),
+      href: tag === "a" && /^(https?:|mailto:)/i.test(node.getAttribute("href") ?? "") ? node.getAttribute("href")! : marks.href,
       color: readColor(node.style.color || node.getAttribute("color")) ?? marks.color,
       highlight: readColor(node.style.backgroundColor) ?? marks.highlight,
       font: readFont(node.style.fontFamily || node.getAttribute("face")) ?? marks.font,
@@ -70,11 +75,12 @@ export function readStudioParagraphs(root: HTMLElement): StudioParagraph[] {
     const nextStyle: Omit<StudioParagraph, "runs"> = { ...style };
     if (tag === "h1") nextStyle.heading = 1;
     if (tag === "h2" || tag === "h3") nextStyle.heading = 2;
+    if (tag === "blockquote") nextStyle.indent = Math.min(8, (style.indent ?? 0) + 1);
     if (tag === "li") {
       if (node.parentElement?.tagName.toLowerCase() === "ol") nextStyle.numbered = true;
       else nextStyle.bullet = true;
     }
-    if (align === "left" || align === "center" || align === "right") nextStyle.alignment = align;
+    if (align === "left" || align === "center" || align === "right" || align === "justify") nextStyle.alignment = align;
     const count = result.length;
     for (const child of node.childNodes) walk(child, nextMarks, nextStyle);
     if (block) {

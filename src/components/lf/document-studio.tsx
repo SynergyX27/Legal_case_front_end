@@ -19,6 +19,7 @@ import { plainParagraphs, readStudioParagraphs, type StudioParagraph } from "@/l
 import "./document-studio.css";
 import { PdfStudio } from "./pdf-studio";
 import { PdfAuthor } from "./pdf-author";
+import { PdfCanvasDesigner } from "./pdf-canvas-designer";
 
 const choices = [
   { id: "word", label: "Word", icon: FileText, color: "#2865c7" },
@@ -79,7 +80,7 @@ function PrintContent({ kind, name, paragraphs, rows, slides }: {
 export function DocumentStudio() {
   const me = useMe();
   const [kind, setKind] = useState<StudioKind>("word");
-  const [mode, setMode] = useState<"office" | "pdf" | "author">(() => new URLSearchParams(window.location.search).has("pdf") ? "pdf" : "office");
+  const [mode, setMode] = useState<"office" | "pdf" | "author" | "canvas">(() => new URLSearchParams(window.location.search).has("pdf") ? "pdf" : "office");
   const [createdPdf, setCreatedPdf] = useState<File | null>(null);
   const [names, setNames] = useState(defaultNames);
   const [paragraphs, setParagraphs] = useState(() => plainParagraphs(sampleWord));
@@ -197,14 +198,18 @@ export function DocumentStudio() {
           disabled={busy} aria-pressed={mode === "office" && kind === id} onClick={() => changeKind(id)}>
           <Icon size={18} color={color}/>{label}
         </button>)}
-        <button type="button" aria-pressed={mode === "author"} disabled={busy} onClick={() => setMode("author")}>
+        <button type="button" aria-pressed={mode === "canvas"} disabled={busy} onClick={() => setMode("canvas")}>
           <FilePenLine size={18} color="#087f83"/> Create PDF
+        </button>
+        <button type="button" aria-pressed={mode === "author"} disabled={busy} onClick={() => setMode("author")}>
+          Proposal templates
         </button>
         <button type="button" aria-pressed={mode === "pdf"} disabled={busy} onClick={() => setMode("pdf")}>
           <FileUp size={18} color="#c34d48"/> PDF editor
         </button>
       </div>
     </div>
+    <div hidden={mode !== "canvas"}><PdfCanvasDesigner active={mode === "canvas"} onOpenPdf={file => { setCreatedPdf(file); setMode("pdf"); }}/></div>
     <div hidden={mode !== "author"}><PdfAuthor onOpenPdf={file => { setCreatedPdf(file); setMode("pdf"); }}/></div>
     <div hidden={mode !== "pdf"}><PdfStudio initialFile={createdPdf}/></div>
     <div hidden={mode !== "office"}>

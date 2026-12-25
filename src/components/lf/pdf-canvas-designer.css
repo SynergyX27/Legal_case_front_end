@@ -1,0 +1,18 @@
+.canvas-palette { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; border-bottom: 1px solid #94a3b833; }
+.canvas-palette button, .canvas-pages button, .canvas-workspace .studio-zoom button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  border: 1px solid #94a3b84d; border-radius: 8px; padding: 6px 9px; font-size: 12px;
+}
+.canvas-palette button:hover, .canvas-pages button[aria-pressed="true"] { background: #2589c420; border-color: #2589c4; }
+.canvas-palette button:disabled { opacity: .4; }
+.canvas-surface { padding: 28px 18px; overflow: auto; min-height: 530px; }
+.canvas-sheet { display: block; height: auto; margin: 0 auto; background: white; box-shadow: 0 3px 16px #172d3c30; font-family: "Studio DejaVu", sans-serif; touch-action: none; }
+.canvas-object { cursor: move; }
+.canvas-resize { cursor: nwse-resize; }
+.canvas-pages { display: flex; flex-wrap: wrap; gap: 4px; }
+.canvas-text-input { width: 100%; min-height: 95px; border: 1px solid #94a3b866; border-radius: 8px; padding: 8px; color: inherit; background: transparent; }
+.canvas-numbers { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.canvas-inspector .studio-field { min-width: 0; }
+.canvas-project-save { display: inline-flex; align-items: center; gap: 6px; margin: 7px 0; font-size: 12px; color: #2589c4; }
+.canvas-sheet foreignObject textarea { display: block; box-sizing: border-box; }
+.canvas-empty-hint { text-align: center; font-size: 12px; color: #64748b; margin: 0 0 12px; }

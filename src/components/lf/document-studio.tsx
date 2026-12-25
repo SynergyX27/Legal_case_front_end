@@ -4,7 +4,7 @@ import {
   AlignCenter, AlignLeft, AlignRight, ArrowLeft, Bold, ChevronLeft, ChevronRight,
   Download, ExternalLink, FileSpreadsheet, FileText, FolderDown, Italic, List,
   Minus, Plus, Presentation, Printer, RotateCcw, Type, Underline, Undo2, Redo2,
-  SlidersHorizontal, Save, Trash2, FileUp,
+  SlidersHorizontal, Save, Trash2, FileUp, FilePenLine,
 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,7 @@ import { cellValue, columnName, formats, makeOfficeFile, sampleWord, sampleRows,
 import { plainParagraphs, readStudioParagraphs, type StudioParagraph } from "@/lib/studio-rich-text";
 import "./document-studio.css";
 import { PdfStudio } from "./pdf-studio";
+import { PdfAuthor } from "./pdf-author";
 
 const choices = [
   { id: "word", label: "Word", icon: FileText, color: "#2865c7" },
@@ -78,7 +79,8 @@ function PrintContent({ kind, name, paragraphs, rows, slides }: {
 export function DocumentStudio() {
   const me = useMe();
   const [kind, setKind] = useState<StudioKind>("word");
-  const [pdfMode, setPdfMode] = useState(() => new URLSearchParams(window.location.search).has("pdf"));
+  const [mode, setMode] = useState<"office" | "pdf" | "author">(() => new URLSearchParams(window.location.search).has("pdf") ? "pdf" : "office");
+  const [createdPdf, setCreatedPdf] = useState<File | null>(null);
   const [names, setNames] = useState(defaultNames);
   const [paragraphs, setParagraphs] = useState(() => plainParagraphs(sampleWord));
   const [rows, setRows] = useState(() => sampleRows.map(r => [...r]));
@@ -119,7 +121,7 @@ export function DocumentStudio() {
   const word = paragraphs.map(p => p.runs.map(r => r.text).join("")).join("\n");
   const makeFile = () => makeOfficeFile({ kind, name: names[kind].trim(), word, paragraphs, rows, slides });
   function changeKind(next: StudioKind) {
-    setPdfMode(false); setKind(next); setMessage(""); setError(""); setConfirmReset(false); setOfficeLink(null);
+    setMode("office"); setKind(next); setMessage(""); setError(""); setConfirmReset(false); setOfficeLink(null);
   }
   async function output(save: boolean) {
     if (busy) return;
@@ -192,16 +194,20 @@ export function DocumentStudio() {
       </div>
       <div className="studio-type-switch" aria-label="File type">
         {choices.map(({ id, label, icon: Icon, color }) => <button type="button" key={id}
-          disabled={busy} aria-pressed={!pdfMode && kind === id} onClick={() => changeKind(id)}>
+          disabled={busy} aria-pressed={mode === "office" && kind === id} onClick={() => changeKind(id)}>
           <Icon size={18} color={color}/>{label}
         </button>)}
-        <button type="button" aria-pressed={pdfMode} disabled={busy} onClick={() => setPdfMode(true)}>
+        <button type="button" aria-pressed={mode === "author"} disabled={busy} onClick={() => setMode("author")}>
+          <FilePenLine size={18} color="#087f83"/> Create PDF
+        </button>
+        <button type="button" aria-pressed={mode === "pdf"} disabled={busy} onClick={() => setMode("pdf")}>
           <FileUp size={18} color="#c34d48"/> PDF editor
         </button>
       </div>
     </div>
-    <div hidden={!pdfMode}><PdfStudio/></div>
-    <div hidden={pdfMode}>
+    <div hidden={mode !== "author"}><PdfAuthor onOpenPdf={file => { setCreatedPdf(file); setMode("pdf"); }}/></div>
+    <div hidden={mode !== "pdf"}><PdfStudio initialFile={createdPdf}/></div>
+    <div hidden={mode !== "office"}>
     <div className="studio-workspace">
       <section className="studio-editor-panel" aria-label="Document editor">
         <div className="studio-toolbar">
@@ -328,6 +334,6 @@ export function DocumentStudio() {
       </aside>
     </div>
     </div>
-    {!pdfMode && <PrintContent kind={kind} name={names[kind]} paragraphs={paragraphs} rows={rows} slides={slides}/>}
+    {mode === "office" && <PrintContent kind={kind} name={names[kind]} paragraphs={paragraphs} rows={rows} slides={slides}/>}
   </main>;
 }

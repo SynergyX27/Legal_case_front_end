@@ -37,7 +37,7 @@ function pointAt(e: ReactPointerEvent, element: HTMLElement, view: Viewport) {
   return view.convertToPdfPoint((e.clientX - b.left) / b.width * view.width, (e.clientY - b.top) / b.height * view.height);
 }
 
-export function PdfStudio() {
+export function PdfStudio({ initialFile }: { initialFile?: File | null }) {
   const [bytes, setBytes] = useState<Uint8Array | null>(null);
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [name, setName] = useState("");
@@ -93,6 +93,12 @@ export function PdfStudio() {
       if (id === loadId.current) setError("Could not open this PDF. It may be damaged, encrypted or unsupported.");
     } finally { if (id === loadId.current) setBusy(false); }
   }
+
+  useEffect(() => {
+    if (initialFile) void loadFile(initialFile);
+    // Each generated file is a new copy from the authoring workspace.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialFile]);
 
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("pdf");

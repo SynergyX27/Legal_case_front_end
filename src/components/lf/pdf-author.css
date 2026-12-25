@@ -1,0 +1,28 @@
+@font-face {
+  font-family: "Studio DejaVu";
+  src: url("../../assets/author-fonts/DejaVuSans.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Studio DejaVu";
+  src: url("../../assets/author-fonts/DejaVuSans-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-display: swap;
+}
+.author-canvas { padding: 28px 18px; overflow: auto; }
+.author-page-wrap { width: min(100%, 760px); margin: 0 auto 22px; }
+.author-page-wrap > span { display: block; margin-top: 9px; text-align: center; font-size: 12px; color: var(--muted-foreground, #64748b); }
+.author-page { display: block; width: 100%; height: auto; background: white; box-shadow: 0 3px 14px #172d3c25; font-family: "Studio DejaVu", sans-serif; }
+.author-hit { fill: transparent; stroke: transparent; stroke-width: 1; cursor: pointer; }
+.author-hit:hover, .author-hit:focus-visible { fill: #2589c414; stroke: #2589c4; outline: none; }
+.author-hit.selected { fill: #2589c40c; stroke: #2589c48c; }
+.author-select { width: 100%; min-height: 36px; border: 1px solid #94a3b866; border-radius: 8px; padding: 6px 9px; background: var(--background, white); color: var(--foreground, #172d3c); }
+.author-section-list { display: grid; gap: 4px; max-height: 250px; overflow: auto; }
+.author-section-list button, .author-actions button { text-align: left; padding: 7px 9px; border: 1px solid #94a3b844; border-radius: 7px; font-size: 12px; overflow-wrap: anywhere; }
+.author-section-list button[aria-pressed="true"] { background: #2589c41c; border-color: #2589c4; font-weight: 600; }
+.author-color { display: flex; justify-content: space-between; align-items: center; font-size: 13px; margin-top: 8px; }
+.author-color input { width: 38px; height: 28px; cursor: pointer; }
+.author-actions { display: flex; gap: 6px; margin-top: 10px; }
+.author-actions button { display: flex; align-items: center; gap: 4px; }
+.author-actions button:disabled { opacity: .4; }

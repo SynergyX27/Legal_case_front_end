@@ -1270,7 +1270,11 @@ function StandardTaskBoard() {
                 <dd className="break-words text-sm font-medium">{value || "—"}</dd>
               </div>)}
             </dl>
-            <OnboardingDocuments member={person.id}/>
+            <OnboardingDocuments member={person.id} status={person.onboarding_status} registration={person.registration_status}
+              onStart={canManageAccount&&person.status==="Active"?async()=>{
+                await api("/taskboard/crew/"+encodeURIComponent(person.id)+"/start-onboarding",{method:"POST",body:{}});
+                await load();
+              }:undefined}/>
             {supervisor&&<div className="flex flex-wrap items-center gap-3 rounded-xl border bg-muted/30 p-4">
               <Link to="/crew-performance/$member" params={{member:person.id}} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">Open full performance page ↗</Link>
               <p className="text-sm text-muted-foreground">Update base pay, vehicle details and performance settings on the full performance page.</p>
@@ -1345,7 +1349,11 @@ function StandardTaskBoard() {
           )}
           {tab === "Documents" && (
             <section className="space-y-4">
-              <OnboardingDocuments member={person.id}/>
+              <OnboardingDocuments member={person.id} status={person.onboarding_status} registration={person.registration_status}
+              onStart={canManageAccount&&person.status==="Active"?async()=>{
+                await api("/taskboard/crew/"+encodeURIComponent(person.id)+"/start-onboarding",{method:"POST",body:{}});
+                await load();
+              }:undefined}/>
               <h3>Private onboarding documents</h3>
               {canEdit && <label className="tb-panel border-dashed">
                 <span className="font-medium">Attach crew documents</span>

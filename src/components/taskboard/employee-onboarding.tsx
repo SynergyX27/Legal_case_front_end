@@ -76,8 +76,10 @@ export function EmployeeOnboardingPanel({me,templatesOnly=false}:{me:User|null|u
      </div>
     </details>)}
    </div>}
-   {row.status==="Completed"&&<OnboardingDocuments member={row.member}/>}
+   {row.status==="Completed"&&<OnboardingDocuments member={row.member} status={row.status} registration={row.registration}/>}
    {row.status==="Changes requested"&&!!row.review_note&&<p className="rounded-lg border border-destructive/40 p-3"><strong>Rejection reason</strong><br/>{row.review_note}</p>}
+   {row.status==="Submitted"&&!can(me,"onboarding.approve")&&<p className="rounded-lg bg-muted p-3 text-sm">This questionnaire is awaiting approval. An account with the onboarding approval permission must review it.</p>}
+   {row.registration==="Approved"&&["In progress","Not assigned"].includes(row.status)&&<p className="text-sm text-muted-foreground">The crew member must submit their questionnaire from the mobile app before approval is available.</p>}
    {row.status==="Submitted"&&can(me,"onboarding.approve")&&<>
     <h4 className="font-semibold">Supervisor training checklist</h4>
     <p className="text-sm text-muted-foreground">Turn on each item once the training has been reviewed.</p>

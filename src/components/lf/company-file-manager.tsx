@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   Grid2X2,
   List,
+  FilePenLine,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -307,6 +308,9 @@ export function CompanyFileManager() {
                     <Button size="sm" variant="outline" onClick={() => setPreview(f)}>
                       Open
                     </Button>
+                    {f.type === "pdf" && <Button size="sm" variant="outline" asChild>
+                      <a href={"/document-studio?pdf=" + encodeURIComponent(f.id)}><FilePenLine size={15}/> Edit PDF</a>
+                    </Button>}
                     <Button size="sm" variant="outline" onClick={() => download(f)}>
                       Download
                     </Button>
@@ -504,6 +508,9 @@ export function CompanyFileManager() {
                 </div>
               )}
               <DialogFooter>
+                {preview.type === "pdf" && <Button variant="outline" asChild>
+                  <a href={"/document-studio?pdf=" + encodeURIComponent(preview.id)}><FilePenLine size={16}/> Edit PDF</a>
+                </Button>}
                 <Button onClick={() => download(preview)}>Download</Button>
               </DialogFooter>
             </>

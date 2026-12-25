@@ -6,6 +6,7 @@ import { CaseTeam } from "./case-team";
 import { ModernSelect } from "@/components/ui/modern-select";
 import { caseAmounts } from "@/lib/case-portfolio";
 import { api } from "@/lib/api";
+import {isUnavailable,useCrewAvailabilityDays} from "@/components/taskboard/crew-availability";
 import { CaseImportDialog } from "./case-import-dialog";
 import { CaseMoney, CaseStatusTiles, PortfolioFilters, CaseReportActions } from "./case-portfolio";
 import { can, canViewInvoices } from "@/lib/access";
@@ -985,6 +986,7 @@ function BulkServiceDialog({ caseIds, onClose }: { caseIds: string[]; onClose: (
   const [preview, setPreview] = useState<ServiceBatchPreview>();
   const [result, setResult] = useState<ServiceBatchResult>();
   const [shared, setShared] = useState(false);
+  const [sharedDay,setSharedDay]=useState(today);
   const [overrides, setOverrides] = useState<Record<string, ServiceSchedule>>({});
   const [workItems, setWorkItems] = useState<ServiceWorkItemDraft[]>([]);
   const [crew, setCrew] = useState<string[]>([]);
@@ -1011,6 +1013,9 @@ function BulkServiceDialog({ caseIds, onClose }: { caseIds: string[]; onClose: (
   }, [caseIds, today]);
 
   const newCases = preview?.cases.filter(row => !row.existing) ?? [];
+  const serviceDays=newCases.map(row=>overrides[row.id]?.date||(shared?sharedDay:row.date)||"");
+  const availability=useCrewAvailabilityDays(serviceDays);
+  const blockedCrew=crew.filter(id=>availability.rows[id]?.some(isUnavailable));
   const createdIds = result?.assignments.filter(row => row.created).map(row => row.id) ?? [];
   return (
     <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}>
@@ -1043,6 +1048,7 @@ function BulkServiceDialog({ caseIds, onClose }: { caseIds: string[]; onClose: (
             const value = (name: string) => String(fields.get(name) ?? "").trim();
             if (busy || !newCases.length) return;
             setError("");
+            if(crew.length&&(!availability.ready||blockedCrew.length)){setError("Check crew availability for every service date before creating assignments.");return;}
             if (!workItems.length || workItems.some(item => !item.description.trim() || !item.price || Number(item.price)<0 || (item.kind==="unit"&&!item.unit.trim()))) {
               setError("Add a description and separate price for each unit, grounds, or other work item.");
               return;
@@ -1098,14 +1104,16 @@ function BulkServiceDialog({ caseIds, onClose }: { caseIds: string[]; onClose: (
                 <legend className="px-1">Assigned crew</legend>
                 <div className="grid max-h-36 gap-2 overflow-auto sm:grid-cols-2">
                   {preview.crew.map(member => <label key={member.id} className="flex items-center gap-2">
-                    <input type="checkbox" checked={crew.includes(member.id)} onChange={event => {
+                    <input type="checkbox" checked={crew.includes(member.id)} disabled={!crew.includes(member.id)&&(!availability.ready||availability.rows[member.id]?.some(isUnavailable))} onChange={event => {
                       const next = event.target.checked ? [...crew, member.id] : crew.filter(id => id !== member.id);
                       setCrew(next);
                       if (!next.includes(lead)) setLead(next[0] ?? "");
-                    }} />{member.name}
+                    }} /><span>{member.name}{availability.rows[member.id]?.some(isUnavailable)&&<small className="block text-destructive">Unavailable on one or more selected dates</small>}</span>
                   </label>)}
                   {!preview.crew.length && <p className="text-sm text-muted-foreground">No active crew available.</p>}
                 </div>
+                {availability.error&&<p role="alert" className="text-destructive">{availability.error}</p>}
+                {!!blockedCrew.length&&<p role="alert" className="text-destructive">Remove unavailable crew or change the service dates.</p>}
                 {crew.length > 0 && <label className="mt-3 grid gap-1">Crew lead
                   <select value={lead} onChange={event => setLead(event.target.value)} className="h-10 rounded-xl border bg-card px-3">
                     {preview.crew.filter(member => crew.includes(member.id)).map(member => <option key={member.id} value={member.id}>{member.name}</option>)}
@@ -1119,7 +1127,7 @@ function BulkServiceDialog({ caseIds, onClose }: { caseIds: string[]; onClose: (
                 </select>
               </label>
               {shared && <div className="grid gap-3 sm:grid-cols-2">
-                <label>Date<Input name="date" type="date" defaultValue={today} required /></label>
+                <label>Date<Input name="date" type="date" value={sharedDay} onChange={e=>setSharedDay(e.target.value)} required /></label>
                 <label>Time<Input name="time" type="time" defaultValue="09:00" required /></label>
               </div>}
             </fieldset>}
@@ -1159,7 +1167,7 @@ function BulkServiceDialog({ caseIds, onClose }: { caseIds: string[]; onClose: (
             </fieldset>
             <DialogFooter>
               <Button type="button" variant="outline" disabled={busy} onClick={onClose}>{newCases.length ? "Cancel" : "Done"}</Button>
-              {newCases.length > 0 && <Button disabled={busy}>{busy ? "Creating…" : `Create ${newCases.length} ${newCases.length === 1 ? "assignment" : "assignments"}`}</Button>}
+              {newCases.length > 0 && <Button disabled={busy||(crew.length>0&&(!availability.ready||!!blockedCrew.length))}>{busy ? "Creating…" : `Create ${newCases.length} ${newCases.length === 1 ? "assignment" : "assignments"}`}</Button>}
             </DialogFooter>
           </form>
         )}

@@ -6,18 +6,35 @@ export function browserPosition():Promise<{lat:number;lng:number}>{
  return new Promise((resolve,reject)=>{if(!navigator.geolocation){reject(new Error("Location is unavailable."));return;}
  navigator.geolocation.getCurrentPosition(p=>resolve({lat:p.coords.latitude,lng:p.coords.longitude}),()=>reject(new Error("Allow location access to continue.")),{enableHighAccuracy:true,timeout:20000,maximumAge:0});});
 }
-export type Availability={day:string;start:string|null;end:string|null;off:boolean;timezone:string;confirmed_at:string|null};
+export type Availability={day:string;start:string|null;end:string|null;off:boolean;timezone:string;confirmed_at:string|null;paused?:boolean};
 export function localDay(d=new Date()){return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10);}
 export function availabilityLabel(a?:Availability|null){
- if(!a||!a.day)return "Availability not set";
+ if(a?.paused)return "Unavailable · office restriction";
+ if(!a||!a.day||(!a.off&&!a.start))return "Availability not set";
  if(a.off)return "Unavailable";
  return `${a.start?.slice(0,5)}–${a.end?.slice(0,5)} · ${a.timezone} · ${a.confirmed_at?"Confirmed":"Unconfirmed"}`;
 }
 export function useCrewAvailability(day:string,enabled:boolean){
- const [rows,setRows]=useState<Record<string,Availability>>({}),[error,setError]=useState("");
- useEffect(()=>{let live=true;setRows({});setError("");if(enabled&&day)api<(Availability&{member:string})[]>("/taskboard/crew-availability?"+new URLSearchParams({day}))
- .then(v=>{if(live)setRows(Object.fromEntries(v.filter(r=>r.day).map(r=>[r.member,r])));}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;};},[day,enabled]);
- return {rows,error};
+ const [result,setResult]=useState<{day:string;rows:Record<string,Availability>}>(),[error,setError]=useState("");
+ useEffect(()=>{let live=true;setResult(undefined);setError("");if(enabled&&day)api<(Availability&{member:string})[]>("/taskboard/crew-availability?"+new URLSearchParams({day}))
+ .then(v=>{if(live)setResult({day,rows:Object.fromEntries(v.map(r=>[r.member,r]))});}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;};},[day,enabled]);
+ return {rows:result?.day===day?result.rows:{},error,ready:!!day&&result?.day===day};
+}
+export function isUnavailable(a?:Availability){return !!(a?.paused||a?.off);}
+export function useCrewAvailabilityDays(days:string[]){
+ const key=[...new Set(days.filter(Boolean))].sort().join(",");
+ const [result,setResult]=useState<{key:string;rows:Record<string,Availability[]>}>(),[error,setError]=useState("");
+ useEffect(()=>{let live=true;setError("");setResult(undefined);
+  async function load(){const dates=key?key.split(","):[],rows:Record<string,Availability[]>={};
+   // Limit concurrent requests when scheduling many cases.
+   for(let i=0;i<dates.length;i+=8){const batch=await Promise.all(dates.slice(i,i+8).map(day=>api<(Availability&{member:string})[]>("/taskboard/crew-availability?"+new URLSearchParams({day}))));
+    if(!live)return;for(const list of batch)for(const row of list)(rows[row.member]??=[]).push(row);
+   }
+   if(live)setResult({key,rows});
+  }
+  void load().catch(e=>{if(live)setError(e.message);});return()=>{live=false;};
+ },[key]);
+ return {rows:result?.key===key?result.rows:{},ready:!!key&&result?.key===key,error};
 }
 export function AvailabilityEditor(){
  const [day,setDay]=useState(localDay()),[zone,setZone]=useState(Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC");

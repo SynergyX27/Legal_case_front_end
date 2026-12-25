@@ -10,7 +10,8 @@ import {TravelFlagCard,type TravelFlag} from "./travel-flag";
 import {TravelReview,type TravelReviewRecord} from "./travel-review";
 import {TrackCrew} from "./track-crew";
 import {IncidentHistory,type IncidentReport} from "./incident-history";
-import {AvailabilityEditor,useCrewAvailability,availabilityLabel} from "./crew-availability";
+import {AvailabilityEditor,useCrewAvailability,availabilityLabel,isUnavailable} from "./crew-availability";
+import {CrewAvailabilityCalendar} from "./crew-availability-calendar";
 import {ProfileAvatar} from "@/components/lf/profile-avatar";
 import {CrewDefaults} from "./crew-defaults";
 import {CrewStandingPanel, CrewProfileKpi, useCrewStanding, metricLabels} from "./crew-standing";
@@ -1414,7 +1415,7 @@ function StandardTaskBoard() {
       <header className="tb-heading">
         <div>
           <div className="tb-kicker">{page === "crew" && office ? "FIELD OPERATIONS / CREW DIRECTORY" : "RELMM / FIELD OPERATIONS"}</div>
-          <h1>{page === "groups" ? "Crew groups" : page === "insights" ? "Crew insights" : page === "time" ? "Time & Attendance" : page === "clock" && me?.role === "crew" ? "Clock summary" : page === "crew" ? (office ? "Crew directory" : "My profile") : me?.role === "crew" ? "My work" : "Task Board"}</h1>
+          <h1>{page === "availability-calendar" ? "Availability calendar" : page === "groups" ? "Crew groups" : page === "insights" ? "Crew insights" : page === "time" ? "Time & Attendance" : page === "clock" && me?.role === "crew" ? "Clock summary" : page === "crew" ? (office ? "Crew directory" : "My profile") : me?.role === "crew" ? "My work" : "Task Board"}</h1>
           <p>{page === "groups" ? "Manage reusable teams for service assignments." : page === "insights" ? "Review recorded field activity and supervisor adjustments." : page === "time" ? "Track shifts, review case hours, and reconcile daily totals." : page === "clock" && me?.role === "crew" ? "Review your work, drive, break, and shift hours." : page === "crew" && office ? "Browse crew members, groups, and onboarding progress." : "Case services, crew updates and reviewed working hours."}</p>
         </div>
         <div className="tb-flex">{office && can(me,"taskboard.create") && page==='board'&&<Button onClick={()=>setDialog('assignment')}><Plus size={16}/>Add service</Button>}
@@ -1455,6 +1456,7 @@ function StandardTaskBoard() {
         {[
           ["board", office ? "Task Board" : "My assignments"],
           ["crew", office ? "Crew directory" : "My profile"],
+          ...(office?[["availability-calendar","Availability calendar"]]:[]),
           ...(me?.role==="crew"?[["availability","My availability"]]:[]),
           ["time", "Time & Attendance"],["inbox","Property inbox"],["clock","Clock"],
           ...(office?[["duties","Property assignments"]]:[]),
@@ -1567,6 +1569,7 @@ function StandardTaskBoard() {
           </section>
       )}
       {page === "availability" && me?.role === "crew" && <AvailabilityEditor/>}
+      {page === "availability-calendar" && office && <CrewAvailabilityCalendar/>}
       {page === "clock" && me?.role === "crew" && <CrewClockSummary userId={me.id} onBack={() => setPage("board")} />}
       {page === "clock" && office && me && <FieldReport people={Array.from(new Map([...data.people.filter(person=>canProfile(person)),...data.managers].map(person=>[person.id,person])).values())} edit={me.role==="owner" || can(me,"cases.edit")}/>}
       {page==="inbox" && me && <AssignmentChat userId={me.id} canSend={me.role!=="manager" || can(me,"cases.edit")}/>}
@@ -2884,17 +2887,20 @@ function AssignmentPeoplePicker({ people, selected, disabled, onChange, day }: {
   disabled: boolean;
   onChange: (ids: string[]) => void;
 }) {
-  const {rows:availability,error:availabilityError}=useCrewAvailability(day,true);
+  const {rows:availability,error:availabilityError,ready}=useCrewAvailability(day,true);
   const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(30);
   const all = people.map(p => ({ ...p, detail: [p.data?.arrangement, p.data?.area].filter(Boolean).join(" · ") }));
   const term = search.trim().toLowerCase();
   const visible = all.filter(p => [p.name, p.detail].some(v => v?.toLowerCase().includes(term)))
     .sort((a, b) => a.name.localeCompare(b.name));
-  const toggle = (id: string) => onChange(selected.includes(id) ? selected.filter(x => x !== id) : [...selected, id]);
+  const toggle = (id: string) => {
+    if(!selected.includes(id)&&(!ready||isUnavailable(availability[id])))return;
+    onChange(selected.includes(id) ? selected.filter(x => x !== id) : [...selected, id]);
+  };
   return <fieldset className="min-w-0 space-y-3 rounded-xl border p-4">
     <legend className="px-1 font-semibold">Assigned crew members</legend>
-    <p className="text-sm text-muted-foreground">Select the crew members who will perform this service.</p>
+    <p className="text-sm text-muted-foreground">Crew marked unavailable or restricted by the office cannot be selected for this date.</p>
     <input aria-label="Search assigned people" placeholder="Search name, role or area…"
       value={search} onChange={e => { setSearch(e.target.value); setLimit(30); }} />
     <div className="rounded-lg border bg-muted/20 p-3">
@@ -2914,13 +2920,14 @@ function AssignmentPeoplePicker({ people, selected, disabled, onChange, day }: {
     </div>
     <p className="text-xs text-muted-foreground">Availability for {day} · {visible.length} people found</p>
     {availabilityError&&<p role="alert" className="text-sm text-destructive">{availabilityError}</p>}
+    {selected.some(id=>isUnavailable(availability[id]))&&<p role="alert" className="text-sm text-destructive">A selected crew member is unavailable on this date. Remove them or change the service date.</p>}
     <div className="tb-people-table" aria-label="Available people">
       {visible.slice(0, limit).map(p => <div key={p.id} className="tb-people-row">
         <ProfileAvatar id={p.id} name={p.name} version={p.avatarVersion} className="size-8 text-xs" />
         <span className="tb-people-name"><strong>{p.name}</strong>
           <small>{p.detail || "Crew member"} · {availabilityLabel(availability[p.id])}</small></span>
         <button type="button" role="switch" aria-checked={selected.includes(p.id)}
-          aria-label={`Assign ${p.name}`} disabled={disabled}
+          aria-label={`Assign ${p.name}`} disabled={disabled||!ready||(!selected.includes(p.id)&&isUnavailable(availability[p.id]))}
           className="tb-people-toggle" onClick={() => toggle(p.id)}><span /></button>
       </div>)}
       {!visible.length && <p className="p-4 text-sm text-muted-foreground">No matching people.</p>}

@@ -1,7 +1,7 @@
 import {ChatComposer} from "@/components/lf/chat-composer";
 import {ChatAttachment} from "@/components/lf/chat-attachment";
 import {ChatToolbar} from "@/components/lf/chat-toolbar";
-import {FileDown,Paperclip} from "lucide-react";
+import {uploadChatFiles,type UploadAttempt} from "@/lib/chat-upload";
 import {messageLinkParts} from "@/lib/assignment-links";
 import {ProfileAvatar} from "@/components/lf/profile-avatar";
 import { useEffect, useRef, useState } from "react";
@@ -34,8 +34,8 @@ function PrivateThread({ assignmentId, member,userId, canSend, fullScreen = fals
   const [paging, setPaging] = useState(false);
   const [sending, setSending] = useState(false);
   const [draft, setDraft] = useState("");
-  const [file,setFile]=useState<File|null>(null);
-  const fileRequest=useRef<{file:File;body:string;clientId:string}|null>(null);
+  const [file,setFile]=useState<File[]>([]);
+  const fileRequest=useRef(new Map<File,UploadAttempt>());
   const [searchInput,setSearchInput]=useState("");
   const [search,setSearch]=useState("");
   const [exporting,setExporting]=useState(false);
@@ -155,17 +155,18 @@ function PrivateThread({ assignmentId, member,userId, canSend, fullScreen = fals
 
   async function send() {
     const body = draft.trim();
-    if (!canSend || (!body&&!file) || sending) return;
-    if(file){
-      if(file.size>10*1024*1024){setActionError("Attachments must be 10 MB or smaller.");return;}
-      if(fileRequest.current?.file!==file||fileRequest.current.body!==body)fileRequest.current={file,body,clientId:crypto.randomUUID()};
-      const form=new FormData();form.append("file",file);form.append("body",body);form.append("clientId",fileRequest.current.clientId);
+    if (!canSend || (!body&&!file.length) || sending) return;
+    if(file.length){
       setSending(true);setActionError("");
       try{
-        await api(url+"/attachment",{method:"POST",body:form});
-        fileRequest.current=null;setFile(null);setDraft("");stickToBottom.current=true;
-        const result=await api<History>(url);setMessages(current=>mergeMessages(current,result.messages));
-      }catch(error){setActionError((error as Error).message);}finally{setSending(false);}
+        await uploadChatFiles(file,body,fileRequest.current,()=>crypto.randomUUID(),async(f,caption,id)=>{
+          const form=new FormData();form.append("file",f);form.append("body",caption);form.append("clientId",id);
+          await api(url+"/attachment",{method:"POST",body:form});
+        },(f,sentBody)=>{setFile(current=>current.filter(x=>x!==f));setDraft(current=>sentBody&&current.trim()===sentBody?"":current);});
+        stickToBottom.current=true;
+      }catch(error){setActionError((error as Error).message+" Remaining attachments can be retried.");}
+      finally{setSending(false);}
+      try{const result=await api<History>(url);setMessages(current=>mergeMessages(current,result.messages));}catch(error){setActionError((error as Error).message);}
       return;
     }
     if (draftRequest.current?.body !== body) draftRequest.current = { body, clientId: crypto.randomUUID() };
@@ -223,13 +224,13 @@ function PrivateThread({ assignmentId, member,userId, canSend, fullScreen = fals
                 </div>
                 <p className={`whitespace-pre-wrap break-words text-sm leading-relaxed ${message.authorId === userId ? "!text-white" : ""}`}>{message.attachment&&message.body===message.attachment.name?null:messageLinkParts(message.body).map((part,i)=>part.id?<a key={i} className="underline font-semibold" href={"/task-board?assignment="+encodeURIComponent(part.id)}>Open assignment</a>:part.text)}</p>
                 {message.attachment&&<ChatAttachment url={url+"/"+message.id+"/attachment"} file={message.attachment}/>}
-                <button type="button" aria-label="Download message text" title="Download message text" className="mt-1 rounded p-1 opacity-70 hover:bg-muted" onClick={()=>download("message-"+message.id+".txt",new Date(message.sentAt).toLocaleString()+" · "+message.authorName+"\n"+message.body,"text/plain;charset=utf-8")}><FileDown className="size-4"/></button>
+                
               </article></div>
             ))}
           </div>
         </div>
         {canSend && <>
-          <ChatComposer value={draft} onChange={setDraft} onSend={()=>void send()} file={file} onFile={setFile} busy={sending} disabled={!!loadError} variant="property"/>
+          <ChatComposer value={draft} onChange={setDraft} onSend={()=>void send()} files={file} onFiles={setFile} busy={sending} disabled={!!loadError} variant="property"/>
           {actionError&&<p role="alert" className="px-4 pb-2 text-sm text-destructive">{actionError}</p>}
         </>}
       </div>

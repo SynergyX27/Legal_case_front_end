@@ -1,0 +1,28 @@
+.studio-workspace { grid-template-columns: minmax(0, 1fr) 300px; overflow: visible; }
+.studio-floating-tools {
+  --studio-line: var(--border); --studio-muted: var(--muted-foreground);
+  display: flex; flex-direction: column; min-height: 0; position: sticky; top: 12px;
+  align-self: start; max-height: calc(100dvh - 24px); overflow: hidden;
+  border-radius: 0 16px 16px 0; background: var(--card); color: var(--foreground);
+}
+.studio-floating-header { display: flex; align-items: center; gap: 4px; padding: 8px; flex: 0 0 auto; border-bottom: 1px solid var(--border); }
+.studio-floating-header button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; border-radius: 7px; padding: 6px; color: var(--foreground); }
+.studio-floating-header button:hover { background: var(--muted); }
+.studio-floating-header .studio-floating-grip { flex: 1; min-width: 0; justify-content: flex-start; cursor: grab; touch-action: none; font-size: 15px; font-weight: 700; }
+.studio-floating-grip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.studio-floating-grip svg { flex-shrink: 0; }
+.studio-floating-body { overflow: auto; min-height: 0; flex: 1; }
+.studio-floating-tools.is-floating { position: fixed; z-index: 90; max-height: none; border: 1px solid var(--border); border-radius: 13px; box-shadow: 0 12px 38px #152b4140; }
+.studio-workspace:has(> .studio-floating-tools.is-floating) { grid-template-columns: minmax(0, 1fr); }
+.studio-floating-tools.is-floating .studio-floating-grip { cursor: move; }
+.studio-floating-resize { position: absolute; right: 0; bottom: 0; width: 17px; height: 17px; cursor: nwse-resize; touch-action: none; background: linear-gradient(135deg, transparent 55%, var(--muted-foreground) 56%, transparent 63%, transparent 72%, var(--muted-foreground) 73%, transparent 80%); }
+.studio-type-switch { flex-wrap: wrap; }
+@media (max-width: 760px) {
+  .studio-workspace { grid-template-columns: minmax(0, 1fr); }
+  .studio-floating-tools { position: relative; top: auto; max-height: 65vh; border-radius: 0 0 16px 16px; }
+}
+.studio-shell .studio-workspace { grid-template-columns: minmax(0, 1fr) 300px; overflow: visible; }
+.studio-shell .studio-workspace:has(> .studio-floating-tools.is-floating) { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 760px) {
+  .studio-shell .studio-workspace { grid-template-columns: minmax(0, 1fr); }
+}

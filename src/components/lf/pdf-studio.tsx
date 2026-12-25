@@ -1,3 +1,4 @@
+import { StudioFloatingTools } from "./studio-floating-tools";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Download, FileUp, FolderDown, PenLine, Plus, Type, SquareCheck, Trash2, ChevronLeft, ChevronRight, MousePointer2 } from "lucide-react";
 import { useBlocker } from "@tanstack/react-router";
@@ -251,8 +252,7 @@ export function PdfStudio({ initialFile }: { initialFile?: File | null }) {
           </div>
         </div>
       </section>
-      <aside className="studio-tools">
-        <div className="studio-tools-heading"><PenLine size={18}/><h2>PDF tools</h2></div>
+      <StudioFloatingTools title="PDF tools" icon={<PenLine size={18}/>}>
         <div className="studio-tool-section">
           <Button variant="outline" onClick={() => input.current?.click()} disabled={busy}><FileUp size={16}/> Open another PDF</Button>
           <label className="studio-field">Output file name<Input value={name} maxLength={180} onChange={e => { setName(e.target.value); setDirty(true); }}/></label>
@@ -291,7 +291,7 @@ export function PdfStudio({ initialFile }: { initialFile?: File | null }) {
           <Button variant="outline" disabled={busy || !!restricted || !name.trim()} onClick={() => void output(true)}><FolderDown size={16}/> Save to company files</Button>
           <p className="studio-hint">Saves a new copy. Visible signatures are not certificate-backed digital signatures.</p>
         </div>
-      </aside>
+      </StudioFloatingTools>
     </div>}
     {(error || message || busy) && <div className="pdf-feedback" aria-live="polite">
       {busy && <p>Processing PDF…</p>}{error && <p role="alert" className="studio-error">{error}</p>}{message && <p className="studio-success">{message}</p>}

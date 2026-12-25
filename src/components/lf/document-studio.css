@@ -139,3 +139,25 @@ details.studio-tool-section > :not(summary) { margin-top: 10px; }
 .pdf-tool-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
 .pdf-tool-grid button { border: 1px solid var(--border); padding: 8px 4px; font-size: 12px; }
 .pdf-tool-grid button:disabled { opacity: .5; cursor: not-allowed; }
+.office-style-tools { display: grid; gap: 9px; }
+.office-number { width: 100%; min-height: 34px; border: 1px solid var(--border); border-radius: 7px; background: var(--background); padding: 5px 8px; color: var(--foreground); }
+.office-style-buttons { display: flex; flex-wrap: wrap; gap: 4px; }
+.office-style-buttons button { display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid var(--border); border-radius: 7px; }
+.office-style-buttons button[aria-pressed="true"] { background: var(--secondary); color: var(--primary); border-color: var(--primary); }
+.studio-grid { table-layout: fixed; width: max-content; min-width: 100%; }
+.studio-grid td.office-cell-selected { outline: 2px solid #2589c4; outline-offset: -2px; }
+.studio-grid input { color: inherit; font: inherit; text-align: inherit; }
+.studio-paper.studio-paper-slide { padding: 0; background: transparent; aspect-ratio: 16 / 9; min-height: 0; overflow: hidden; }
+.studio-slide-page { position: relative; width: 100%; height: 100%; container-type: inline-size; overflow: hidden; }
+.studio-slide-page textarea, .studio-slide-element { position: absolute; box-sizing: border-box; }
+.studio-slide-page textarea { resize: none; background: transparent; border: 1px solid transparent; outline: none; padding: 3px; line-height: 1.2; }
+.studio-slide-page textarea:hover, .studio-slide-page textarea.selected, .studio-slide-page textarea:focus { border: 1px dashed #2589c4; }
+.studio-slide-element { border: 1px solid transparent; }
+.studio-slide-element:has(textarea) textarea { inset: 0; width: 100%; height: 100%; }
+.studio-slide-element.selected { outline: 1px dashed #2589c4; }
+.studio-slide-grip { position: absolute; right: 0; top: 0; display: grid; place-items: center; padding: 2px; color: #2865c7; background: #e9f4ff; cursor: move; touch-action: none; }
+@media (max-width: 760px) { .studio-paper.studio-paper-slide { min-height: 0; } }
+@media print {
+  .studio-print-slide { position: relative; aspect-ratio: 16 / 9; padding: 5%; overflow: hidden; print-color-adjust: exact; }
+  .studio-print table, .studio-print p { print-color-adjust: exact; }
+}

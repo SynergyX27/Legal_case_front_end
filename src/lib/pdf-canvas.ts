@@ -1,13 +1,45 @@
 import { PDFDocument, rgb } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
-import { wrapText, type FontBytes, type Measure } from "./pdf-author";
+import { wrapText, loadAuthorFonts, type FontBytes } from "./pdf-author";
+import serifUrl from "@/assets/author-fonts/DejaVuSerif.ttf?url";
+import serifBoldUrl from "@/assets/author-fonts/DejaVuSerif-Bold.ttf?url";
+import monoUrl from "@/assets/author-fonts/DejaVuSansMono.ttf?url";
+import monoBoldUrl from "@/assets/author-fonts/DejaVuSansMono-Bold.ttf?url";
 import { exportEditedPdf, type PdfStudioField } from "./pdf-studio";
 
+export type CanvasFont = "sans" | "serif" | "mono";
+export type CanvasFonts = Record<CanvasFont, FontBytes>;
+export type CanvasMeasure = (text: string, size: number, bold: boolean, family: CanvasFont) => number;
+export const canvasFontCss: Record<CanvasFont, string> = { sans: "Studio DejaVu", serif: "Studio Serif", mono: "Studio Monospace" };
+export const canvasFontNames: Record<CanvasFont, string> = { sans: "Sans serif", serif: "Serif", mono: "Monospace" };
+export async function loadCanvasFonts(): Promise<CanvasFonts> {
+  const fetchFont = async (url: string) => {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error("Could not load document fonts.");
+    return new Uint8Array(await response.arrayBuffer());
+  };
+  const [sans, sr, sb, mr, mb] = await Promise.all([loadAuthorFonts(), fetchFont(serifUrl), fetchFont(serifBoldUrl), fetchFont(monoUrl), fetchFont(monoBoldUrl)]);
+  return { sans, serif: { regular: sr, bold: sb }, mono: { regular: mr, bold: mb } };
+}
+async function embedCanvasFonts(doc: PDFDocument, bytes: CanvasFonts) {
+  doc.registerFontkit(fontkit);
+  const pairs = await Promise.all((["sans", "serif", "mono"] as const).map(async family => {
+    const [regular, bold] = await Promise.all([
+      doc.embedFont(bytes[family].regular, { subset: true }), doc.embedFont(bytes[family].bold, { subset: true }),
+    ]);
+    return [family, { regular, bold }] as const;
+  }));
+  return Object.fromEntries(pairs) as Record<CanvasFont, typeof pairs[number][1]>;
+}
+export async function canvasMeasure(bytes: CanvasFonts): Promise<CanvasMeasure> {
+  const doc = await PDFDocument.create(), fonts = await embedCanvasFonts(doc, bytes);
+  return (s, size, bold, family) => (bold ? fonts[family].bold : fonts[family].regular).widthOfTextAtSize(s, size);
+}
 export type CanvasKind = "text" | "rectangle" | "ellipse" | "line" | "image" | "signature" | "field" | "checkbox";
 export type CanvasItem = {
   id: string; kind: CanvasKind; x: number; y: number; w: number; h: number;
   text: string; color: string; fill: string; fontSize: number; bold: boolean;
-  align: "left" | "center" | "right"; image?: string;
+  align: "left" | "center" | "right"; fontFamily: CanvasFont; underline?: boolean; textBackground?: boolean; image?: string;
 };
 export type CanvasPage = { id: string; background: string; items: CanvasItem[] };
 export type CanvasDraft = { name: string; size: "letter" | "a4"; pages: CanvasPage[] };
@@ -28,7 +60,7 @@ export function newItem(kind: CanvasKind, width: number, height: number): Canvas
   return { id: uid(), kind, x: Math.max(0, Math.min(42, width - w)), y: Math.max(0, Math.min(60, height - h)),
     w, h, text: kind === "text" ? "Type your text here" : canvasLabels[kind],
     color: "#172d3c", fill: kind === "rectangle" || kind === "ellipse" ? "#087f83" : "#ffffff",
-    fontSize: 16, bold: false, align: "left" };
+    fontSize: 16, bold: false, align: "left", fontFamily: "sans" };
 }
 export function fitItem(item: CanvasItem, width: number, height: number): CanvasItem {
   const w = Math.max(8, Math.min(width, item.w)), h = Math.max(8, Math.min(height, item.h));
@@ -51,15 +83,16 @@ export function readCanvasProject(source: string): CanvasDraft {
           !["left", "center", "right"].includes(i.align)) throw new Error("Invalid design object.");
       if (i.kind === "image" && (typeof i.image !== "string" || i.image.length > 7 * 1024 * 1024 ||
           !/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(i.image))) throw new Error("Invalid design image.");
-      return fitItem({ ...i, id: uid(), fontSize: Math.max(6, Math.min(96, i.fontSize)) }, bounds.w, bounds.h);
+      if (i.fontFamily !== undefined && !["sans", "serif", "mono"].includes(i.fontFamily)) throw new Error("Invalid font family.");
+      return fitItem({ ...i, id: uid(), fontFamily: i.fontFamily ?? "sans", fontSize: Math.max(6, Math.min(96, i.fontSize)) }, bounds.w, bounds.h);
     }) };
   });
   return { name: d.name.slice(0, 120), size: d.size, pages };
 }
-export function textLines(item: CanvasItem, measure: Measure): string[] {
-  return wrapText(item.text, Math.max(1, item.w), item.fontSize, item.bold, measure);
+export function textLines(item: CanvasItem, measure: CanvasMeasure): string[] {
+  return wrapText(item.text, Math.max(1, item.w), item.fontSize, item.bold, (s, z, b) => measure(s, z, b, item.fontFamily));
 }
-export function textOverflows(item: CanvasItem, measure: Measure): boolean {
+export function textOverflows(item: CanvasItem, measure: CanvasMeasure): boolean {
   return item.kind === "text" && textLines(item, measure).length * item.fontSize * 1.35 > item.h + .01;
 }
 function color(hex: string) {
@@ -71,12 +104,12 @@ function imageBytes(data: string) {
   if (!match) throw new Error("Use a PNG or JPEG image.");
   return { kind: match[1], bytes: Uint8Array.from(atob(match[2]), c => c.charCodeAt(0)) };
 }
-export async function exportCanvas(draft: CanvasDraft, bytes: FontBytes): Promise<Uint8Array> {
+export async function exportCanvas(draft: CanvasDraft, bytes: CanvasFonts): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
-  doc.registerFontkit(fontkit);
-  const [regular, bold] = await Promise.all([doc.embedFont(bytes.regular, { subset: true }), doc.embedFont(bytes.bold, { subset: true })]);
-  const supported = [new Set(regular.getCharacterSet()), new Set(bold.getCharacterSet())];
-  const measure: Measure = (s, size, strong) => (strong ? bold : regular).widthOfTextAtSize(s, size);
+  const fonts = await embedCanvasFonts(doc, bytes);
+  const supported = Object.fromEntries((["sans", "serif", "mono"] as const).map(f =>
+    [f, [new Set(fonts[f].regular.getCharacterSet()), new Set(fonts[f].bold.getCharacterSet())]])) as Record<CanvasFont, Set<number>[]>;
+  const measure: CanvasMeasure = (s, size, bold, family) => (bold ? fonts[family].bold : fonts[family].regular).widthOfTextAtSize(s, size);
   const size = pageSizes[draft.size], fields: PdfStudioField[] = [];
   const counts = { signature: 0, text: 0, checkbox: 0 };
   const fieldNames = new Set<string>();
@@ -86,15 +119,19 @@ export async function exportCanvas(draft: CanvasDraft, bytes: FontBytes): Promis
     for (const item of source.items) {
       const r = fitItem(item, size.w, size.h), bottom = size.h - r.y - r.h;
       if (r.kind === "text") {
-        const missing = Array.from(r.text).find(c => !/\s/u.test(c) && !supported[Number(r.bold)].has(c.codePointAt(0)!));
+        if (r.textBackground) page.drawRectangle({ x: r.x, y: bottom, width: r.w, height: r.h, color: color(r.fill) });
+        const missing = Array.from(r.text).find(c => !/\s/u.test(c) && !supported[r.fontFamily][Number(r.bold)].has(c.codePointAt(0)!));
         if (missing) throw new Error("The document font does not support “" + missing + "”. Replace it before exporting.");
         if (textOverflows(r, measure)) throw new Error("A text box overflows. Enlarge it or reduce the font size before exporting.");
         textLines(r, measure).forEach((line, i) => {
           if (!line) return;
-          const width = measure(line, r.fontSize, r.bold);
+          const width = measure(line, r.fontSize, r.bold, r.fontFamily);
           const offset = r.align === "center" ? (r.w - width) / 2 : r.align === "right" ? r.w - width : 0;
-          page.drawText(line, { x: r.x + offset, y: size.h - r.y - r.fontSize - i * r.fontSize * 1.35,
-            size: r.fontSize, font: r.bold ? bold : regular, color: color(r.color) });
+          const baseline = size.h - r.y - r.fontSize - i * r.fontSize * 1.35;
+          page.drawText(line, { x: r.x + offset, y: baseline,
+            size: r.fontSize, font: r.bold ? fonts[r.fontFamily].bold : fonts[r.fontFamily].regular, color: color(r.color) });
+          if (r.underline) page.drawLine({ start: { x: r.x + offset, y: baseline - 2 },
+            end: { x: r.x + offset + width, y: baseline - 2 }, thickness: Math.max(1, r.fontSize / 16), color: color(r.color) });
         });
       } else if (r.kind === "rectangle") {
         page.drawRectangle({ x: r.x, y: bottom, width: r.w, height: r.h, color: color(r.fill), borderColor: color(r.color), borderWidth: 1 });

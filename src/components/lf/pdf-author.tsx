@@ -1,3 +1,4 @@
+import { StudioFloatingTools } from "./studio-floating-tools";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useBlocker } from "@tanstack/react-router";
 import { ArrowDown, ArrowUp, Download, FilePenLine, FolderDown, Plus, RotateCcw, Trash2 } from "lucide-react";
@@ -128,8 +129,7 @@ export function PdfAuthor({ onOpenPdf }: { onOpenPdf: (file: File) => void }) {
         </div>) : <p>Loading document preview…</p>}
       </div>
     </section>
-    <aside className="studio-tools author-tools" aria-label="PDF authoring tools">
-      <div className="studio-tools-heading"><FilePenLine size={18}/><h2>Document tools</h2></div>
+    <StudioFloatingTools title="Document tools" icon={<FilePenLine size={18}/>} className="author-tools">
       <div className="studio-tool-section">
         <h3>Template</h3>
         <select className="author-select" value={template} onChange={e => changeTemplate(e.target.value as Template)}>
@@ -184,6 +184,6 @@ export function PdfAuthor({ onOpenPdf }: { onOpenPdf: (file: File) => void }) {
         <p className="studio-hint">Signature boxes become unsigned PDF fields. Save or download a copy to keep your work.</p>
         <div aria-live="polite">{busy && <p>Preparing PDF…</p>}{message && <p className="studio-success">{message}</p>}{error && <p role="alert" className="studio-error">{error}</p>}</div>
       </div>
-    </aside>
+    </StudioFloatingTools>
   </div>;
 }

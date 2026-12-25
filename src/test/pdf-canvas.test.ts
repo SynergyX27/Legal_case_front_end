@@ -3,14 +3,18 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { PDFDocument } from "pdf-lib";
-import { authorMeasure } from "../lib/pdf-author";
-import { blankCanvas, blankPage, exportCanvas, fitItem, newItem, pageSizes, readCanvasProject, textOverflows } from "../lib/pdf-canvas";
+import { blankCanvas, blankPage, canvasMeasure, exportCanvas, fitItem, newItem, pageSizes, readCanvasProject, textOverflows } from "../lib/pdf-canvas";
 import { inspectPdf } from "../lib/pdf-studio";
 
 async function fonts() {
   const path = resolve(process.cwd(), "src/assets/author-fonts");
-  return { regular: new Uint8Array(await readFile(resolve(path, "DejaVuSans.ttf"))),
-    bold: new Uint8Array(await readFile(resolve(path, "DejaVuSans-Bold.ttf"))) };
+  const pair = async (regular: string, bold: string) => ({
+    regular: new Uint8Array(await readFile(resolve(path, regular))),
+    bold: new Uint8Array(await readFile(resolve(path, bold))),
+  });
+  return { sans: await pair("DejaVuSans.ttf", "DejaVuSans-Bold.ttf"),
+    serif: await pair("DejaVuSerif.ttf", "DejaVuSerif-Bold.ttf"),
+    mono: await pair("DejaVuSansMono.ttf", "DejaVuSansMono-Bold.ttf") };
 }
 describe("free-form PDF canvas", () => {
   it("starts with a blank page and round-trips editable designs", () => {
@@ -38,7 +42,7 @@ describe("free-form PDF canvas", () => {
     expect((await inspectPdf(bytes)).fields.map(f => f.kind).sort()).toEqual(["checkbox", "signature", "text"]);
   }, 30000);
   it("prevents exporting clipped text", async () => {
-    const f = await fonts(), measure = await authorMeasure(f);
+    const f = await fonts(), measure = await canvasMeasure(f);
     const d = blankCanvas(), r = { ...newItem("text", 612, 792), h: 12, text: "A long text box. ".repeat(50) };
     d.pages[0].items = [r];
     expect(textOverflows(r, measure)).toBe(true);

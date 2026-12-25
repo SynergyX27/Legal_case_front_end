@@ -16,3 +16,7 @@
 .canvas-project-save { display: inline-flex; align-items: center; gap: 6px; margin: 7px 0; font-size: 12px; color: #2589c4; }
 .canvas-sheet foreignObject textarea { display: block; box-sizing: border-box; }
 .canvas-empty-hint { text-align: center; font-size: 12px; color: #64748b; margin: 0 0 12px; }
+@font-face { font-family: "Studio Serif"; src: url("../../assets/author-fonts/DejaVuSerif.ttf") format("truetype"); font-weight: 400; }
+@font-face { font-family: "Studio Serif"; src: url("../../assets/author-fonts/DejaVuSerif-Bold.ttf") format("truetype"); font-weight: 700; }
+@font-face { font-family: "Studio Monospace"; src: url("../../assets/author-fonts/DejaVuSansMono.ttf") format("truetype"); font-weight: 400; }
+@font-face { font-family: "Studio Monospace"; src: url("../../assets/author-fonts/DejaVuSansMono-Bold.ttf") format("truetype"); font-weight: 700; }

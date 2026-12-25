@@ -1,16 +1,18 @@
+import { StudioFloatingTools } from "./studio-floating-tools";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useBlocker } from "@tanstack/react-router";
 import {
   ArrowDown, ArrowUp, CheckSquare, Circle, Copy, Download, FilePlus2, FolderDown, Image, Layers, Minus,
-  MousePointer2, PenLine, Plus, Redo2, Square, Trash2, Type, Undo2, FolderOpen, Save,
+  MousePointer2, PenLine, Plus, Redo2, Square, Trash2, Type, Undo2, FolderOpen, Save, Heading1, Heading2,
+  AlignHorizontalJustifyCenter, AlignHorizontalJustifyStart, AlignHorizontalJustifyEnd,
+  AlignVerticalJustifyCenter, AlignVerticalJustifyStart, AlignVerticalJustifyEnd,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
-import { authorMeasure, loadAuthorFonts, type FontBytes, type Measure } from "@/lib/pdf-author";
 import {
-  blankCanvas, blankPage, canvasLabels, exportCanvas, fitItem, newItem, pageSizes, readCanvasProject, textLines, textOverflows, uid,
-  type CanvasDraft, type CanvasItem, type CanvasKind,
+  blankCanvas, blankPage, canvasLabels, canvasFontNames, canvasFontCss, canvasMeasure, loadCanvasFonts, exportCanvas, fitItem, newItem, pageSizes, readCanvasProject, textLines, textOverflows, uid,
+  type CanvasDraft, type CanvasItem, type CanvasKind, type CanvasFont, type CanvasFonts, type CanvasMeasure,
 } from "@/lib/pdf-canvas";
 import "./pdf-canvas-designer.css";
 
@@ -22,13 +24,14 @@ const tools = [
 type History = { present: CanvasDraft; past: CanvasDraft[]; future: CanvasDraft[] };
 type Drag = { id: string; page: string; x: number; y: number; item: CanvasItem; base: CanvasDraft; next: CanvasDraft; resize: boolean };
 
-function ItemArt({ item: r, measure }: { item: CanvasItem; measure: Measure }) {
+function ItemArt({ item: r, measure }: { item: CanvasItem; measure: CanvasMeasure }) {
   const common = { stroke: r.color, strokeWidth: 1, fill: r.fill };
-  if (r.kind === "text") return <g>{textLines(r, measure).map((line, i) => {
-    const width = measure(line, r.fontSize, r.bold);
+  if (r.kind === "text") return <g>{r.textBackground && <rect x={r.x} y={r.y} width={r.w} height={r.h} fill={r.fill}/>}
+    {textLines(r, measure).map((line, i) => {
+    const width = measure(line, r.fontSize, r.bold, r.fontFamily);
     const offset = r.align === "center" ? (r.w - width) / 2 : r.align === "right" ? r.w - width : 0;
     return (i + 1) * r.fontSize * 1.35 <= r.h + .01 && <text key={i} x={r.x + offset} y={r.y + r.fontSize + i * r.fontSize * 1.35}
-      fontSize={r.fontSize} fontWeight={r.bold ? 700 : 400} fill={r.color}>{line}</text>;
+      fontSize={r.fontSize} fontFamily={canvasFontCss[r.fontFamily]} textDecoration={r.underline ? "underline" : undefined} fontWeight={r.bold ? 700 : 400} fill={r.color}>{line}</text>;
   })}</g>;
   if (r.kind === "rectangle") return <rect x={r.x} y={r.y} width={r.w} height={r.h} {...common}/>;
   if (r.kind === "ellipse") return <ellipse cx={r.x + r.w / 2} cy={r.y + r.h / 2} rx={r.w / 2} ry={r.h / 2} {...common}/>;
@@ -47,8 +50,8 @@ export function PdfCanvasDesigner({ active, onOpenPdf }: { active: boolean; onOp
   const [pageId, setPageId] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
   const [inline, setInline] = useState<string | null>(null);
-  const [fonts, setFonts] = useState<FontBytes | null>(null);
-  const [measure, setMeasure] = useState<Measure | null>(null);
+  const [fonts, setFonts] = useState<CanvasFonts | null>(null);
+  const [measure, setMeasure] = useState<CanvasMeasure | null>(null);
   const [dirty, setDirty] = useState(false);
   const dirtyRef = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -66,7 +69,7 @@ export function PdfCanvasDesigner({ active, onOpenPdf }: { active: boolean; onOp
   const item = page.items.find(i => i.id === selected);
   useEffect(() => {
     let live = true;
-    loadAuthorFonts().then(async f => ({ f, m: await authorMeasure(f) })).then(({ f, m }) => {
+    loadCanvasFonts().then(async f => ({ f, m: await canvasMeasure(f) })).then(({ f, m }) => {
       if (live) { setFonts(f); setMeasure(() => m); }
     }).catch(() => { if (live) setError("Could not load document fonts. Refresh to retry."); });
     return () => { live = false; };
@@ -118,11 +121,11 @@ export function PdfCanvasDesigner({ active, onOpenPdf }: { active: boolean; onOp
       return { ...p, items };
     }));
   }
-  function add(kind: CanvasKind, image?: string) {
+  function add(kind: CanvasKind, image?: string, preset?: Partial<CanvasItem>) {
     if (page.items.length >= 150) { setError("This page has reached the 150 object limit."); return; }
     const next = newItem(kind, size.w, size.h);
     const offset = (page.items.length % 7) * 12;
-    const placed = fitItem({ ...next, x: next.x + offset, y: next.y + offset, image }, size.w, size.h);
+    const placed = fitItem({ ...next, x: next.x + offset, y: next.y + offset, image, ...preset }, size.w, size.h);
     commit(d => updatePage(d, p => ({ ...p, items: [...p.items, placed] }))); setSelected(placed.id);
   }
   function addPage() {
@@ -218,6 +221,8 @@ export function PdfCanvasDesigner({ active, onOpenPdf }: { active: boolean; onOp
   return <div className="studio-workspace canvas-workspace">
     <section className="studio-editor-panel">
       <div className="canvas-palette" aria-label="Add objects">
+        <button onClick={() => add("text", undefined, { text: "Heading", fontSize: 32, bold: true, h: 65 })}><Heading1 size={17}/> Heading</button>
+        <button onClick={() => add("text", undefined, { text: "Subheading", fontSize: 22, bold: true, h: 48 })}><Heading2 size={17}/> Subheading</button>
         {tools.map(({ kind, icon: Icon }) => <button key={kind} type="button" onClick={() => kind === "image" ? upload.current?.click() : add(kind)}>
           <Icon size={17}/>{canvasLabels[kind]}
         </button>)}
@@ -256,7 +261,7 @@ export function PdfCanvasDesigner({ active, onOpenPdf }: { active: boolean; onOp
             onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
             <textarea autoFocus aria-label="Edit text on page" value={item.text}
               style={{ width: "100%", height: "100%", resize: "none", background: "#ffffffee", color: item.color,
-                fontFamily: "Studio DejaVu", fontSize: item.fontSize, fontWeight: item.bold ? 700 : 400,
+                fontFamily: canvasFontCss[item.fontFamily], textDecoration: item.underline ? "underline" : undefined, fontSize: item.fontSize, fontWeight: item.bold ? 700 : 400,
                 textAlign: item.align, lineHeight: 1.35, padding: 0, border: "1px solid #2589c4" }}
               onChange={e => changeItem({ text: e.target.value })} onBlur={() => setInline(null)}
               onKeyDown={e => { if (e.key === "Escape") { e.stopPropagation(); setInline(null); } }}/>
@@ -274,8 +279,7 @@ export function PdfCanvasDesigner({ active, onOpenPdf }: { active: boolean; onOp
         </div>
       </div>
     </section>
-    <aside className="studio-tools canvas-inspector">
-      <div className="studio-tools-heading"><MousePointer2 size={18}/><h2>Design tools</h2></div>
+    <StudioFloatingTools title="Design tools" icon={<MousePointer2 size={18}/>} className="canvas-inspector">
       <div className="studio-tool-section">
         <h3>Document</h3>
         <div className="author-actions">
@@ -305,14 +309,25 @@ export function PdfCanvasDesigner({ active, onOpenPdf }: { active: boolean; onOp
         {item.kind === "text" && <>
           <button className="canvas-project-save" onClick={() => setInline(item.id)}><PenLine size={15}/> Edit on page</button>
           <label className="studio-field">Text<textarea ref={textInput} className="canvas-text-input" value={item.text} maxLength={12000} onChange={e => changeItem({ text: e.target.value })}/></label>
+          <label className="studio-field">Font family<select className="author-select" value={item.fontFamily}
+            onChange={e => changeItem({ fontFamily: e.target.value as CanvasFont })}>
+            {(Object.keys(canvasFontNames) as CanvasFont[]).map(f => <option key={f} value={f}>{canvasFontNames[f]}</option>)}
+          </select></label>
           <label className="studio-field">Font size<Input type="number" min={6} max={96} value={item.fontSize} onChange={e => changeItem({ fontSize: Math.max(6, Math.min(96, Number(e.target.value) || 6)) })}/></label>
           <label className="studio-field">Alignment<select className="author-select" value={item.align} onChange={e => changeItem({ align: e.target.value as CanvasItem["align"] })}>
             <option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select></label>
           <label className="author-color">Bold<input type="checkbox" checked={item.bold} onChange={e => changeItem({ bold: e.target.checked })}/></label>
+          <label className="author-color">Underline<input type="checkbox" checked={!!item.underline} onChange={e => changeItem({ underline: e.target.checked })}/></label>
           {measure && textOverflows(item, measure) && <p className="studio-error">Enlarge this text box or reduce the font size.</p>}
         </>}
         {["text", "rectangle", "ellipse", "line"].includes(item.kind) && <label className="author-color">{item.kind === "text" ? "Text color" : "Border / line color"}<input type="color" value={item.color} onChange={e => changeItem({ color: e.target.value })}/></label>}
         {["rectangle", "ellipse"].includes(item.kind) && <label className="author-color">Fill color<input type="color" value={item.fill} onChange={e => changeItem({ fill: e.target.value })}/></label>}
+        {item.kind === "text" && <>
+          <label className="author-color">Text box background<input type="checkbox" checked={!!item.textBackground}
+            onChange={e => changeItem({ textBackground: e.target.checked })}/></label>
+          {item.textBackground && <label className="author-color">Background color<input type="color" value={item.fill}
+            onChange={e => changeItem({ fill: e.target.value })}/></label>}
+        </>}
         {["signature", "field", "checkbox"].includes(item.kind) && <label className="studio-field">Field name
           <Input maxLength={60} value={item.text} onChange={e => changeItem({ text: e.target.value })}/></label>}
         <div className="canvas-numbers">
@@ -320,6 +335,15 @@ export function PdfCanvasDesigner({ active, onOpenPdf }: { active: boolean; onOp
             <Input type="number" value={Math.round(item[k])} onChange={e => changeItem({ [k]: Number(e.target.value) || 0 })}/></label>)}
         </div>
         <div className="author-actions"><button onClick={() => layer(1)}><ArrowUp size={15}/> Forward</button><button onClick={() => layer(-1)}><ArrowDown size={15}/> Back</button></div>
+        <p className="studio-hint">Align to page</p>
+        <div className="office-style-buttons">
+          {([
+            ["Left", AlignHorizontalJustifyStart, { x: 0 }], ["Horizontal center", AlignHorizontalJustifyCenter, { x: (size.w - item.w) / 2 }],
+            ["Right", AlignHorizontalJustifyEnd, { x: size.w - item.w }], ["Top", AlignVerticalJustifyStart, { y: 0 }],
+            ["Vertical center", AlignVerticalJustifyCenter, { y: (size.h - item.h) / 2 }], ["Bottom", AlignVerticalJustifyEnd, { y: size.h - item.h }],
+          ] as const).map(([label, Icon, patch]) => <button key={label} title={label} aria-label={"Align to page " + label}
+            onClick={() => changeItem(patch)}><Icon size={16}/></button>)}
+        </div>
       </div>}
       <div className="studio-tool-section">
         <h3><Layers size={16}/> Layers</h3>
@@ -337,6 +361,6 @@ export function PdfCanvasDesigner({ active, onOpenPdf }: { active: boolean; onOp
         <p className="studio-hint">Double-click text to edit it on the page. Drag objects to move them and use the corner handle to resize. Download the editable design to continue later.</p>
         <div aria-live="polite">{busy && <p>Preparing PDF…</p>}{message && <p className="studio-success">{message}</p>}{error && <p role="alert" className="studio-error">{error}</p>}</div>
       </div>
-    </aside>
+    </StudioFloatingTools>
   </div>;
 }

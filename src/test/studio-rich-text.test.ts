@@ -16,3 +16,11 @@ describe("studio rich text", () => {
     expect(JSON.stringify(blocks)).not.toContain("bad()");
   });
 });
+
+it("preserves font, size, colors and ordered lists", () => {
+  const root = document.createElement("div");
+  root.innerHTML = '<ol><li><span style="font-family: Georgia; font-size: 18pt; color: #123456; background-color: #fff2a8">Terms</span></li></ol>';
+  const [p] = readStudioParagraphs(root);
+  expect(p.numbered).toBe(true);
+  expect(p.runs[0]).toMatchObject({ text: "Terms", font: "Georgia", size: 18, color: "123456", highlight: "FFF2A8" });
+});

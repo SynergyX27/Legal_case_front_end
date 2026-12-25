@@ -1,6 +1,9 @@
 import type { StudioParagraph } from "./studio-rich-text";
+import { argb, cellStyle, textStyle, type OfficeTextStyle, type SheetStyles, type SlideElement } from "./studio-office-style";
 export type StudioKind = "word" | "excel" | "powerpoint";
-export type Slide = { title: string; body: string };
+export type Slide = { title: string; body: string; background?: string; titleStyle?: OfficeTextStyle; bodyStyle?: OfficeTextStyle; elements?: SlideElement[] };
+export const slideTitleStyle = () => textStyle({ size: 32, bold: true, color: "#123047" });
+export const slideBodyStyle = () => textStyle({ size: 22 });
 export const formats = {
   word: { extension: "docx", mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
   excel: { extension: "xlsx", mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
@@ -67,22 +70,32 @@ export function cellValue(rows: string[][], row: number, col: number, seen = new
 }
 
 export async function makeOfficeFile(input: {
-  kind: StudioKind; name: string; word: string; rows: string[][]; slides: Slide[]; paragraphs?: StudioParagraph[];
+  kind: StudioKind; name: string; word: string; rows: string[][]; slides: Slide[]; paragraphs?: StudioParagraph[]; sheetStyles?: SheetStyles; columnWidths?: Record<number, number>; wordTitleStyle?: OfficeTextStyle;
 }): Promise<File> {
   const { kind } = input;
   const format = formats[kind];
   let blob: Blob;
   if (kind === "word") {
-    const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType } = await import("docx");
-    const doc = new Document({ sections: [{ children: [
-      new Paragraph({ text: input.name, heading: HeadingLevel.TITLE }),
+    const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, LevelFormat } = await import("docx");
+    const doc = new Document({ numbering: { config: [{ reference: "studio-numbered", levels: [{
+      level: 0, format: LevelFormat.DECIMAL, text: "%1.", alignment: AlignmentType.LEFT,
+    }] }] }, sections: [{ children: [
+      new Paragraph({ heading: HeadingLevel.TITLE, children: [new TextRun({
+        text: input.name, font: input.wordTitleStyle?.font, size: input.wordTitleStyle ? input.wordTitleStyle.size * 2 : undefined,
+        color: input.wordTitleStyle?.color.replace("#", ""), bold: input.wordTitleStyle?.bold,
+        italics: input.wordTitleStyle?.italic, underline: input.wordTitleStyle?.underline ? {} : undefined,
+      })], alignment: input.wordTitleStyle?.align === "center" ? AlignmentType.CENTER :
+        input.wordTitleStyle?.align === "right" ? AlignmentType.RIGHT : AlignmentType.LEFT }),
       ...(input.paragraphs ?? input.word.split("\n").map(text => ({ runs: [{ text }] } as StudioParagraph))).map(p => new Paragraph({
         children: p.runs.map(run => new TextRun({
           text: run.text, bold: run.bold, italics: run.italic,
-          underline: run.underline ? {} : undefined,
+          underline: run.underline ? {} : undefined, color: run.color, font: run.font,
+          size: run.size ? Math.round(run.size * 2) : undefined,
+          shading: run.highlight ? { fill: run.highlight } : undefined,
         })),
         heading: p.heading === 1 ? HeadingLevel.HEADING_1 : p.heading === 2 ? HeadingLevel.HEADING_2 : undefined,
         bullet: p.bullet ? { level: 0 } : undefined,
+        numbering: p.numbered ? { reference: "studio-numbered", level: 0 } : undefined,
         alignment: p.alignment === "center" ? AlignmentType.CENTER : p.alignment === "right" ? AlignmentType.RIGHT : AlignmentType.LEFT,
         spacing: { after: 120 },
       })),
@@ -99,10 +112,18 @@ export async function makeOfficeFile(input: {
         if (calculated.startsWith("#")) throw new Error(`Invalid formula in ${columnName(col)}${r + 1}. Correct it before exporting.`);
         cell.value = { formula: value.slice(1), result: Number(calculated) };
       } else cell.value = value.trim() !== "" && Number.isFinite(Number(value)) ? Number(value) : value;
-      if (r === 0) cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
-      if (r === 0) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF145C66" } };
+      const style = cellStyle(input.sheetStyles ?? {}, r, col);
+      cell.font = { name: style.font, size: style.size, bold: style.bold, italic: style.italic,
+        underline: style.underline ? "single" : undefined, color: { argb: argb(style.color ?? "#243B4C") } };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: argb(style.fill ?? "#FFFFFF") } };
+      cell.alignment = { horizontal: style.align ?? "left" };
+      cell.numFmt = style.format ?? "General";
+      if (style.border) {
+        const side = { style: "thin" as const, color: { argb: "FF94A3B8" } };
+        cell.border = { top: side, bottom: side, left: side, right: side };
+      }
     }));
-    for (let c = 1; c <= (input.rows[0]?.length ?? 0); c++) sheet.getColumn(c).width = 23;
+    for (let c = 1; c <= (input.rows[0]?.length ?? 0); c++) sheet.getColumn(c).width = input.columnWidths?.[c - 1] ?? 23;
     const bytes = await workbook.xlsx.writeBuffer();
     blob = new Blob([new Uint8Array(bytes)], { type: format.mime });
   } else {
@@ -112,9 +133,20 @@ export async function makeOfficeFile(input: {
     ppt.author = "LegalFlow";
     input.slides.forEach(s => {
       const slide = ppt.addSlide();
-      slide.background = { color: "F2F7F7" };
-      slide.addText(s.title, { x: 0.7, y: 0.6, w: 11.9, h: 1.1, fontSize: 32, bold: true, color: "123047" });
-      slide.addText(s.body, { x: 0.7, y: 2, w: 11.9, h: 4.5, fontSize: 22, color: "243B4C", breakLine: false });
+      slide.background = { color: (s.background ?? "#F2F7F7").replace("#", "") };
+      const options = (style: OfficeTextStyle) => ({
+        fontFace: style.font, fontSize: style.size, bold: style.bold, italic: style.italic,
+        underline: style.underline ? { style: "sng" as const } : undefined, color: style.color.replace("#", ""), align: style.align,
+      });
+      slide.addText(s.title, { x: .7, y: .6, w: 11.9, h: 1.1, ...options(s.titleStyle ?? slideTitleStyle()) });
+      slide.addText(s.body, { x: .7, y: 2, w: 11.9, h: 4.5, ...options(s.bodyStyle ?? slideBodyStyle()) });
+      for (const element of s.elements ?? []) {
+        const box = { x: element.x, y: element.y, w: element.w, h: element.h };
+        if (element.kind === "text") slide.addText(element.text, { ...box, ...options(element.style) });
+        else slide.addShape(element.kind === "rectangle" ? ppt.ShapeType.rect : ppt.ShapeType.ellipse, {
+          ...box, fill: { color: element.fill.replace("#", "") }, line: { color: element.style.color.replace("#", "") },
+        });
+      }
     });
     const result = await ppt.write({ outputType: "blob" });
     if (!(result instanceof Blob)) throw new Error("Could not create the presentation.");

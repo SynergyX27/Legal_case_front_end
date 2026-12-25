@@ -1,8 +1,13 @@
+import { StudioFloatingTools } from "./studio-floating-tools";
+import { OfficeStyleTools } from "./office-style-tools";
+import { StudioSlideCanvas } from "./studio-slide-canvas";
+import { studioFonts, type StudioFont } from "@/lib/studio-rich-text";
+import { cellStyle, formatCellDisplay, officeCss, textStyle, type CellStyle, type SheetStyles, type OfficeTextStyle, type SlideElement } from "@/lib/studio-office-style";
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   AlignCenter, AlignLeft, AlignRight, ArrowLeft, Bold, ChevronLeft, ChevronRight,
-  Download, ExternalLink, FileSpreadsheet, FileText, FolderDown, Italic, List,
+  Download, ExternalLink, FileSpreadsheet, FileText, FolderDown, Italic, List, ListOrdered,
   Minus, Plus, Presentation, Printer, RotateCcw, Type, Underline, Undo2, Redo2,
   SlidersHorizontal, Save, Trash2, FileUp, FilePenLine,
 } from "lucide-react";
@@ -14,7 +19,7 @@ import { api } from "@/lib/api";
 import { createMicrosoftCopy, microsoftConfigured, prepareMicrosoft } from "@/lib/microsoft-studio";
 import { can } from "@/lib/access";
 import { useMe } from "@/lib/store";
-import { cellValue, columnName, formats, makeOfficeFile, sampleWord, sampleRows, sampleSlides, type StudioKind } from "@/lib/document-studio";
+import { cellValue, columnName, formats, makeOfficeFile, sampleWord, sampleRows, sampleSlides, slideTitleStyle, slideBodyStyle, type Slide, type StudioKind } from "@/lib/document-studio";
 import { plainParagraphs, readStudioParagraphs, type StudioParagraph } from "@/lib/studio-rich-text";
 import "./document-studio.css";
 import { PdfStudio } from "./pdf-studio";
@@ -59,32 +64,53 @@ function ToolButton({ label, children, onClick, active = false }: {
     onMouseDown={(e: MouseEvent) => e.preventDefault()} onClick={onClick}>{children}</button>;
 }
 
-function PrintContent({ kind, name, paragraphs, rows, slides }: {
+function PrintContent({ kind, name, paragraphs, rows, slides, sheetStyles, wordTitleStyle }: {
   kind: StudioKind; name: string; paragraphs: StudioParagraph[]; rows: string[][]; slides: typeof sampleSlides;
+  sheetStyles: SheetStyles; wordTitleStyle: OfficeTextStyle;
 }) {
   return createPortal(<div className="studio-print">
-    <h1>{name}</h1>
+    {kind !== "powerpoint" && <h1 style={kind === "word" ? officeCss(wordTitleStyle) : undefined}>{name}</h1>}
     {kind === "word" && paragraphs.map((p, i) => <p key={i} style={{
       textAlign: p.alignment, fontSize: p.heading === 1 ? "1.5em" : p.heading === 2 ? "1.2em" : undefined,
       fontWeight: p.heading ? 700 : undefined,
-    }}>{p.bullet && "• "}{p.runs.map((r, j) => <span key={j} style={{
+    }}>{p.bullet && "• "}{p.numbered && "1. "}{p.runs.map((r, j) => <span key={j} style={{
       fontWeight: r.bold ? 700 : undefined, fontStyle: r.italic ? "italic" : undefined,
-      textDecoration: r.underline ? "underline" : undefined,
+      textDecoration: r.underline ? "underline" : undefined, color: r.color ? "#" + r.color : undefined,
+      backgroundColor: r.highlight ? "#" + r.highlight : undefined, fontFamily: r.font, fontSize: r.size ? r.size + "pt" : undefined,
     }}>{r.text}</span>)}</p>)}
     {kind === "excel" && <table><tbody>{rows.map((row, r) => <tr key={r}>{row.map((_, c) =>
-      <td key={c}>{cellValue(rows, r, c)}</td>)}</tr>)}</tbody></table>}
-    {kind === "powerpoint" && slides.map((s, i) => <section key={i} className="studio-print-slide"><h2>{s.title}</h2><p>{s.body}</p></section>)}
+      <td key={c} style={{ ...officeCss(cellStyle(sheetStyles, r, c)), background: cellStyle(sheetStyles, r, c).fill,
+        border: cellStyle(sheetStyles, r, c).border ? "1px solid #94A3B8" : undefined }}>{formatCellDisplay(cellValue(rows, r, c), cellStyle(sheetStyles, r, c).format)}</td>)}</tr>)}</tbody></table>}
+    {kind === "powerpoint" && slides.map((s, i) => <section key={i} className="studio-print-slide" style={{ background: s.background ?? "#F2F7F7" }}>
+      <h2 style={officeCss(s.titleStyle ?? slideTitleStyle())}>{s.title}</h2><p style={officeCss(s.bodyStyle ?? slideBodyStyle())}>{s.body}</p>
+      {(s.elements ?? []).map(el => <div key={el.id} style={{ ...officeCss(el.style), position: "absolute",
+        left: el.x / 13.333 * 100 + "%", top: el.y / 7.5 * 100 + "%", width: el.w / 13.333 * 100 + "%",
+        height: el.h / 7.5 * 100 + "%", background: el.kind === "text" ? undefined : el.fill,
+        border: el.kind === "text" ? undefined : "1px solid " + el.style.color,
+        borderRadius: el.kind === "ellipse" ? "50%" : undefined }}>{el.kind === "text" ? el.text : ""}</div>)}
+    </section>)}
   </div>, document.body);
 }
 
 export function DocumentStudio() {
   const me = useMe();
   const [kind, setKind] = useState<StudioKind>("word");
-  const [mode, setMode] = useState<"office" | "pdf" | "author" | "canvas">(() => new URLSearchParams(window.location.search).has("pdf") ? "pdf" : "office");
+  const [mode, setMode] = useState<"office" | "pdf" | "author" | "canvas">(() => new URLSearchParams(window.location.search).has("pdf") ? "pdf" : "canvas");
   const [createdPdf, setCreatedPdf] = useState<File | null>(null);
   const [names, setNames] = useState(defaultNames);
   const [paragraphs, setParagraphs] = useState(() => plainParagraphs(sampleWord));
   const [rows, setRows] = useState(() => sampleRows.map(r => [...r]));
+  const [sheetStyles, setSheetStyles] = useState<SheetStyles>({});
+  const [columnWidths, setColumnWidths] = useState<Record<number, number>>({});
+  const [cell, setCell] = useState({ row: 0, col: 0 });
+  const [editingCell, setEditingCell] = useState<string | null>(null);
+  const [cellScope, setCellScope] = useState<"cell" | "row" | "column">("cell");
+  const [slideTarget, setSlideTarget] = useState("title");
+  const [wordFont, setWordFont] = useState<StudioFont>("Arial");
+  const [wordSize, setWordSize] = useState(12);
+  const [wordColor, setWordColor] = useState("#243B4C");
+  const [wordHighlight, setWordHighlight] = useState("#FFF2A8");
+  const [wordTitleStyle, setWordTitleStyle] = useState<OfficeTextStyle>(() => textStyle({ size: 26, bold: true, color: "#123047" }));
   const [slides, setSlides] = useState(() => sampleSlides.map(s => ({ ...s })));
   const [slide, setSlide] = useState(0);
   const [revision, setRevision] = useState(0);
@@ -120,7 +146,7 @@ export function DocumentStudio() {
   if (!allowed) return <p>Document Studio is available to authorized office owners.</p>;
 
   const word = paragraphs.map(p => p.runs.map(r => r.text).join("")).join("\n");
-  const makeFile = () => makeOfficeFile({ kind, name: names[kind].trim(), word, paragraphs, rows, slides });
+  const makeFile = () => makeOfficeFile({ kind, name: names[kind].trim(), word, paragraphs, rows, slides, sheetStyles, columnWidths, wordTitleStyle });
   function changeKind(next: StudioKind) {
     setMode("office"); setKind(next); setMessage(""); setError(""); setConfirmReset(false); setOfficeLink(null);
   }
@@ -156,9 +182,9 @@ export function DocumentStudio() {
     finally { setBusy(false); }
   }
   function reset() {
-    if (kind === "word") { selectionRange.current = null; setParagraphs(plainParagraphs(sampleWord)); setRevision(n => n + 1); }
-    if (kind === "excel") setRows(sampleRows.map(r => [...r]));
-    if (kind === "powerpoint") { setSlides(sampleSlides.map(s => ({ ...s }))); setSlide(0); }
+    if (kind === "word") { selectionRange.current = null; setParagraphs(plainParagraphs(sampleWord)); setWordTitleStyle(textStyle({ size: 26, bold: true, color: "#123047" })); setRevision(n => n + 1); }
+    if (kind === "excel") { setRows(sampleRows.map(r => [...r])); setSheetStyles({}); setColumnWidths({}); setCell({ row: 0, col: 0 }); }
+    if (kind === "powerpoint") { setSlides(sampleSlides.map(s => ({ ...s }))); setSlide(0); setSlideTarget("title"); }
     setNames(n => ({ ...n, [kind]: defaultNames[kind] }));
     setConfirmReset(false); setMessage("Sample restored."); setError(""); setOfficeLink(null);
   }
@@ -175,15 +201,77 @@ export function DocumentStudio() {
     setMarks({ bold: document.queryCommandState("bold"), italic: document.queryCommandState("italic"), underline: document.queryCommandState("underline") });
     setMessage("");
   }
-  function updateSlide(field: "title" | "body", value: string) {
-    setSlides(old => old.map((s, i) => i === slide ? { ...s, [field]: value } : s));
+  function wordStyle(style: Partial<CSSStyleDeclaration>) {
+    if (!editor.current) return;
+    const range = selectionRange.current?.cloneRange();
+    if (!range || !editor.current.contains(range.commonAncestorContainer)) {
+      setError("Select text in the Word document first."); return;
+    }
+    editor.current.focus();
+    if (range.collapsed) {
+      let node: Node | null = range.startContainer;
+      if (node.nodeType === Node.TEXT_NODE) node = node.parentElement;
+      const block = node instanceof Element ? node.closest("p,div,h1,h2,h3,li") : null;
+      if (!block || !editor.current.contains(block)) { setError("Select text in the Word document first."); return; }
+      range.selectNodeContents(block);
+    }
+    const selection = window.getSelection();
+    if (!selection) return;
+    const span = document.createElement("span");
+    Object.assign(span.style, style);
+    span.dataset["studioMark"] = crypto.randomUUID();
+    span.appendChild(range.cloneContents());
+    for (const child of span.querySelectorAll<HTMLElement>("*")) Object.assign(child.style, style);
+    selection.removeAllRanges(); selection.addRange(range);
+    document.execCommand("insertHTML", false, span.outerHTML);
+    const inserted = editor.current.querySelector<HTMLElement>('[data-studio-mark="' + span.dataset["studioMark"] + '"]');
+    if (inserted) {
+      inserted.removeAttribute("data-studio-mark");
+      const next = document.createRange(); next.selectNodeContents(inserted);
+      selection.removeAllRanges(); selection.addRange(next); selectionRange.current = next.cloneRange();
+    }
+    setParagraphs(readStudioParagraphs(editor.current)); setError("");
+  }
+  function styleCells(patch: CellStyle) {
+    setSheetStyles(old => {
+      const next = { ...old };
+      rows.forEach((row, r) => row.forEach((_, c) => {
+        if ((cellScope === "cell" && r === cell.row && c === cell.col) ||
+            (cellScope === "row" && r === cell.row) || (cellScope === "column" && c === cell.col)) {
+          const key = r + ":" + c; next[key] = { ...next[key], ...patch };
+        }
+      }));
+      return next;
+    });
+  }
+  function updateSlide(patch: Partial<Slide>) {
+    setSlides(old => old.map((s, i) => i === slide ? { ...s, ...patch } : s));
+  }
+  const currentSlide = slides[slide];
+  const currentElement = currentSlide.elements?.find(e => e.id === slideTarget);
+  const selectedSlideStyle = slideTarget === "title" ? currentSlide.titleStyle ?? slideTitleStyle()
+    : slideTarget === "body" ? currentSlide.bodyStyle ?? slideBodyStyle() : currentElement?.style ?? slideBodyStyle();
+  function styleSlide(patch: Partial<OfficeTextStyle>) {
+    const style = { ...selectedSlideStyle, ...patch };
+    if (slideTarget === "title") updateSlide({ titleStyle: style });
+    else if (slideTarget === "body") updateSlide({ bodyStyle: style });
+    else updateSlide({ elements: (currentSlide.elements ?? []).map(e => e.id === slideTarget ? { ...e, style } : e) });
+  }
+  function addElement(kind: SlideElement["kind"]) {
+    const id = crypto.randomUUID();
+    const element: SlideElement = { id, kind, text: kind === "text" ? "New text box" : "",
+      x: 2, y: 2, w: 3, h: 1.1, fill: "#D7E8EA", style: textStyle({ size: 18 }) };
+    updateSlide({ elements: [...(currentSlide.elements ?? []), element] }); setSlideTarget(id);
+  }
+  function updateElement(patch: Partial<SlideElement>) {
+    updateSlide({ elements: (currentSlide.elements ?? []).map(e => e.id === slideTarget ? { ...e, ...patch } : e) });
   }
   function addSlide() {
-    setSlides(old => [...old, { title: "New slide", body: "" }]); setSlide(slides.length);
+    setSlides(old => [...old, { title: "New slide", body: "" }]); setSlide(slides.length); setSlideTarget("title");
   }
   function removeSlide() {
     if (slides.length < 2) return;
-    setSlides(old => old.filter((_, i) => i !== slide)); setSlide(Math.max(0, slide - 1));
+    setSlides(old => old.filter((_, i) => i !== slide)); setSlide(Math.max(0, slide - 1)); setSlideTarget("title");
   }
 
   return <main className="studio-shell">
@@ -194,18 +282,18 @@ export function DocumentStudio() {
         <p>Create and prepare documents in your workspace.</p>
       </div>
       <div className="studio-type-switch" aria-label="File type">
+        <button type="button" aria-pressed={mode === "canvas"} disabled={busy} onClick={() => setMode("canvas")}>
+          <FilePenLine size={18} color="#087f83"/> Create PDF
+        </button>
+        <button type="button" aria-pressed={mode === "pdf"} disabled={busy} onClick={() => setMode("pdf")}>
+          <FileUp size={18} color="#c34d48"/> PDF editor
+        </button>
         {choices.map(({ id, label, icon: Icon, color }) => <button type="button" key={id}
           disabled={busy} aria-pressed={mode === "office" && kind === id} onClick={() => changeKind(id)}>
           <Icon size={18} color={color}/>{label}
         </button>)}
-        <button type="button" aria-pressed={mode === "canvas"} disabled={busy} onClick={() => setMode("canvas")}>
-          <FilePenLine size={18} color="#087f83"/> Create PDF
-        </button>
         <button type="button" aria-pressed={mode === "author"} disabled={busy} onClick={() => setMode("author")}>
           Proposal templates
-        </button>
-        <button type="button" aria-pressed={mode === "pdf"} disabled={busy} onClick={() => setMode("pdf")}>
-          <FileUp size={18} color="#c34d48"/> PDF editor
         </button>
       </div>
     </div>
@@ -239,22 +327,26 @@ export function DocumentStudio() {
         <div className="studio-canvas">
           <div className={"studio-paper " + (kind === "excel" ? "studio-paper-sheet" : kind === "powerpoint" ? "studio-paper-slide" : "")} style={{ zoom: zoom / 100 }}>
             <div hidden={kind !== "word"}>
-              <h2 className="studio-paper-title">{names.word || "Untitled"}</h2>
+              <h2 className="studio-paper-title" style={officeCss(wordTitleStyle)}>{names.word || "Untitled"}</h2>
               <WordCanvas editor={editor} revision={revision} onChange={setParagraphs}/>
             </div>
             {kind === "excel" && <div className="studio-grid-scroll">
-              <table className="studio-grid"><thead><tr><th>#</th>{rows[0].map((_, c) => <th key={c}>{columnName(c)}</th>)}</tr></thead>
-                <tbody>{rows.map((row, r) => <tr key={r}><th>{r + 1}</th>{row.map((value, c) => <td key={c}>
-                  <input aria-label={columnName(c) + (r + 1)} value={value} onChange={e => setRows(old => old.map((line, ri) =>
+              <table className="studio-grid"><colgroup>{rows[0].map((_, c) => <col key={c} style={{ width: (columnWidths[c] ?? 23) * 8 + "px" }}/>)}</colgroup><thead><tr><th>#</th>{rows[0].map((_, c) => <th key={c}>{columnName(c)}</th>)}</tr></thead>
+                <tbody>{rows.map((row, r) => <tr key={r}><th>{r + 1}</th>{row.map((value, c) => {
+                  const style = cellStyle(sheetStyles, r, c);
+                  return <td key={c} className={cell.row === r && cell.col === c ? "office-cell-selected" : ""}
+                    style={{ ...officeCss(style), background: style.fill, border: style.border ? "1px solid #94A3B8" : undefined }}>
+                  <input aria-label={columnName(c) + (r + 1)}
+                    value={editingCell === r + ":" + c ? value : formatCellDisplay(cellValue(rows, r, c), style.format)}
+                    style={{ ...officeCss(style), background: "transparent" }}
+                    onFocus={() => { setCell({ row: r, col: c }); setEditingCell(r + ":" + c); }} onBlur={() => setEditingCell(null)}
+                    onChange={e => setRows(old => old.map((line, ri) =>
                     ri === r ? line.map((v, ci) => ci === c ? e.target.value : v) : line))}/>
-                  {value.startsWith("=") && <small>{cellValue(rows, r, c)}</small>}
-                </td>)}</tr>)}</tbody></table>
+                  {value.startsWith("=") && editingCell === r + ":" + c && <small>{cellValue(rows, r, c)}</small>}
+                </td>})}</tr>)}</tbody></table>
             </div>}
-            {kind === "powerpoint" && <div className="studio-slide-editor">
-              <span>Slide {slide + 1} of {slides.length}</span>
-              <Input aria-label="Slide title" value={slides[slide].title} onChange={e => updateSlide("title", e.target.value)}/>
-              <Textarea aria-label="Slide content" value={slides[slide].body} onChange={e => updateSlide("body", e.target.value)}/>
-            </div>}
+            {kind === "powerpoint" && <StudioSlideCanvas slide={currentSlide} selected={slideTarget}
+              onSelect={setSlideTarget} onChange={updateSlide}/>}
           </div>
         </div>
         <div className="studio-statusbar">
@@ -270,8 +362,7 @@ export function DocumentStudio() {
           </div>
         </div>
       </section>
-      <aside className="studio-tools" aria-label="Document tools">
-        <div className="studio-tools-heading"><SlidersHorizontal size={19}/><h2>Tools</h2></div>
+      <StudioFloatingTools title="Document tools" icon={<SlidersHorizontal size={18}/>}>
         <div className="studio-tool-section">
           <h3><Type size={16}/> File details</h3>
           <label className="studio-field">File name
@@ -279,6 +370,10 @@ export function DocumentStudio() {
           </label>
           <p className="studio-hint">Format · .{formats[kind].extension}</p>
         </div>
+        {kind === "word" && <div className="studio-tool-section">
+          <h3><Type size={16}/> Document title</h3>
+          <OfficeStyleTools style={wordTitleStyle} onChange={patch => setWordTitleStyle(old => ({ ...old, ...patch }))}/>
+        </div>}
         {kind === "word" && <div className="studio-tool-section">
           <h3><Type size={16}/> Text formatting</h3>
           <div className="studio-format-tools">
@@ -295,17 +390,79 @@ export function DocumentStudio() {
               <ToolButton label="Align center" onClick={() => command("justifyCenter")}><AlignCenter size={17}/></ToolButton>
               <ToolButton label="Align right" onClick={() => command("justifyRight")}><AlignRight size={17}/></ToolButton>
               <ToolButton label="Bulleted list" onClick={() => command("insertUnorderedList")}><List size={17}/></ToolButton>
+              <ToolButton label="Numbered list" onClick={() => command("insertOrderedList")}><ListOrdered size={17}/></ToolButton>
           </div>
-          <p className="studio-hint">Select text on the page to format it.</p>
-        </div>}
-        {kind === "powerpoint" && <div className="studio-tool-section">
-          <h3><Presentation size={16}/> Slides</h3>
-          <div className="studio-slide-list">
-            {slides.map((s, i) => <button key={i} type="button" aria-pressed={slide === i} onClick={() => setSlide(i)}>
-              <span>{i + 1}</span>{s.title || "Untitled slide"}
-            </button>)}
+          <div className="office-style-tools">
+            <label className="studio-field">Font family<select className="author-select" value={wordFont} onChange={e => {
+              const font = e.target.value as StudioFont; setWordFont(font); wordStyle({ fontFamily: font });
+            }}>{studioFonts.map(f => <option key={f}>{f}</option>)}</select></label>
+            <label className="studio-field">Font size (pt)<input className="office-number" type="number" min={6} max={96} value={wordSize}
+              onChange={e => setWordSize(Number(e.target.value))} onBlur={() => {
+                const size = Math.max(6, Math.min(96, wordSize || 12)); setWordSize(size); wordStyle({ fontSize: size + "pt" });
+              }}/></label>
+            <label className="author-color">Font color<input type="color" value={wordColor} onChange={e => {
+              setWordColor(e.target.value); wordStyle({ color: e.target.value });
+            }}/></label>
+            <label className="author-color">Highlight color<input type="color" value={wordHighlight} onChange={e => setWordHighlight(e.target.value)}/></label>
+            <button className="studio-text-button" onClick={() => wordStyle({ backgroundColor: wordHighlight })}>Apply highlight</button>
           </div>
+          <p className="studio-hint">Select text or place the cursor in a paragraph to format it.</p>
         </div>}
+        {kind === "excel" && <div className="studio-tool-section">
+          <h3><FileSpreadsheet size={16}/> Cell formatting</h3>
+          <p className="studio-hint">Selected {columnName(cell.col)}{cell.row + 1}</p>
+          <label className="studio-field">Apply to<select className="author-select" value={cellScope}
+            onChange={e => setCellScope(e.target.value as typeof cellScope)}>
+            <option value="cell">Cell</option><option value="row">Entire row</option><option value="column">Entire column</option>
+          </select></label>
+          <OfficeStyleTools style={{ ...textStyle(), ...cellStyle(sheetStyles, cell.row, cell.col) } as OfficeTextStyle} onChange={styleCells}/>
+          <label className="author-color">Cell fill<input type="color" value={cellStyle(sheetStyles, cell.row, cell.col).fill}
+            onChange={e => styleCells({ fill: e.target.value })}/></label>
+          <label className="author-color">Cell border<input type="checkbox" checked={!!cellStyle(sheetStyles, cell.row, cell.col).border}
+            onChange={e => styleCells({ border: e.target.checked })}/></label>
+          <label className="studio-field">Number format<select className="author-select" value={cellStyle(sheetStyles, cell.row, cell.col).format}
+            onChange={e => styleCells({ format: e.target.value })}>
+            <option value="General">General</option><option value="0">Integer</option><option value="0.00">Decimal</option>
+            <option value="$#,##0.00">Currency ($)</option><option value="0.00%">Percentage</option>
+          </select></label>
+          <label className="studio-field">Column width<input className="office-number" type="number" min={8} max={60}
+            value={columnWidths[cell.col] ?? 23} onChange={e => setColumnWidths(old => ({ ...old, [cell.col]: Math.max(8, Math.min(60, Number(e.target.value) || 8)) }))}/></label>
+        </div>}
+        {kind === "powerpoint" && <>
+          <div className="studio-tool-section">
+            <h3><Presentation size={16}/> Slides</h3>
+            <div className="studio-slide-list">{slides.map((s, i) => <button key={i} type="button" aria-pressed={slide === i}
+              onClick={() => { setSlide(i); setSlideTarget("title"); }}><span>{i + 1}</span>{s.title || "Untitled slide"}</button>)}</div>
+            <label className="author-color">Slide background<input type="color" value={currentSlide.background ?? "#F2F7F7"}
+              onChange={e => updateSlide({ background: e.target.value })}/></label>
+          </div>
+          <div className="studio-tool-section">
+            <h3><Type size={16}/> Slide objects</h3>
+            <label className="studio-field">Selected object<select className="author-select" value={slideTarget} onChange={e => setSlideTarget(e.target.value)}>
+              <option value="title">Heading</option><option value="body">Body text</option>
+              {(currentSlide.elements ?? []).map((el, i) => <option key={el.id} value={el.id}>{el.kind} {i + 1}</option>)}
+            </select></label>
+            <button className="studio-text-button" onClick={() => addElement("text")}><Plus size={16}/> Text box</button>
+            <button className="studio-text-button" onClick={() => addElement("rectangle")}><Plus size={16}/> Rectangle</button>
+            <button className="studio-text-button" onClick={() => addElement("ellipse")}><Plus size={16}/> Circle</button>
+            {currentElement && <>
+              {currentElement.kind !== "text" && <label className="author-color">Shape fill<input type="color" value={currentElement.fill}
+                onChange={e => updateElement({ fill: e.target.value })}/></label>}
+              {(["x", "y", "w", "h"] as const).map(k => <label className="studio-field" key={k}>{{ x: "X", y: "Y", w: "Width", h: "Height" }[k]} (in)
+                <input className="office-number" type="number" step=".1" value={Math.round(currentElement[k] * 10) / 10} onChange={e => {
+                  const n = Number(e.target.value) || 0;
+                  const max = k === "x" ? 13.333 - currentElement.w : k === "y" ? 7.5 - currentElement.h :
+                    k === "w" ? 13.333 - currentElement.x : 7.5 - currentElement.y;
+                  updateElement({ [k]: Math.min(max, Math.max(k === "x" || k === "y" ? 0 : .2, n)) });
+                }}/></label>)}
+              <button className="studio-text-button" onClick={() => {
+                updateSlide({ elements: (currentSlide.elements ?? []).filter(e => e.id !== slideTarget) }); setSlideTarget("title");
+              }}><Trash2 size={16}/> Remove object</button>
+            </>}
+            {(!currentElement || currentElement.kind === "text") && <OfficeStyleTools style={selectedSlideStyle} onChange={styleSlide}/>}
+            <p className="studio-hint">Click text to edit. Drag the grip on an added object to move it.</p>
+          </div>
+        </>}
         <div className="studio-tool-section">
           <h3><Save size={16}/> Export and save</h3>
           <Button className="studio-primary-action" disabled={busy} onClick={() => void output(false)}><Download size={16}/> Download file</Button>
@@ -336,9 +493,10 @@ export function DocumentStudio() {
           {error && <p role="alert" className="studio-error">{error}</p>}
         </div>
         <p className="studio-hint studio-footnote">Edits stay in this session until you download or save a copy.</p>
-      </aside>
+      </StudioFloatingTools>
     </div>
     </div>
-    {mode === "office" && <PrintContent kind={kind} name={names[kind]} paragraphs={paragraphs} rows={rows} slides={slides}/>}
+    {mode === "office" && <PrintContent kind={kind} name={names[kind]} paragraphs={paragraphs} rows={rows} slides={slides}
+      sheetStyles={sheetStyles} wordTitleStyle={wordTitleStyle}/>}
   </main>;
 }

@@ -1,10 +1,11 @@
-import { useState } from "react";
-import { FileText, Sheet, Presentation, Download, FolderDown, Plus, Trash2, ArrowLeft } from "lucide-react";
+import { useEffect, useState } from "react";
+import { FileText, Sheet, Presentation, Download, FolderDown, Plus, Trash2, ArrowLeft, ExternalLink } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
+import { createMicrosoftCopy, microsoftConfigured, prepareMicrosoft } from "@/lib/microsoft-studio";
 import { can } from "@/lib/access";
 import { useMe } from "@/lib/store";
 import { cellValue, columnName, formats, makeOfficeFile, sampleWord, sampleRows, sampleSlides, type StudioKind } from "@/lib/document-studio";
@@ -28,6 +29,15 @@ export function DocumentStudio() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [confirmReset, setConfirmReset] = useState(false);
+  const [microsoftReady, setMicrosoftReady] = useState(false);
+  useEffect(() => {
+    if (!microsoftConfigured || me?.role !== "owner" || !can(me, "company.manage")) return;
+    let active = true;
+    prepareMicrosoft().then(() => { if (active) setMicrosoftReady(true); })
+      .catch(() => { if (active) setError("Microsoft 365 could not be initialized. Check the app configuration."); });
+    return () => { active = false; };
+  }, [me?.id, me?.role, me?.permissions, me?.roleProfile]);
+  const [officeLink, setOfficeLink] = useState<{ name: string; url: string } | null>(null);
   if (me?.role !== "owner" || !can(me, "company.manage")) return <p>Document Studio is available to authorized office owners.</p>;
 
   async function output(save: boolean) {
@@ -51,6 +61,18 @@ export function DocumentStudio() {
     } catch (e) { setError(e instanceof Error ? e.message : "Unable to create the file."); }
     finally { setBusy(false); }
   }
+  async function openInMicrosoft() {
+    if (busy || !microsoftReady) return;
+    if (!names[kind].trim()) { setError("Enter a document name."); return; }
+    setBusy(true); setError(""); setMessage(""); setOfficeLink(null);
+    try {
+      const link = await createMicrosoftCopy(() => makeOfficeFile({ kind, name: names[kind], word, rows, slides }));
+      setOfficeLink(link);
+      setMessage("A copy was created in your Microsoft OneDrive. Open it to edit in Office.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Microsoft sign-in or file creation failed.");
+    } finally { setBusy(false); }
+  }
   function reset() {
     if (kind === "word") setWord(sampleWord);
     if (kind === "excel") setRows(sampleRows.map(r => [...r]));
@@ -71,7 +93,7 @@ export function DocumentStudio() {
     </header>
     <section className="grid gap-3 md:grid-cols-3" aria-label="Choose file type">
       {choices.map(({ id, label, detail, icon: Icon, color }) => <button key={id} type="button" aria-pressed={kind === id}
-        onClick={() => { setKind(id); setMessage(""); setError(""); setConfirmReset(false); }}
+        onClick={() => { setKind(id); setMessage(""); setError(""); setConfirmReset(false); setOfficeLink(null); }}
         className={`flex items-center gap-4 rounded-xl border p-4 text-left transition ${kind === id ? "border-primary bg-primary/5 ring-1 ring-primary" : "bg-card hover:bg-muted/50"}`}>
         <span className={`rounded-lg bg-muted p-3 ${color}`}><Icon size={25}/></span>
         <span><span className="block font-semibold">{label}</span><span className="text-sm text-muted-foreground">{detail}</span></span>
@@ -128,6 +150,15 @@ export function DocumentStudio() {
       <div className="flex flex-wrap gap-3 border-t pt-5">
         <Button disabled={busy} onClick={() => void output(false)}><Download size={17}/> Download file</Button>
         <Button variant="outline" disabled={busy} onClick={() => void output(true)}><FolderDown size={17}/> Save to company files</Button>
+      </div>
+      <div className="space-y-3 rounded-xl border bg-muted/30 p-4">
+        <h2 className="font-semibold">Microsoft 365 sample</h2>
+        <p className="text-sm text-muted-foreground">Create a copy of the selected file in your Microsoft OneDrive, then open it in Word, Excel or PowerPoint for the web. Changes made there stay in OneDrive.</p>
+        <Button variant="outline" disabled={busy || !microsoftReady} onClick={() => void openInMicrosoft()}>
+          Create copy in Microsoft 365 <ExternalLink size={16}/>
+        </Button>
+        {!microsoftConfigured && <p className="text-xs text-muted-foreground">An administrator must configure the Microsoft Entra application before this sample can be used.</p>}
+        {officeLink && <a className="inline-flex items-center gap-2 text-sm font-medium text-primary underline" href={officeLink.url} target="_blank" rel="noopener noreferrer">Open {officeLink.name} in Microsoft 365 <ExternalLink size={15}/></a>}
       </div>
       {busy && <p role="status" className="text-sm">Preparing file…</p>}
       {message && <p role="status" className="text-sm text-emerald-600">{message}</p>}

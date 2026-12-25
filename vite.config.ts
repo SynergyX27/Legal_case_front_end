@@ -14,5 +14,5 @@ export default defineConfig({
     port: 8080,
     proxy: { "/api": { target: "http://127.0.0.1:3001", changeOrigin: false } },
   },
-  build: { outDir: "dist" },
+  build: { outDir: "dist", rollupOptions: { input: { main: path.resolve(import.meta.dirname, "index.html"), microsoftRedirect: path.resolve(import.meta.dirname, "microsoft-redirect.html") } } },
 });

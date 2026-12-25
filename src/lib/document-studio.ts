@@ -1,0 +1,115 @@
+export type StudioKind = "word" | "excel" | "powerpoint";
+export type Slide = { title: string; body: string };
+export const formats = {
+  word: { extension: "docx", mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
+  excel: { extension: "xlsx", mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+  powerpoint: { extension: "pptx", mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation" },
+} as const;
+
+export const sampleWord = "Dear Crew Member,\n\nPlease review this service agreement before your next assignment. Contact the office if you have any questions.\n\nKind regards,\nThe Office Team";
+export const sampleRows = [
+  ["Service", "Quantity", "Unit price", "Total"],
+  ["Property inspection", "2", "75", "=B2*C2"],
+  ["Site cleanup", "3", "50", "=B3*C3"],
+  ["Total", "", "", "=D2+D3"],
+];
+export const sampleSlides: Slide[] = [
+  { title: "Crew orientation", body: "Welcome to the team\nService procedures and expectations" },
+  { title: "Before an assignment", body: "Review the service details\nConfirm your availability\nContact the office with questions" },
+];
+
+export function columnName(index: number): string {
+  let name = "";
+  for (let i = index + 1; i > 0; i = Math.floor((i - 1) / 26))
+    name = String.fromCharCode(65 + (i - 1) % 26) + name;
+  return name;
+}
+
+// A deliberately small set of formulas for the demonstration grid.
+export function cellValue(rows: string[][], row: number, col: number, seen = new Set<string>()): string {
+  const raw = rows[row]?.[col] ?? "";
+  if (!raw.startsWith("=")) return raw;
+  const key = row + ":" + col;
+  if (seen.has(key)) return "#CYCLE";
+  const next = new Set(seen).add(key);
+  const ref = (s: string) => {
+    const match = /^([A-Z]+)([1-9]\d*)$/i.exec(s);
+    if (!match) return NaN;
+    const column = [...match[1].toUpperCase()].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+    const r = Number(match[2]) - 1;
+    if (r >= rows.length || column >= (rows[0]?.length ?? 0)) return NaN;
+    const value = cellValue(rows, r, column, next);
+    return value === "" ? 0 : Number(value);
+  };
+  const sum = /^=SUM\(([A-Z]+)(\d+):([A-Z]+)(\d+)\)$/i.exec(raw);
+  if (sum && sum[1].toUpperCase() === sum[3].toUpperCase()) {
+    const first = Number(sum[2]), last = Number(sum[4]);
+    if (first < 1 || last < first || last > rows.length) return "#ERROR";
+    let total = 0;
+    for (let i = first; i <= last; i++) total += ref(sum[1] + i);
+    return Number.isFinite(total) ? String(total) : "#ERROR";
+  }
+  const parts = raw.slice(1).toUpperCase().match(/[A-Z]+[1-9]\d*|\d+(?:\.\d+)?|[+*/-]/g);
+  if (!parts || parts.join("") !== raw.slice(1).toUpperCase().replace(/\s/g, "") || parts.length % 2 === 0) return "#ERROR";
+  const number = (s: string) => /^[A-Z]/.test(s) ? ref(s) : Number(s);
+  let term = number(parts[0]), total = 0;
+  for (let i = 1; i < parts.length; i += 2) {
+    const n = number(parts[i + 1]);
+    if (parts[i] === "*") term *= n;
+    else if (parts[i] === "/") term /= n;
+    else if (parts[i] === "+") { total += term; term = n; }
+    else if (parts[i] === "-") { total += term; term = -n; }
+    else return "#ERROR";
+  }
+  total += term;
+  return Number.isFinite(total) ? String(Math.round(total * 1e8) / 1e8) : "#ERROR";
+}
+
+export async function makeOfficeFile(input: {
+  kind: StudioKind; name: string; word: string; rows: string[][]; slides: Slide[];
+}): Promise<File> {
+  const { kind } = input;
+  const format = formats[kind];
+  let blob: Blob;
+  if (kind === "word") {
+    const { Document, Packer, Paragraph, HeadingLevel } = await import("docx");
+    const doc = new Document({ sections: [{ children: [
+      new Paragraph({ text: input.name, heading: HeadingLevel.TITLE }),
+      ...input.word.split("\n").map(text => new Paragraph({ text, spacing: { after: 120 } })),
+    ] }] });
+    blob = await Packer.toBlob(doc);
+  } else if (kind === "excel") {
+    const { default: ExcelJS } = await import("exceljs");
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet("Sheet 1");
+    input.rows.forEach((row, r) => row.forEach((value, col) => {
+      const cell = sheet.getCell(r + 1, col + 1);
+      if (value.startsWith("=")) {
+        const calculated = cellValue(input.rows, r, col);
+        if (calculated.startsWith("#")) throw new Error(`Invalid formula in ${columnName(col)}${r + 1}. Correct it before exporting.`);
+        cell.value = { formula: value.slice(1), result: Number(calculated) };
+      } else cell.value = value.trim() !== "" && Number.isFinite(Number(value)) ? Number(value) : value;
+      if (r === 0) cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
+      if (r === 0) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF145C66" } };
+    }));
+    for (let c = 1; c <= (input.rows[0]?.length ?? 0); c++) sheet.getColumn(c).width = 23;
+    const bytes = await workbook.xlsx.writeBuffer();
+    blob = new Blob([new Uint8Array(bytes)], { type: format.mime });
+  } else {
+    const { default: PptxGenJS } = await import("pptxgenjs");
+    const ppt = new PptxGenJS();
+    ppt.layout = "LAYOUT_WIDE";
+    ppt.author = "LegalFlow";
+    input.slides.forEach(s => {
+      const slide = ppt.addSlide();
+      slide.background = { color: "F2F7F7" };
+      slide.addText(s.title, { x: 0.7, y: 0.6, w: 11.9, h: 1.1, fontSize: 32, bold: true, color: "123047" });
+      slide.addText(s.body, { x: 0.7, y: 2, w: 11.9, h: 4.5, fontSize: 22, color: "243B4C", breakLine: false });
+    });
+    const result = await ppt.write({ outputType: "blob" });
+    if (!(result instanceof Blob)) throw new Error("Could not create the presentation.");
+    blob = result;
+  }
+  const safeName = input.name.trim().replace(/[\\/:*?"<>|\x00-\x1f]/g, "_").slice(0, 100) || "Untitled";
+  return new File([blob], safeName + "." + format.extension, { type: format.mime });
+}

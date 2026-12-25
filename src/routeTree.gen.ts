@@ -21,6 +21,7 @@ import { Route as AuthenticatedClientsRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedCommunicationsRouteImport } from './routes/_authenticated/communications'
 import { Route as AuthenticatedCompanyDocumentsRouteImport } from './routes/_authenticated/company-documents'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
+import { Route as AuthenticatedDocumentStudioRouteImport } from './routes/_authenticated/document-studio'
 import { Route as AuthenticatedDocumentsRouteImport } from './routes/_authenticated/documents'
 import { Route as AuthenticatedEmailRouteImport } from './routes/_authenticated/email'
 import { Route as AuthenticatedInvoicesRouteImport } from './routes/_authenticated/invoices'
@@ -104,6 +105,12 @@ const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
   path: '/dashboard',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedDocumentStudioRoute =
+  AuthenticatedDocumentStudioRouteImport.update({
+    id: '/document-studio',
+    path: '/document-studio',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedDocumentsRoute = AuthenticatedDocumentsRouteImport.update({
   id: '/documents',
   path: '/documents',
@@ -222,6 +229,7 @@ export interface FileRoutesByFullPath {
   '/communications': typeof AuthenticatedCommunicationsRoute
   '/company-documents': typeof AuthenticatedCompanyDocumentsRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
+  '/document-studio': typeof AuthenticatedDocumentStudioRoute
   '/documents': typeof AuthenticatedDocumentsRoute
   '/email': typeof AuthenticatedEmailRoute
   '/invoices': typeof AuthenticatedInvoicesRoute
@@ -253,6 +261,7 @@ export interface FileRoutesByTo {
   '/communications': typeof AuthenticatedCommunicationsRoute
   '/company-documents': typeof AuthenticatedCompanyDocumentsRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
+  '/document-studio': typeof AuthenticatedDocumentStudioRoute
   '/documents': typeof AuthenticatedDocumentsRoute
   '/email': typeof AuthenticatedEmailRoute
   '/invoices': typeof AuthenticatedInvoicesRoute
@@ -288,6 +297,7 @@ export interface FileRoutesById {
   '/_authenticated/communications': typeof AuthenticatedCommunicationsRoute
   '/_authenticated/company-documents': typeof AuthenticatedCompanyDocumentsRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
+  '/_authenticated/document-studio': typeof AuthenticatedDocumentStudioRoute
   '/_authenticated/documents': typeof AuthenticatedDocumentsRoute
   '/_authenticated/email': typeof AuthenticatedEmailRoute
   '/_authenticated/invoices': typeof AuthenticatedInvoicesRoute
@@ -323,6 +333,7 @@ export interface FileRouteTypes {
     | '/communications'
     | '/company-documents'
     | '/dashboard'
+    | '/document-studio'
     | '/documents'
     | '/email'
     | '/invoices'
@@ -354,6 +365,7 @@ export interface FileRouteTypes {
     | '/communications'
     | '/company-documents'
     | '/dashboard'
+    | '/document-studio'
     | '/documents'
     | '/email'
     | '/invoices'
@@ -388,6 +400,7 @@ export interface FileRouteTypes {
     | '/_authenticated/communications'
     | '/_authenticated/company-documents'
     | '/_authenticated/dashboard'
+    | '/_authenticated/document-studio'
     | '/_authenticated/documents'
     | '/_authenticated/email'
     | '/_authenticated/invoices'
@@ -504,6 +517,13 @@ declare module '@tanstack/react-router' {
       path: '/dashboard'
       fullPath: '/dashboard'
       preLoaderRoute: typeof AuthenticatedDashboardRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/document-studio': {
+      id: '/_authenticated/document-studio'
+      path: '/document-studio'
+      fullPath: '/document-studio'
+      preLoaderRoute: typeof AuthenticatedDocumentStudioRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/documents': {
@@ -685,6 +705,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedCommunicationsRoute: typeof AuthenticatedCommunicationsRoute
   AuthenticatedCompanyDocumentsRoute: typeof AuthenticatedCompanyDocumentsRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
+  AuthenticatedDocumentStudioRoute: typeof AuthenticatedDocumentStudioRoute
   AuthenticatedDocumentsRoute: typeof AuthenticatedDocumentsRoute
   AuthenticatedEmailRoute: typeof AuthenticatedEmailRoute
   AuthenticatedInvoicesRoute: typeof AuthenticatedInvoicesRoute
@@ -709,6 +730,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedCommunicationsRoute: AuthenticatedCommunicationsRoute,
   AuthenticatedCompanyDocumentsRoute: AuthenticatedCompanyDocumentsRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
+  AuthenticatedDocumentStudioRoute: AuthenticatedDocumentStudioRoute,
   AuthenticatedDocumentsRoute: AuthenticatedDocumentsRoute,
   AuthenticatedEmailRoute: AuthenticatedEmailRoute,
   AuthenticatedInvoicesRoute: AuthenticatedInvoicesRoute,

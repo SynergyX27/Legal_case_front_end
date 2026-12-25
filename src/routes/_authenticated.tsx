@@ -4,6 +4,7 @@ import { createFileRoute, Outlet, useNavigate, useRouterState } from "@tanstack/
 import { useEffect } from "react";
 import { AppShell } from "@/components/lf/app-shell";
 import { Logo } from "@/components/lf/ui-bits";
+import { can } from "@/lib/access";
 import { useStore, useMe, canAccess } from "@/lib/store";
 import { useStoreHydrated } from "@/lib/use-hydrated-store";
 
@@ -35,7 +36,7 @@ function AuthLayout() {
       </div>
     );
   }
-  const content = (section === "availability-requests" ? ["owner","manager"].includes(me.role) : section === "security" ? (me.role === "manager" || me.role === "owner" && (!me.roleProfile || me.roleProfile === "super_admin")) : me.role==="crew" && section==="settings" || canAccess(me, section === "ai-insights" ? "ai" : section === "crew-performance" ? "task-board" : section)) ? (
+  const content = (section === "document-studio" ? me.role === "owner" && can(me, "company.manage") : section === "availability-requests" ? ["owner","manager"].includes(me.role) : section === "security" ? (me.role === "manager" || me.role === "owner" && (!me.roleProfile || me.roleProfile === "super_admin")) : me.role==="crew" && section==="settings" || canAccess(me, section === "ai-insights" ? "ai" : section === "crew-performance" ? "task-board" : section)) ? (
     <Outlet />
   ) : (
     <p className="rounded-lg border bg-card p-8">

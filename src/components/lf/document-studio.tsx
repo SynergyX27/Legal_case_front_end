@@ -1,5 +1,11 @@
-import { useEffect, useState } from "react";
-import { FileText, Sheet, Presentation, Download, FolderDown, Plus, Trash2, ArrowLeft, ExternalLink } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import {
+  AlignCenter, AlignLeft, AlignRight, ArrowLeft, Bold, ChevronLeft, ChevronRight,
+  Download, ExternalLink, FileSpreadsheet, FileText, FolderDown, Italic, List,
+  Minus, Plus, Presentation, Printer, RotateCcw, Type, Underline, Undo2, Redo2,
+  SlidersHorizontal, Save, Trash2,
+} from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,43 +15,116 @@ import { createMicrosoftCopy, microsoftConfigured, prepareMicrosoft } from "@/li
 import { can } from "@/lib/access";
 import { useMe } from "@/lib/store";
 import { cellValue, columnName, formats, makeOfficeFile, sampleWord, sampleRows, sampleSlides, type StudioKind } from "@/lib/document-studio";
+import { plainParagraphs, readStudioParagraphs, type StudioParagraph } from "@/lib/studio-rich-text";
+import "./document-studio.css";
 
 const choices = [
-  { id: "word", label: "Word document", detail: "Letters and agreements", icon: FileText, color: "text-blue-600" },
-  { id: "excel", label: "Excel spreadsheet", detail: "Rates and calculations", icon: Sheet, color: "text-emerald-600" },
-  { id: "powerpoint", label: "PowerPoint", detail: "Slides and presentations", icon: Presentation, color: "text-orange-600" },
+  { id: "word", label: "Word", icon: FileText, color: "#2865c7" },
+  { id: "excel", label: "Excel", icon: FileSpreadsheet, color: "#16805b" },
+  { id: "powerpoint", label: "PowerPoint", icon: Presentation, color: "#c65b32" },
 ] as const;
 const defaultNames = { word: "Crew service agreement", excel: "Service rate sheet", powerpoint: "Crew orientation" };
+
+function WordCanvas({ editor, revision, onChange }: {
+  editor: React.RefObject<HTMLDivElement | null>; revision: number; onChange: (p: StudioParagraph[]) => void;
+}) {
+  useLayoutEffect(() => {
+    if (!editor.current) return;
+    editor.current.replaceChildren();
+    for (const line of sampleWord.split("\n")) {
+      const p = document.createElement("p");
+      p.textContent = line;
+      if (!line) p.appendChild(document.createElement("br"));
+      editor.current.appendChild(p);
+    }
+  }, [editor, revision]);
+  return <div ref={editor} contentEditable suppressContentEditableWarning role="textbox"
+    aria-label="Document body" aria-multiline="true" className="studio-word-editor"
+    onInput={e => onChange(readStudioParagraphs(e.currentTarget))}
+    onPaste={e => {
+      e.preventDefault();
+      document.execCommand("insertText", false, e.clipboardData.getData("text/plain"));
+      if (editor.current) onChange(readStudioParagraphs(editor.current));
+    }}/>;
+}
+
+function ToolButton({ label, children, onClick, active = false }: {
+  label: string; children: ReactNode; onClick: () => void; active?: boolean;
+}) {
+  return <button type="button" className={"studio-icon-button" + (active ? " is-active" : "")}
+    title={label} aria-label={label} aria-pressed={active}
+    onMouseDown={(e: MouseEvent) => e.preventDefault()} onClick={onClick}>{children}</button>;
+}
+
+function PrintContent({ kind, name, paragraphs, rows, slides }: {
+  kind: StudioKind; name: string; paragraphs: StudioParagraph[]; rows: string[][]; slides: typeof sampleSlides;
+}) {
+  return createPortal(<div className="studio-print">
+    <h1>{name}</h1>
+    {kind === "word" && paragraphs.map((p, i) => <p key={i} style={{
+      textAlign: p.alignment, fontSize: p.heading === 1 ? "1.5em" : p.heading === 2 ? "1.2em" : undefined,
+      fontWeight: p.heading ? 700 : undefined,
+    }}>{p.bullet && "• "}{p.runs.map((r, j) => <span key={j} style={{
+      fontWeight: r.bold ? 700 : undefined, fontStyle: r.italic ? "italic" : undefined,
+      textDecoration: r.underline ? "underline" : undefined,
+    }}>{r.text}</span>)}</p>)}
+    {kind === "excel" && <table><tbody>{rows.map((row, r) => <tr key={r}>{row.map((_, c) =>
+      <td key={c}>{cellValue(rows, r, c)}</td>)}</tr>)}</tbody></table>}
+    {kind === "powerpoint" && slides.map((s, i) => <section key={i} className="studio-print-slide"><h2>{s.title}</h2><p>{s.body}</p></section>)}
+  </div>, document.body);
+}
 
 export function DocumentStudio() {
   const me = useMe();
   const [kind, setKind] = useState<StudioKind>("word");
   const [names, setNames] = useState(defaultNames);
-  const [word, setWord] = useState(sampleWord);
+  const [paragraphs, setParagraphs] = useState(() => plainParagraphs(sampleWord));
   const [rows, setRows] = useState(() => sampleRows.map(r => [...r]));
   const [slides, setSlides] = useState(() => sampleSlides.map(s => ({ ...s })));
   const [slide, setSlide] = useState(0);
+  const [revision, setRevision] = useState(0);
+  const [zoom, setZoom] = useState(100);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [confirmReset, setConfirmReset] = useState(false);
   const [microsoftReady, setMicrosoftReady] = useState(false);
-  useEffect(() => {
-    if (!microsoftConfigured || me?.role !== "owner" || !can(me, "company.manage")) return;
-    let active = true;
-    prepareMicrosoft().then(() => { if (active) setMicrosoftReady(true); })
-      .catch(() => { if (active) setError("Microsoft 365 could not be initialized. Check the app configuration."); });
-    return () => { active = false; };
-  }, [me?.id, me?.role, me?.permissions, me?.roleProfile]);
   const [officeLink, setOfficeLink] = useState<{ name: string; url: string } | null>(null);
-  if (me?.role !== "owner" || !can(me, "company.manage")) return <p>Document Studio is available to authorized office owners.</p>;
+  const [marks, setMarks] = useState({ bold: false, italic: false, underline: false });
+  const editor = useRef<HTMLDivElement>(null);
+  const selectionRange = useRef<Range | null>(null);
+  const allowed = me?.role === "owner" && can(me, "company.manage");
 
+  useEffect(() => {
+    if (!microsoftConfigured || !allowed) return;
+    let active = true;
+    prepareMicrosoft().then(() => { if (active) setMicrosoftReady(true); }).catch(() => {});
+    return () => { active = false; };
+  }, [allowed]);
+  useEffect(() => {
+    const update = () => {
+      const selection = window.getSelection();
+      if (!selection?.anchorNode || !editor.current?.contains(selection.anchorNode)) return;
+      if (selection.rangeCount) selectionRange.current = selection.getRangeAt(0).cloneRange();
+      setMarks({ bold: document.queryCommandState("bold"), italic: document.queryCommandState("italic"), underline: document.queryCommandState("underline") });
+    };
+    document.addEventListener("selectionchange", update);
+    return () => document.removeEventListener("selectionchange", update);
+  }, []);
+
+  if (!allowed) return <p>Document Studio is available to authorized office owners.</p>;
+
+  const word = paragraphs.map(p => p.runs.map(r => r.text).join("")).join("\n");
+  const makeFile = () => makeOfficeFile({ kind, name: names[kind].trim(), word, paragraphs, rows, slides });
+  function changeKind(next: StudioKind) {
+    setKind(next); setMessage(""); setError(""); setConfirmReset(false); setOfficeLink(null);
+  }
   async function output(save: boolean) {
     if (busy) return;
-    if (!names[kind].trim()) { setError("Enter a document name."); return; }
+    if (!names[kind].trim()) { setError("Enter a file name first."); return; }
     setBusy(true); setError(""); setMessage("");
     try {
-      const file = await makeOfficeFile({ kind, name: names[kind], word, rows, slides });
+      const file = await makeFile();
       if (save) {
         const form = new FormData();
         form.append("file", file);
@@ -63,107 +142,184 @@ export function DocumentStudio() {
   }
   async function openInMicrosoft() {
     if (busy || !microsoftReady) return;
-    if (!names[kind].trim()) { setError("Enter a document name."); return; }
+    if (!names[kind].trim()) { setError("Enter a file name first."); return; }
     setBusy(true); setError(""); setMessage(""); setOfficeLink(null);
     try {
-      const link = await createMicrosoftCopy(() => makeOfficeFile({ kind, name: names[kind], word, rows, slides }));
-      setOfficeLink(link);
-      setMessage("A copy was created in your Microsoft OneDrive. Open it to edit in Office.");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Microsoft sign-in or file creation failed.");
-    } finally { setBusy(false); }
+      setOfficeLink(await createMicrosoftCopy(makeFile));
+      setMessage("A copy was created in your Microsoft OneDrive.");
+    } catch (e) { setError(e instanceof Error ? e.message : "Microsoft file creation failed."); }
+    finally { setBusy(false); }
   }
   function reset() {
-    if (kind === "word") setWord(sampleWord);
+    if (kind === "word") { selectionRange.current = null; setParagraphs(plainParagraphs(sampleWord)); setRevision(n => n + 1); }
     if (kind === "excel") setRows(sampleRows.map(r => [...r]));
     if (kind === "powerpoint") { setSlides(sampleSlides.map(s => ({ ...s }))); setSlide(0); }
     setNames(n => ({ ...n, [kind]: defaultNames[kind] }));
-    setConfirmReset(false); setMessage("Sample restored."); setError("");
+    setConfirmReset(false); setMessage("Sample restored."); setError(""); setOfficeLink(null);
+  }
+  function command(cmd: string, value?: string) {
+    if (!editor.current) return;
+    editor.current.focus();
+    const selection = window.getSelection();
+    if (selection && selectionRange.current && editor.current.contains(selectionRange.current.commonAncestorContainer)) {
+      selection.removeAllRanges();
+      selection.addRange(selectionRange.current);
+    }
+    document.execCommand(cmd, false, value);
+    setParagraphs(readStudioParagraphs(editor.current));
+    setMarks({ bold: document.queryCommandState("bold"), italic: document.queryCommandState("italic"), underline: document.queryCommandState("underline") });
+    setMessage("");
   }
   function updateSlide(field: "title" | "body", value: string) {
     setSlides(old => old.map((s, i) => i === slide ? { ...s, [field]: value } : s));
   }
+  function addSlide() {
+    setSlides(old => [...old, { title: "New slide", body: "" }]); setSlide(slides.length);
+  }
+  function removeSlide() {
+    if (slides.length < 2) return;
+    setSlides(old => old.filter((_, i) => i !== slide)); setSlide(Math.max(0, slide - 1));
+  }
 
-  return <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 md:px-8">
-    <Link to="/company-documents" className="inline-flex items-center gap-2 text-sm text-muted-foreground"><ArrowLeft size={16}/> Company documents</Link>
-    <header className="rounded-2xl border bg-card p-6 md:p-8">
-      <p className="text-xs font-semibold uppercase tracking-widest text-primary">Office workspace · Interactive demo</p>
-      <h1 className="mt-2 text-3xl font-semibold tracking-tight">Document Studio</h1>
-      <p className="mt-2 text-sm text-muted-foreground">Choose a file type, edit the example and download an Office file or save a copy to Company documents.</p>
-    </header>
-    <section className="grid gap-3 md:grid-cols-3" aria-label="Choose file type">
-      {choices.map(({ id, label, detail, icon: Icon, color }) => <button key={id} type="button" aria-pressed={kind === id}
-        onClick={() => { setKind(id); setMessage(""); setError(""); setConfirmReset(false); setOfficeLink(null); }}
-        className={`flex items-center gap-4 rounded-xl border p-4 text-left transition ${kind === id ? "border-primary bg-primary/5 ring-1 ring-primary" : "bg-card hover:bg-muted/50"}`}>
-        <span className={`rounded-lg bg-muted p-3 ${color}`}><Icon size={25}/></span>
-        <span><span className="block font-semibold">{label}</span><span className="text-sm text-muted-foreground">{detail}</span></span>
-      </button>)}
-    </section>
-    <section className="space-y-5 rounded-2xl border bg-card p-4 md:p-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <label className="grid min-w-0 flex-1 gap-2 text-sm font-medium">File name
-          <div className="flex items-center gap-2"><Input value={names[kind]} maxLength={100} onChange={e => setNames(n => ({ ...n, [kind]: e.target.value }))}/><span className="text-muted-foreground">.{formats[kind].extension}</span></div>
-        </label>
-        <Button variant="outline" size="sm" onClick={() => setConfirmReset(true)}>Restore sample</Button>
+  return <main className="studio-shell">
+    <div className="studio-heading">
+      <div>
+        <Link to="/company-documents" className="studio-back"><ArrowLeft size={15}/> Company documents</Link>
+        <h1>Document Studio</h1>
+        <p>Create and prepare documents in your workspace.</p>
       </div>
-      {confirmReset && <div className="flex flex-wrap items-center gap-3 rounded-lg border p-3 text-sm">Replace your edits for this file type?
-        <Button size="sm" variant="destructive" onClick={reset}>Replace edits</Button>
-        <Button size="sm" variant="outline" onClick={() => setConfirmReset(false)}>Cancel</Button></div>}
-      {kind === "word" && <div className="space-y-3">
-        <h2 className="font-semibold">Document editor</h2>
-        <p className="text-sm text-muted-foreground">Edit the sample agreement. The file name becomes the document heading.</p>
-        <div className="rounded-xl bg-muted p-3 md:p-6"><div className="mx-auto max-w-2xl rounded-lg border bg-background p-5 shadow-sm md:p-9">
-          <h3 className="mb-4 text-xl font-semibold">{names.word || "Untitled"}</h3>
-          <Textarea aria-label="Document body" value={word} onChange={e => setWord(e.target.value)} className="min-h-72 resize-y border-0 bg-transparent p-0 text-base leading-7 shadow-none focus-visible:ring-0"/>
-        </div></div>
-      </div>}
-      {kind === "excel" && <div className="space-y-3">
-        <h2 className="font-semibold">Spreadsheet editor</h2>
-        <p className="text-sm text-muted-foreground">Edit any cell. Simple formulas such as =B2*C2 and =SUM(D2:D3) are supported.</p>
-        <div className="overflow-x-auto rounded-lg border"><table className="w-full min-w-[480px] border-collapse text-sm">
-          <thead><tr className="bg-muted"><th className="w-10 p-2">#</th>{rows[0].map((_, c) => <th key={c} className="p-2">{columnName(c)}</th>)}</tr></thead>
-          <tbody>{rows.map((row, r) => <tr key={r}><th className="border bg-muted p-2">{r + 1}</th>
-            {row.map((value, c) => <td key={c} className={`border p-1 ${r === 0 ? "bg-emerald-600/10 font-semibold" : ""}`}>
-              <Input aria-label={columnName(c) + (r + 1)} className="h-9 min-w-20 border-0 bg-transparent px-1 shadow-none" value={value}
-                onChange={e => setRows(old => old.map((line, ri) => ri === r ? line.map((v, ci) => ci === c ? e.target.value : v) : line))}/>
-              {value.startsWith("=") && <span className="block px-1 pb-1 text-xs text-muted-foreground">= {cellValue(rows, r, c)}</span>}
-            </td>)}</tr>)}</tbody>
-        </table></div>
-        <Button variant="outline" size="sm" disabled={rows.length >= 100} onClick={() => setRows(old => [...old, old[0].map(() => "")])}><Plus size={16}/> Add row</Button>
-      </div>}
-      {kind === "powerpoint" && <div className="space-y-3">
-        <h2 className="font-semibold">Presentation editor</h2>
-        <div className="grid gap-4 md:grid-cols-[180px_1fr]"><div className="space-y-2">
-          {slides.map((s, i) => <button key={i} onClick={() => setSlide(i)} className={`w-full rounded-lg border p-3 text-left text-sm ${slide === i ? "border-primary bg-primary/5" : "bg-muted/30"}`}>{i + 1}. {s.title || "Untitled slide"}</button>)}
-          <Button variant="outline" size="sm" onClick={() => { setSlides(old => [...old, { title: "New slide", body: "" }]); setSlide(slides.length); }}><Plus size={16}/> Add slide</Button>
-        </div><div className="space-y-3">
-          <div className="aspect-video overflow-auto rounded-xl bg-slate-900 p-6 text-white md:p-9">
-            <p className="text-xs uppercase tracking-widest text-teal-300">Slide {slide + 1}</p>
-            <h3 className="mt-4 text-2xl font-bold">{slides[slide].title || "Untitled slide"}</h3>
-            <p className="mt-3 whitespace-pre-wrap text-sm md:text-base">{slides[slide].body}</p>
+      <div className="studio-type-switch" aria-label="File type">
+        {choices.map(({ id, label, icon: Icon, color }) => <button type="button" key={id}
+          disabled={busy} aria-pressed={kind === id} onClick={() => changeKind(id)}>
+          <Icon size={18} color={color}/>{label}
+        </button>)}
+      </div>
+    </div>
+    <div className="studio-workspace">
+      <section className="studio-editor-panel" aria-label="Document editor">
+        <div className="studio-toolbar">
+          <div className="studio-toolbar-group">
+            {kind === "word" ? <>
+              <ToolButton label="Undo" onClick={() => command("undo")}><Undo2 size={17}/></ToolButton>
+              <ToolButton label="Redo" onClick={() => command("redo")}><Redo2 size={17}/></ToolButton>
+              <span className="studio-divider"/>
+              <span className="studio-divider"/>
+              <span className="studio-toolbar-label"><FileText size={17}/> Document canvas</span>
+            </> : kind === "excel" ? <>
+              <span className="studio-toolbar-label"><FileSpreadsheet size={17}/> Sheet 1</span>
+              <span className="studio-divider"/>
+              <button className="studio-text-button" disabled={rows.length >= 100} onClick={() => setRows(old => [...old, old[0].map(() => "")])}><Plus size={16}/> Row</button>
+              <button className="studio-text-button" disabled={rows[0].length >= 26} onClick={() => setRows(old => old.map(r => [...r, ""]))}><Plus size={16}/> Column</button>
+            </> : <>
+              <span className="studio-toolbar-label"><Presentation size={17}/> Slides</span>
+              <span className="studio-divider"/>
+              <button className="studio-text-button" onClick={addSlide}><Plus size={16}/> Add slide</button>
+              <button className="studio-text-button" disabled={slides.length < 2} onClick={removeSlide}><Trash2 size={16}/> Remove</button>
+            </>}
           </div>
-          <label className="grid gap-1 text-sm font-medium">Slide title<Input value={slides[slide].title} onChange={e => updateSlide("title", e.target.value)}/></label>
-          <label className="grid gap-1 text-sm font-medium">Slide content<Textarea value={slides[slide].body} onChange={e => updateSlide("body", e.target.value)}/></label>
-          <Button variant="outline" size="sm" disabled={slides.length === 1} onClick={() => { setSlides(old => old.filter((_, i) => i !== slide)); setSlide(Math.max(0, slide - 1)); }}><Trash2 size={16}/> Remove slide</Button>
-        </div></div>
-      </div>}
-      <div className="flex flex-wrap gap-3 border-t pt-5">
-        <Button disabled={busy} onClick={() => void output(false)}><Download size={17}/> Download file</Button>
-        <Button variant="outline" disabled={busy} onClick={() => void output(true)}><FolderDown size={17}/> Save to company files</Button>
-      </div>
-      <div className="space-y-3 rounded-xl border bg-muted/30 p-4">
-        <h2 className="font-semibold">Microsoft 365 sample</h2>
-        <p className="text-sm text-muted-foreground">Create a copy of the selected file in your Microsoft OneDrive, then open it in Word, Excel or PowerPoint for the web. Changes made there stay in OneDrive.</p>
-        <Button variant="outline" disabled={busy || !microsoftReady} onClick={() => void openInMicrosoft()}>
-          Create copy in Microsoft 365 <ExternalLink size={16}/>
-        </Button>
-        {!microsoftConfigured && <p className="text-xs text-muted-foreground">An administrator must configure the Microsoft Entra application before this sample can be used.</p>}
-        {officeLink && <a className="inline-flex items-center gap-2 text-sm font-medium text-primary underline" href={officeLink.url} target="_blank" rel="noopener noreferrer">Open {officeLink.name} in Microsoft 365 <ExternalLink size={15}/></a>}
-      </div>
-      {busy && <p role="status" className="text-sm">Preparing file…</p>}
-      {message && <p role="status" className="text-sm text-emerald-600">{message}</p>}
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      <p className="text-xs text-muted-foreground">This sample editor supports basic content. Edits remain on this page until you download or save a copy. Saving requires the existing company file storage connection.</p>
-    </section>
+        </div>
+        <div className="studio-canvas">
+          <div className={"studio-paper " + (kind === "excel" ? "studio-paper-sheet" : kind === "powerpoint" ? "studio-paper-slide" : "")} style={{ zoom: zoom / 100 }}>
+            <div hidden={kind !== "word"}>
+              <h2 className="studio-paper-title">{names.word || "Untitled"}</h2>
+              <WordCanvas editor={editor} revision={revision} onChange={setParagraphs}/>
+            </div>
+            {kind === "excel" && <div className="studio-grid-scroll">
+              <table className="studio-grid"><thead><tr><th>#</th>{rows[0].map((_, c) => <th key={c}>{columnName(c)}</th>)}</tr></thead>
+                <tbody>{rows.map((row, r) => <tr key={r}><th>{r + 1}</th>{row.map((value, c) => <td key={c}>
+                  <input aria-label={columnName(c) + (r + 1)} value={value} onChange={e => setRows(old => old.map((line, ri) =>
+                    ri === r ? line.map((v, ci) => ci === c ? e.target.value : v) : line))}/>
+                  {value.startsWith("=") && <small>{cellValue(rows, r, c)}</small>}
+                </td>)}</tr>)}</tbody></table>
+            </div>}
+            {kind === "powerpoint" && <div className="studio-slide-editor">
+              <span>Slide {slide + 1} of {slides.length}</span>
+              <Input aria-label="Slide title" value={slides[slide].title} onChange={e => updateSlide("title", e.target.value)}/>
+              <Textarea aria-label="Slide content" value={slides[slide].body} onChange={e => updateSlide("body", e.target.value)}/>
+            </div>}
+          </div>
+        </div>
+        <div className="studio-statusbar">
+          <span>{kind === "word" ? "Document canvas" : kind === "excel" ? rows.length + " rows" : "Slide " + (slide + 1) + " / " + slides.length}</span>
+          <div className="studio-zoom">
+            {kind === "powerpoint" && <>
+              <ToolButton label="Previous slide" onClick={() => setSlide(i => Math.max(0, i - 1))}><ChevronLeft size={16}/></ToolButton>
+              <ToolButton label="Next slide" onClick={() => setSlide(i => Math.min(slides.length - 1, i + 1))}><ChevronRight size={16}/></ToolButton>
+            </>}
+            <ToolButton label="Zoom out" onClick={() => setZoom(z => Math.max(60, z - 10))}><Minus size={15}/></ToolButton>
+            <button className="studio-zoom-value" title="Reset zoom" onClick={() => setZoom(100)}>{zoom}%</button>
+            <ToolButton label="Zoom in" onClick={() => setZoom(z => Math.min(130, z + 10))}><Plus size={15}/></ToolButton>
+          </div>
+        </div>
+      </section>
+      <aside className="studio-tools" aria-label="Document tools">
+        <div className="studio-tools-heading"><SlidersHorizontal size={19}/><h2>Tools</h2></div>
+        <div className="studio-tool-section">
+          <h3><Type size={16}/> File details</h3>
+          <label className="studio-field">File name
+            <Input value={names[kind]} maxLength={100} onChange={e => setNames(n => ({ ...n, [kind]: e.target.value }))}/>
+          </label>
+          <p className="studio-hint">Format · .{formats[kind].extension}</p>
+        </div>
+        {kind === "word" && <div className="studio-tool-section">
+          <h3><Type size={16}/> Text formatting</h3>
+          <div className="studio-format-tools">
+              <select aria-label="Paragraph style" defaultValue="p" onMouseDown={e => e.stopPropagation()}
+                onChange={e => { command("formatBlock", e.target.value); e.target.value = "p"; }}>
+                <option value="p">Normal text</option><option value="h1">Heading 1</option><option value="h2">Heading 2</option>
+              </select>
+              <span className="studio-divider"/>
+              <ToolButton label="Bold" active={marks.bold} onClick={() => command("bold")}><Bold size={17}/></ToolButton>
+              <ToolButton label="Italic" active={marks.italic} onClick={() => command("italic")}><Italic size={17}/></ToolButton>
+              <ToolButton label="Underline" active={marks.underline} onClick={() => command("underline")}><Underline size={17}/></ToolButton>
+              <span className="studio-divider"/>
+              <ToolButton label="Align left" onClick={() => command("justifyLeft")}><AlignLeft size={17}/></ToolButton>
+              <ToolButton label="Align center" onClick={() => command("justifyCenter")}><AlignCenter size={17}/></ToolButton>
+              <ToolButton label="Align right" onClick={() => command("justifyRight")}><AlignRight size={17}/></ToolButton>
+              <ToolButton label="Bulleted list" onClick={() => command("insertUnorderedList")}><List size={17}/></ToolButton>
+          </div>
+          <p className="studio-hint">Select text on the page to format it.</p>
+        </div>}
+        {kind === "powerpoint" && <div className="studio-tool-section">
+          <h3><Presentation size={16}/> Slides</h3>
+          <div className="studio-slide-list">
+            {slides.map((s, i) => <button key={i} type="button" aria-pressed={slide === i} onClick={() => setSlide(i)}>
+              <span>{i + 1}</span>{s.title || "Untitled slide"}
+            </button>)}
+          </div>
+        </div>}
+        <div className="studio-tool-section">
+          <h3><Save size={16}/> Export and save</h3>
+          <Button className="studio-primary-action" disabled={busy} onClick={() => void output(false)}><Download size={16}/> Download file</Button>
+          <Button variant="outline" className="studio-secondary-action" disabled={busy} onClick={() => void output(true)}><FolderDown size={16}/> Save to company files</Button>
+          <Button variant="outline" className="studio-secondary-action" onClick={() => window.print()}><Printer size={16}/> Print / Save as PDF</Button>
+          <p className="studio-hint">Use your browser’s print dialog to save a PDF.</p>
+        </div>
+        <div className="studio-tool-section">
+          <h3><RotateCcw size={16}/> Sample</h3>
+          {confirmReset ? <div className="studio-confirm">
+            <p>Replace your current edits for this file type?</p>
+            <Button size="sm" variant="destructive" onClick={reset}>Replace</Button>
+            <Button size="sm" variant="outline" onClick={() => setConfirmReset(false)}>Cancel</Button>
+          </div> : <Button variant="outline" className="studio-secondary-action" onClick={() => setConfirmReset(true)}>Restore sample</Button>}
+        </div>
+        <details className="studio-tool-section">
+          <summary>Microsoft 365 connection</summary>
+          <p className="studio-hint">Optional. Business OneDrive requires an eligible Microsoft license.</p>
+          <Button variant="outline" className="studio-secondary-action" disabled={busy || !microsoftReady} onClick={() => void openInMicrosoft()}>
+            Create Microsoft copy <ExternalLink size={15}/>
+          </Button>
+          {!microsoftConfigured && <p className="studio-hint">Microsoft connection is not configured.</p>}
+          {officeLink && <a className="studio-office-link" href={officeLink.url} target="_blank" rel="noopener noreferrer">Open in Microsoft 365 <ExternalLink size={14}/></a>}
+        </details>
+        <div className="studio-feedback" aria-live="polite">
+          {busy && <p>Preparing file…</p>}
+          {message && <p className="studio-success">{message}</p>}
+          {error && <p role="alert" className="studio-error">{error}</p>}
+        </div>
+        <p className="studio-hint studio-footnote">Edits stay in this session until you download or save a copy.</p>
+      </aside>
+    </div>
+    <PrintContent kind={kind} name={names[kind]} paragraphs={paragraphs} rows={rows} slides={slides}/>
   </main>;
 }

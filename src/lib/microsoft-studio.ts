@@ -39,6 +39,10 @@ export async function createMicrosoftCopy(makeFile: () => Promise<File>): Promis
     { method: "PUT", headers: { Authorization: "Bearer " + auth.accessToken, "Content-Type": file.type }, body: file }
   );
   if (!response.ok) {
+    const detail = await response.json().catch(() => null) as { error?: { message?: string } } | null;
+    if (detail?.error?.message?.toLowerCase().includes("does not have a spo license")) {
+      throw new Error("This Microsoft organization has no SharePoint Online license for business OneDrive. You can still download or save the file in Document Studio.");
+    }
     if (response.status === 403) throw new Error("Microsoft denied access. Check the account's OneDrive access and consent settings.");
     throw new Error("Microsoft could not create the file. Check OneDrive availability and try again.");
   }

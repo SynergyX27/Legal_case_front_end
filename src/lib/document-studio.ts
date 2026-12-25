@@ -1,3 +1,4 @@
+import type { StudioParagraph } from "./studio-rich-text";
 export type StudioKind = "word" | "excel" | "powerpoint";
 export type Slide = { title: string; body: string };
 export const formats = {
@@ -66,16 +67,25 @@ export function cellValue(rows: string[][], row: number, col: number, seen = new
 }
 
 export async function makeOfficeFile(input: {
-  kind: StudioKind; name: string; word: string; rows: string[][]; slides: Slide[];
+  kind: StudioKind; name: string; word: string; rows: string[][]; slides: Slide[]; paragraphs?: StudioParagraph[];
 }): Promise<File> {
   const { kind } = input;
   const format = formats[kind];
   let blob: Blob;
   if (kind === "word") {
-    const { Document, Packer, Paragraph, HeadingLevel } = await import("docx");
+    const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType } = await import("docx");
     const doc = new Document({ sections: [{ children: [
       new Paragraph({ text: input.name, heading: HeadingLevel.TITLE }),
-      ...input.word.split("\n").map(text => new Paragraph({ text, spacing: { after: 120 } })),
+      ...(input.paragraphs ?? input.word.split("\n").map(text => ({ runs: [{ text }] } as StudioParagraph))).map(p => new Paragraph({
+        children: p.runs.map(run => new TextRun({
+          text: run.text, bold: run.bold, italics: run.italic,
+          underline: run.underline ? {} : undefined,
+        })),
+        heading: p.heading === 1 ? HeadingLevel.HEADING_1 : p.heading === 2 ? HeadingLevel.HEADING_2 : undefined,
+        bullet: p.bullet ? { level: 0 } : undefined,
+        alignment: p.alignment === "center" ? AlignmentType.CENTER : p.alignment === "right" ? AlignmentType.RIGHT : AlignmentType.LEFT,
+        spacing: { after: 120 },
+      })),
     ] }] });
     blob = await Packer.toBlob(doc);
   } else if (kind === "excel") {

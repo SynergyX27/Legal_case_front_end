@@ -85,3 +85,4 @@
 @media print {
   .pdf-work-header, .pdf-ribbon, .pdf-formatbar, .pdf-thumbnails, .pdf-properties, .pdf-work-footer { display: none !important; }
 }
+.studio-pdf-pane > .pdf-studio-modern { height: 100%; }

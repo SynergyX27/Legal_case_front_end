@@ -18,6 +18,7 @@ import {
   Users,
   CalendarDays,
   FileText,
+  FilePenLine,
   Receipt,
   MessagesSquare,
   BarChart3,
@@ -118,6 +119,7 @@ const navigation = [
     key: "company-documents",
     group: "Management",
   },
+  { to: "/document-studio", label: "Document Studio", icon: FilePenLine, key: "document-studio", group: "Management" },
   { to: "/users", label: "People & access", icon: UserCog, key: "users", group: "Management" },
   {
     to: "/permissions",
@@ -140,7 +142,7 @@ function availableNavigation(me: ReturnType<typeof useMe>) {
   return navigation.filter(
     (item) =>
       (!hideTaskBoard || item.key !== "task-board") &&
-      (item.key === "security" ? (me?.role === "manager" || me?.role === "owner" && (!me.roleProfile || me.roleProfile === "super_admin")) : canAccess(me, item.key)) &&
+      (item.key === "document-studio" ? me?.role === "owner" && can(me, "company.manage") : item.key === "security" ? (me?.role === "manager" || me?.role === "owner" && (!me.roleProfile || me.roleProfile === "super_admin")) : canAccess(me, item.key)) &&
       (item.key !== "users" || can(me, "users.manage")) &&
       (item.key !== "permissions" || can(me, "permissions.manage")),
   );

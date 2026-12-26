@@ -232,3 +232,75 @@ details.studio-tool-section > :not(summary) { margin-top: 10px; }
 .studio-shell.studio-expanded { position: fixed; inset: 0; z-index: 70; overflow: auto; background: var(--background); }
 .studio-expand-button { margin-top: 8px; border: 1px solid var(--border); border-radius: 7px; padding: 5px 10px; font-size: 12px; font-weight: 600; }
 .studio-expand-button:hover { background: var(--muted); }
+
+/* The studio takes over the browser viewport while keeping document tabs visible. */
+.studio-shell.studio-full-window {
+  position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column;
+  width: 100%; height: 100dvh; min-height: 0; padding: 0; overflow: hidden;
+  background: var(--background); color: var(--foreground);
+}
+.studio-full-header {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+  padding: 10px 20px; border-bottom: 1px solid var(--border); background: var(--card); flex: 0 0 auto;
+}
+.studio-full-brand, .studio-full-tabs, .studio-pdf-navigation, .studio-pdf-subtabs {
+  display: flex; align-items: center; gap: 8px;
+}
+.studio-full-brand { gap: 18px; }
+.studio-full-brand strong { font-size: 18px; font-weight: 700; letter-spacing: -.025em; }
+.studio-full-tabs, .studio-pdf-subtabs { overflow-x: auto; }
+.studio-full-tabs button, .studio-pdf-subtabs button, .studio-open-pdf {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 8px 13px; border-radius: 8px; font-size: 14px; font-weight: 600; white-space: nowrap;
+}
+.studio-full-tabs button[aria-pressed="true"], .studio-pdf-subtabs button[aria-pressed="true"] {
+  background: var(--secondary); color: var(--primary); box-shadow: inset 0 0 0 1px var(--border);
+}
+.studio-full-tabs button:hover, .studio-pdf-subtabs button:hover, .studio-open-pdf:hover { background: var(--muted); }
+.studio-pdf-navigation { justify-content: space-between; padding: 7px 20px; background: var(--card); border-bottom: 1px solid var(--border); flex: 0 0 auto; }
+.studio-open-pdf { border: 1px solid var(--border); }
+.studio-pdf-error { display: flex; justify-content: space-between; padding: 6px 18px; color: #b42318; background: #fff0ef; }
+.studio-mode-pane { flex: 1 1 0; min-width: 0; min-height: 0; overflow: auto; }
+.studio-mode-pane[hidden] { display: none !important; }
+.studio-pdf-pane { overflow: hidden; }
+.studio-full-window .studio-workspace { min-height: 100%; border: 0; border-radius: 0; }
+.studio-full-window .canvas-workspace .canvas-surface { min-height: 0; }
+.studio-full-window .word-studio { min-height: 100%; border: 0; border-radius: 0; }
+.studio-full-window .studio-floating-tools:not(.is-floating) { border-radius: 0; }
+@media (max-width: 700px) {
+  .studio-full-header, .studio-pdf-navigation { padding: 7px 10px; gap: 5px; }
+  .studio-full-tabs { width: 100%; }
+  .studio-full-tabs button, .studio-pdf-subtabs button, .studio-open-pdf { padding: 6px 9px; font-size: 12px; }
+  .studio-full-brand strong { font-size: 15px; }
+}
+.studio-shell.studio-full-window .canvas-workspace {
+  display: grid; grid-template-columns: 148px minmax(0,1fr) 280px;
+  grid-template-rows: auto auto minmax(0,1fr); height: 100%; min-height: 0; overflow: hidden;
+}
+.studio-full-window .canvas-workspace > .canvas-palette { grid-column: 1 / -1; background: var(--card); }
+.studio-full-window .canvas-workspace > .canvas-page-previews {
+  grid-column: 1; grid-row: 3; overflow-y: auto; background: var(--card);
+  border-right: 1px solid var(--border); padding: 12px 8px;
+}
+.canvas-page-previews > strong { display: block; padding: 0 6px 10px; font-size: 12px; color: var(--muted-foreground); }
+.canvas-page-previews > button {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%;
+  padding: 6px; margin-bottom: 8px; border: 2px solid transparent; border-radius: 8px; font-size: 12px;
+}
+.canvas-page-previews > button[aria-pressed="true"] { border-color: #258397; background: #25839715; }
+.canvas-page-previews svg { width: 100%; height: auto; background: white; box-shadow: 0 1px 5px #23384c30; }
+.studio-full-window .canvas-workspace > .studio-editor-panel { grid-column: 2; grid-row: 3; min-height: 0; }
+.studio-full-window .canvas-workspace > .studio-floating-tools:not(.is-floating) {
+  grid-column: 3; grid-row: 3; height: 100%; max-height: none; align-self: stretch; position: static;
+  border-left: 1px solid var(--border);
+}
+.studio-full-window .canvas-workspace > .studio-floating-tools.is-floating { grid-column: auto; grid-row: auto; }
+.studio-full-window .canvas-workspace:has(> .studio-floating-tools.is-floating) { grid-template-columns: 148px minmax(0,1fr); }
+@media (max-width: 700px) {
+  .studio-shell.studio-full-window .canvas-workspace { grid-template-columns: 65px minmax(0,1fr); }
+  .studio-full-window .canvas-workspace > .studio-floating-tools:not(.is-floating) {
+    grid-column: 2; grid-row: 4; height: auto; max-height: 30dvh;
+  }
+  .studio-full-window .canvas-workspace { grid-template-rows: auto auto minmax(0,1fr) auto; }
+  .studio-full-window .canvas-workspace:has(> .studio-floating-tools.is-floating) { grid-template-columns: 65px minmax(0,1fr); }
+}

@@ -1,6 +1,6 @@
 import { StudioFloatingTools } from "./studio-floating-tools";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { useBlocker } from "@tanstack/react-router";
+import { useStudioDraft } from "./studio-draft-guard";
 import {
   ArrowDown, ArrowUp, CheckSquare, Circle, Copy, Download, FilePlus2, FolderDown, Image, Layers, Minus,
   MousePointer2, PenLine, Plus, Redo2, Square, Trash2, Type, Undo2, FolderOpen, Save, Heading1, Heading2,
@@ -75,10 +75,7 @@ export function PdfCanvasDesigner({ active, onOpenPdf }: { active: boolean; onOp
     return () => { live = false; };
   }, []);
   useEffect(() => { dirtyRef.current = dirty; }, [dirty]);
-  useBlocker({
-    shouldBlockFn: () => dirtyRef.current && !window.confirm("Leave Document Studio and discard unsaved canvas changes?"),
-    enableBeforeUnload: () => dirtyRef.current,
-  });
+  useStudioDraft(dirty);
   function commit(next: CanvasDraft | ((d: CanvasDraft) => CanvasDraft)) {
     setHistory(h => ({ present: typeof next === "function" ? next(h.present) : next, past: [...h.past.slice(-39), h.present], future: [] }));
     setDirty(true); setMessage(""); setError("");
@@ -219,7 +216,6 @@ export function PdfCanvasDesigner({ active, onOpenPdf }: { active: boolean; onOp
   }
   const overflow = useMemo(() => measure ? draft.pages.some(p => p.items.some(i => textOverflows(i, measure))) : false, [draft, measure]);
   return <div className="studio-workspace canvas-workspace">
-    <section className="studio-editor-panel">
       <div className="canvas-palette" aria-label="Add objects">
         <button onClick={() => add("text", undefined, { text: "Heading", fontSize: 32, bold: true, h: 65 })}><Heading1 size={17}/> Heading</button>
         <button onClick={() => add("text", undefined, { text: "Subheading", fontSize: 22, bold: true, h: 48 })}><Heading2 size={17}/> Subheading</button>
@@ -241,6 +237,18 @@ export function PdfCanvasDesigner({ active, onOpenPdf }: { active: boolean; onOp
         <button disabled={!item} onClick={duplicate}><Copy size={16}/> Duplicate</button>
         <button disabled={!item} onClick={removeItem}><Trash2 size={16}/> Delete</button>
       </div>
+      <aside className="canvas-page-previews" aria-label="Design pages">
+        <strong>Pages</strong>
+        {draft.pages.map((p, i) => <button key={p.id} aria-pressed={p.id === page.id} onClick={() => {
+          setPageId(p.id); setSelected(null); setInline(null);
+        }}>
+          <svg viewBox={`0 0 ${size.w} ${size.h}`} aria-hidden="true">
+            <rect width={size.w} height={size.h} fill={p.background}/>
+            {measure && p.items.map(r => <ItemArt key={r.id} item={r} measure={measure}/>)}
+          </svg><span>{i + 1}</span>
+        </button>)}
+      </aside>
+      <section className="studio-editor-panel">
       <div className="studio-canvas canvas-surface">
         {!page.items.length && <p className="canvas-empty-hint">Blank page · Add text, shapes or signing fields using the toolbar.</p>}
         {measure ? <svg ref={svg} viewBox={`0 0 ${size.w} ${size.h}`} className="canvas-sheet" style={{ width: zoom + "%", maxWidth: 760 * zoom / 100 }}

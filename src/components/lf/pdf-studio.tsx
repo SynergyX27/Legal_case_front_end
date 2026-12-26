@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import { Download, FileUp, FolderDown, PenLine, Type, SquareCheck, Trash2, ChevronLeft, ChevronRight, MousePointer2,
   X, PanelRight, Pencil, Minus, Highlighter, Image as ImageIcon, Stamp, Link as LinkIcon, StickyNote,
   Undo2, Redo2, ZoomIn, ZoomOut, Printer, ArrowUp, ArrowDown, FileText } from "lucide-react";
-import { useBlocker } from "@tanstack/react-router";
+import { useStudioDraft } from "./studio-draft-guard";
 import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy, type PDFPageProxy } from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { Button } from "@/components/ui/button";
@@ -113,10 +113,7 @@ export function PdfStudio({ initialFile, onExit }: { initialFile?: File | null; 
   const current = fields.find(f => f.id === selected);
 
   useEffect(() => { dirtyRef.current = dirty; }, [dirty]);
-  useBlocker({
-    shouldBlockFn: () => dirtyRef.current && !window.confirm("Leave Document Studio and discard unsaved PDF edits?"),
-    enableBeforeUnload: () => dirtyRef.current,
-  });
+  useStudioDraft(dirty);
   useEffect(() => () => { loadId.current++; }, []);
   useEffect(() => () => { if (doc) void doc.destroy(); }, [doc]);
 

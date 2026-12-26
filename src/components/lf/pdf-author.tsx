@@ -1,6 +1,6 @@
 import { StudioFloatingTools } from "./studio-floating-tools";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useBlocker } from "@tanstack/react-router";
+import { useStudioDraft } from "./studio-draft-guard";
 import { ArrowDown, ArrowUp, Download, FilePenLine, FolderDown, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -52,10 +52,7 @@ export function PdfAuthor({ onOpenPdf }: { onOpenPdf: (file: File) => void }) {
     return () => { active = false; };
   }, []);
   useEffect(() => { dirtyRef.current = dirty; }, [dirty]);
-  useBlocker({
-    shouldBlockFn: () => dirtyRef.current && !window.confirm("Leave Document Studio and discard unsaved PDF authoring changes?"),
-    enableBeforeUnload: () => dirtyRef.current,
-  });
+  useStudioDraft(dirty);
   const layout = useMemo(() => measure ? layoutDraft(draft, measure) : null, [draft, measure]);
   const blockIndex = draft.blocks.findIndex(b => b.id === selected);
   const block = draft.blocks[blockIndex];

@@ -24,6 +24,7 @@ import { cellValue, columnName, formats, makeOfficeFile, sampleWord, sampleRows,
 import { plainParagraphs, readStudioParagraphs, type StudioParagraph } from "@/lib/studio-rich-text";
 import "./document-studio.css";
 import { PdfStudio } from "./pdf-studio";
+import { StudioDraftGuard } from "./studio-draft-guard";
 import { PdfAuthor } from "./pdf-author";
 import { PdfCanvasDesigner } from "./pdf-canvas-designer";
 
@@ -98,7 +99,8 @@ export function DocumentStudio() {
   const [kind, setKind] = useState<StudioKind>("word");
   const [mode, setMode] = useState<"office" | "pdf" | "author" | "canvas">(() => new URLSearchParams(window.location.search).has("pdf") ? "pdf" : "canvas");
   const [createdPdf, setCreatedPdf] = useState<File | null>(null);
-  const [expanded, setExpanded] = useState(false);
+  const pdfInput = useRef<HTMLInputElement>(null);
+  const [pdfError, setPdfError] = useState("");
   const [names, setNames] = useState(defaultNames);
   const [paragraphs, setParagraphs] = useState(() => plainParagraphs(sampleWord));
   const [rows, setRows] = useState(() => sampleRows.map(r => [...r]));
@@ -276,37 +278,46 @@ export function DocumentStudio() {
     setSlides(old => old.filter((_, i) => i !== slide)); setSlide(Math.max(0, slide - 1)); setSlideTarget("title");
   }
 
-  return <main className={"studio-shell" + (expanded ? " studio-expanded" : "")}>
-    <div className="studio-heading">
-      <div>
-        <Link to="/company-documents" className="studio-back"><ArrowLeft size={15}/> Company documents</Link>
-        <h1>Document Studio</h1>
-        <p>Create and prepare documents in your workspace.</p>
-        <button type="button" className="studio-expand-button" onClick={() => setExpanded(v => !v)}>
-          {expanded ? "Exit full window" : "Open full window"}
-        </button>
+  const pdfMode = mode !== "office";
+  return <StudioDraftGuard><main className="studio-shell studio-full-window">
+    <header className="studio-full-header">
+      <div className="studio-full-brand">
+        <Link to="/company-documents" className="studio-back" title="Back to company documents"><ArrowLeft size={17}/> Back to workspace</Link>
+        <strong>Document Studio</strong>
       </div>
-      <div className="studio-type-switch" aria-label="File type">
-        <button type="button" aria-pressed={mode === "canvas"} disabled={busy} onClick={() => setMode("canvas")}>
-          <FilePenLine size={18} color="#087f83"/> Create PDF
-        </button>
-        <button type="button" aria-pressed={mode === "pdf"} disabled={busy} onClick={() => setMode("pdf")}>
-          <FileUp size={18} color="#c34d48"/> PDF editor
-        </button>
-        {choices.map(({ id, label, icon: Icon, color }) => <button type="button" key={id}
+      <nav className="studio-full-tabs" aria-label="Document type">
+        <button type="button" aria-pressed={pdfMode} disabled={busy} onClick={() => {
+          if (!pdfMode) setMode(createdPdf || new URLSearchParams(window.location.search).has("pdf") ? "pdf" : "canvas");
+        }}><FilePenLine size={18}/> PDF</button>
+        {choices.map(({ id, label, icon: Icon }) => <button type="button" key={id}
           disabled={busy} aria-pressed={mode === "office" && kind === id} onClick={() => changeKind(id)}>
-          <Icon size={18} color={color}/>{label}
+          <Icon size={18}/>{label}
         </button>)}
-        <button type="button" aria-pressed={mode === "author"} disabled={busy} onClick={() => setMode("author")}>
-          Proposal templates
-        </button>
+      </nav>
+    </header>
+    {pdfMode && <div className="studio-pdf-navigation">
+      <div className="studio-pdf-subtabs" aria-label="PDF workspace">
+        <button aria-pressed={mode === "canvas"} onClick={() => setMode("canvas")}>Design canvas</button>
+        <button aria-pressed={mode === "pdf"} onClick={() => setMode("pdf")}>PDF document</button>
+        <button aria-pressed={mode === "author"} onClick={() => setMode("author")}>Templates</button>
       </div>
-    </div>
-    <div hidden={mode !== "canvas"}><PdfCanvasDesigner active={mode === "canvas"} onOpenPdf={file => { setCreatedPdf(file); setMode("pdf"); }}/></div>
-    <div hidden={mode !== "author"}><PdfAuthor onOpenPdf={file => { setCreatedPdf(file); setMode("pdf"); }}/></div>
-    <div hidden={mode !== "pdf"} className={mode === "pdf" ? "pdf-workspace-screen" : undefined}><PdfStudio initialFile={createdPdf} onExit={() => setMode("canvas")}/></div>
-    <div hidden={mode !== "office" || kind !== "word"}><WordRibbonStudio active={mode === "office" && kind === "word"}/></div>
-    <div hidden={mode !== "office" || kind === "word"}>
+      <button className="studio-open-pdf" onClick={() => pdfInput.current?.click()}><FileUp size={16}/> Open PDF</button>
+    </div>}
+    <input ref={pdfInput} type="file" hidden accept=".pdf,application/pdf" onChange={e => {
+      const file = e.target.files?.[0]; e.target.value = "";
+      if (!file) return;
+      if ((!file.name.toLowerCase().endsWith(".pdf") && file.type !== "application/pdf") || file.size > 50 * 1024 * 1024) {
+        setPdfError("Choose a PDF under 50 MB."); return;
+      }
+      setPdfError(""); setCreatedPdf(file); setMode("pdf");
+    }}/>
+    {pdfError && <div className="studio-pdf-error" role="alert">{pdfError}
+      <button onClick={() => setPdfError("")} aria-label="Dismiss error">×</button></div>}
+    <div className="studio-mode-pane" hidden={mode !== "canvas"}><PdfCanvasDesigner active={mode === "canvas"} onOpenPdf={file => { setCreatedPdf(file); setMode("pdf"); }}/></div>
+    <div className="studio-mode-pane" hidden={mode !== "author"}><PdfAuthor onOpenPdf={file => { setCreatedPdf(file); setMode("pdf"); }}/></div>
+    <div className="studio-mode-pane studio-pdf-pane" hidden={mode !== "pdf"}><PdfStudio initialFile={createdPdf} onExit={() => setMode("canvas")}/></div>
+    <div className="studio-mode-pane studio-word-pane" hidden={mode !== "office" || kind !== "word"}><WordRibbonStudio active={mode === "office" && kind === "word"}/></div>
+    <div className="studio-mode-pane" hidden={mode !== "office" || kind === "word"}>
     <div className="studio-workspace">
       <section className="studio-editor-panel" aria-label="Document editor">
         <div className="studio-toolbar">
@@ -504,5 +515,5 @@ export function DocumentStudio() {
     </div>
     {mode === "office" && kind !== "word" && <PrintContent kind={kind} name={names[kind]} paragraphs={paragraphs} rows={rows} slides={slides}
       sheetStyles={sheetStyles} wordTitleStyle={wordTitleStyle}/>}
-  </main>;
+  </main></StudioDraftGuard>;
 }

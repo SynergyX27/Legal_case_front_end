@@ -1,7 +1,8 @@
+import { StudioDialogContent } from "./studio-dialog-content";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 
 export function PdfSignatureDialog({ open, onClose, onApply }: {
   open: boolean; onClose: () => void; onApply: (image: string) => void;
@@ -36,7 +37,7 @@ export function PdfSignatureDialog({ open, onClose, onApply }: {
     return { x: (e.clientX - b.left) * e.currentTarget.width / b.width, y: (e.clientY - b.top) * e.currentTarget.height / b.height };
   }
   return <Dialog open={open} onOpenChange={v => { if (!v) onClose(); }}>
-    <DialogContent className="sm:max-w-lg">
+    <StudioDialogContent className="sm:max-w-lg">
       <DialogHeader><DialogTitle>Add visible signature</DialogTitle></DialogHeader>
       <p className="text-sm text-muted-foreground">Type your name or draw your signature. This adds a visible mark to the PDF.</p>
       <div className="flex gap-2">
@@ -80,6 +81,6 @@ export function PdfSignatureDialog({ open, onClose, onApply }: {
           onApply(cropped.toDataURL("image/png"));
         }}>Apply signature</Button>
       </DialogFooter>
-    </DialogContent>
+    </StudioDialogContent>
   </Dialog>;
 }

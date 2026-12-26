@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
 import { Route as CrewLoginRouteImport } from './routes/crew-login'
 import { Route as CrewWorkspaceRouteImport } from './routes/crew-workspace'
+import { Route as SignDocumentRouteImport } from './routes/sign-document'
 import { Route as TaskBoardPreviewRouteImport } from './routes/task-board-preview'
 import { Route as AuthenticatedAvailabilityRequestsRouteImport } from './routes/_authenticated/availability-requests'
 import { Route as AuthenticatedCalendarRouteImport } from './routes/_authenticated/calendar'
@@ -31,6 +32,7 @@ import { Route as AuthenticatedReportsRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedSecurityRouteImport } from './routes/_authenticated/security'
 import { Route as AuthenticatedServiceInvoicesRouteImport } from './routes/_authenticated/service-invoices'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
+import { Route as AuthenticatedSigningRequestsRouteImport } from './routes/_authenticated/signing-requests'
 import { Route as AuthenticatedTaskBoardRouteImport } from './routes/_authenticated/task-board'
 import { Route as AuthenticatedUsersRouteImport } from './routes/_authenticated/users'
 import { Route as AuthenticatedWorkspacesRouteImport } from './routes/_authenticated/workspaces'
@@ -60,6 +62,11 @@ const CrewLoginRoute = CrewLoginRouteImport.update({
 const CrewWorkspaceRoute = CrewWorkspaceRouteImport.update({
   id: '/crew-workspace',
   path: '/crew-workspace',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignDocumentRoute = SignDocumentRouteImport.update({
+  id: '/sign-document',
+  path: '/sign-document',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TaskBoardPreviewRoute = TaskBoardPreviewRouteImport.update({
@@ -159,6 +166,12 @@ const AuthenticatedSettingsRoute = AuthenticatedSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedSigningRequestsRoute =
+  AuthenticatedSigningRequestsRouteImport.update({
+    id: '/signing-requests',
+    path: '/signing-requests',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedTaskBoardRoute = AuthenticatedTaskBoardRouteImport.update({
   id: '/task-board',
   path: '/task-board',
@@ -221,6 +234,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/crew-login': typeof CrewLoginRoute
   '/crew-workspace': typeof CrewWorkspaceRoute
+  '/sign-document': typeof SignDocumentRoute
   '/task-board-preview': typeof TaskBoardPreviewRoute
   '/availability-requests': typeof AuthenticatedAvailabilityRequestsRoute
   '/calendar': typeof AuthenticatedCalendarRoute
@@ -239,6 +253,7 @@ export interface FileRoutesByFullPath {
   '/security': typeof AuthenticatedSecurityRoute
   '/service-invoices': typeof AuthenticatedServiceInvoicesRoute
   '/settings': typeof AuthenticatedSettingsRoute
+  '/signing-requests': typeof AuthenticatedSigningRequestsRoute
   '/task-board': typeof AuthenticatedTaskBoardRoute
   '/users': typeof AuthenticatedUsersRoute
   '/workspaces': typeof AuthenticatedWorkspacesRoute
@@ -255,6 +270,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/crew-login': typeof CrewLoginRoute
   '/crew-workspace': typeof CrewWorkspaceRoute
+  '/sign-document': typeof SignDocumentRoute
   '/task-board-preview': typeof TaskBoardPreviewRoute
   '/availability-requests': typeof AuthenticatedAvailabilityRequestsRoute
   '/calendar': typeof AuthenticatedCalendarRoute
@@ -271,6 +287,7 @@ export interface FileRoutesByTo {
   '/security': typeof AuthenticatedSecurityRoute
   '/service-invoices': typeof AuthenticatedServiceInvoicesRoute
   '/settings': typeof AuthenticatedSettingsRoute
+  '/signing-requests': typeof AuthenticatedSigningRequestsRoute
   '/task-board': typeof AuthenticatedTaskBoardRoute
   '/users': typeof AuthenticatedUsersRoute
   '/workspaces': typeof AuthenticatedWorkspacesRoute
@@ -289,6 +306,7 @@ export interface FileRoutesById {
   '/_authenticated': typeof AuthenticatedRouteWithChildren
   '/crew-login': typeof CrewLoginRoute
   '/crew-workspace': typeof CrewWorkspaceRoute
+  '/sign-document': typeof SignDocumentRoute
   '/task-board-preview': typeof TaskBoardPreviewRoute
   '/_authenticated/availability-requests': typeof AuthenticatedAvailabilityRequestsRoute
   '/_authenticated/calendar': typeof AuthenticatedCalendarRoute
@@ -307,6 +325,7 @@ export interface FileRoutesById {
   '/_authenticated/security': typeof AuthenticatedSecurityRoute
   '/_authenticated/service-invoices': typeof AuthenticatedServiceInvoicesRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
+  '/_authenticated/signing-requests': typeof AuthenticatedSigningRequestsRoute
   '/_authenticated/task-board': typeof AuthenticatedTaskBoardRoute
   '/_authenticated/users': typeof AuthenticatedUsersRoute
   '/_authenticated/workspaces': typeof AuthenticatedWorkspacesRoute
@@ -325,6 +344,7 @@ export interface FileRouteTypes {
     | '/'
     | '/crew-login'
     | '/crew-workspace'
+    | '/sign-document'
     | '/task-board-preview'
     | '/availability-requests'
     | '/calendar'
@@ -343,6 +363,7 @@ export interface FileRouteTypes {
     | '/security'
     | '/service-invoices'
     | '/settings'
+    | '/signing-requests'
     | '/task-board'
     | '/users'
     | '/workspaces'
@@ -359,6 +380,7 @@ export interface FileRouteTypes {
     | '/'
     | '/crew-login'
     | '/crew-workspace'
+    | '/sign-document'
     | '/task-board-preview'
     | '/availability-requests'
     | '/calendar'
@@ -375,6 +397,7 @@ export interface FileRouteTypes {
     | '/security'
     | '/service-invoices'
     | '/settings'
+    | '/signing-requests'
     | '/task-board'
     | '/users'
     | '/workspaces'
@@ -392,6 +415,7 @@ export interface FileRouteTypes {
     | '/_authenticated'
     | '/crew-login'
     | '/crew-workspace'
+    | '/sign-document'
     | '/task-board-preview'
     | '/_authenticated/availability-requests'
     | '/_authenticated/calendar'
@@ -410,6 +434,7 @@ export interface FileRouteTypes {
     | '/_authenticated/security'
     | '/_authenticated/service-invoices'
     | '/_authenticated/settings'
+    | '/_authenticated/signing-requests'
     | '/_authenticated/task-board'
     | '/_authenticated/users'
     | '/_authenticated/workspaces'
@@ -428,6 +453,7 @@ export interface RootRouteChildren {
   AuthenticatedRoute: typeof AuthenticatedRouteWithChildren
   CrewLoginRoute: typeof CrewLoginRoute
   CrewWorkspaceRoute: typeof CrewWorkspaceRoute
+  SignDocumentRoute: typeof SignDocumentRoute
   TaskBoardPreviewRoute: typeof TaskBoardPreviewRoute
   PayInvoiceRoute: typeof PayInvoiceRoute
   PayServiceInvoiceRoute: typeof PayServiceInvoiceRoute
@@ -461,6 +487,13 @@ declare module '@tanstack/react-router' {
       path: '/crew-workspace'
       fullPath: '/crew-workspace'
       preLoaderRoute: typeof CrewWorkspaceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sign-document': {
+      id: '/sign-document'
+      path: '/sign-document'
+      fullPath: '/sign-document'
+      preLoaderRoute: typeof SignDocumentRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/task-board-preview': {
@@ -589,6 +622,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSettingsRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/signing-requests': {
+      id: '/_authenticated/signing-requests'
+      path: '/signing-requests'
+      fullPath: '/signing-requests'
+      preLoaderRoute: typeof AuthenticatedSigningRequestsRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/task-board': {
       id: '/_authenticated/task-board'
       path: '/task-board'
@@ -715,6 +755,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedSecurityRoute: typeof AuthenticatedSecurityRoute
   AuthenticatedServiceInvoicesRoute: typeof AuthenticatedServiceInvoicesRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
+  AuthenticatedSigningRequestsRoute: typeof AuthenticatedSigningRequestsRoute
   AuthenticatedTaskBoardRoute: typeof AuthenticatedTaskBoardRoute
   AuthenticatedUsersRoute: typeof AuthenticatedUsersRoute
   AuthenticatedWorkspacesRoute: typeof AuthenticatedWorkspacesRoute
@@ -740,6 +781,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedSecurityRoute: AuthenticatedSecurityRoute,
   AuthenticatedServiceInvoicesRoute: AuthenticatedServiceInvoicesRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
+  AuthenticatedSigningRequestsRoute: AuthenticatedSigningRequestsRoute,
   AuthenticatedTaskBoardRoute: AuthenticatedTaskBoardRoute,
   AuthenticatedUsersRoute: AuthenticatedUsersRoute,
   AuthenticatedWorkspacesRoute: AuthenticatedWorkspacesRoute,
@@ -756,6 +798,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRoute: AuthenticatedRouteWithChildren,
   CrewLoginRoute: CrewLoginRoute,
   CrewWorkspaceRoute: CrewWorkspaceRoute,
+  SignDocumentRoute: SignDocumentRoute,
   TaskBoardPreviewRoute: TaskBoardPreviewRoute,
   PayInvoiceRoute: PayInvoiceRoute,
   PayServiceInvoiceRoute: PayServiceInvoiceRoute,

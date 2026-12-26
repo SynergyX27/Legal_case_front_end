@@ -1,9 +1,10 @@
+import { SendSigningDialog } from "./send-signing-dialog";
 import "./pdf-workspace.css";
 import { exportWorkspacePdf, safeLink, type PdfMark, type MarkKind } from "@/lib/pdf-workspace-marks";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Download, FileUp, FolderDown, PenLine, Type, SquareCheck, Trash2, ChevronLeft, ChevronRight, MousePointer2,
   X, PanelRight, Pencil, Minus, Highlighter, Image as ImageIcon, Stamp, Link as LinkIcon, StickyNote,
-  Undo2, Redo2, ZoomIn, ZoomOut, Printer, ArrowUp, ArrowDown, FileText } from "lucide-react";
+  Undo2, Redo2, Send, ZoomIn, ZoomOut, Printer, ArrowUp, ArrowDown, FileText } from "lucide-react";
 import { useStudioDraft } from "./studio-draft-guard";
 import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy, type PDFPageProxy } from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
@@ -83,6 +84,7 @@ export function PdfStudio({ initialFile, startWithSignature, onExit }: { initial
   const [tool, setTool] = useState<Tool>("select");
   const [selected, setSelected] = useState<string | null>(null);
   const [signatureOpen, setSignatureOpen] = useState(false);
+  const [sendOpen, setSendOpen] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
@@ -245,6 +247,13 @@ export function PdfStudio({ initialFile, startWithSignature, onExit }: { initial
     finally { setBusy(false); }
   }
 
+  async function prepareSigning(): Promise<File> {
+    if (!bytes || restricted || !name.trim()) throw new Error("Open an editable PDF first.");
+    if (!fields.some(f => f.kind === "signature" && !f.value)) throw new Error("Place at least one signature field first.");
+    const data = await exportWorkspacePdf(bytes, fields, names, marks, order);
+    return new File([new Uint8Array(data)], name.trim().replace(/\.pdf$/i, "").replace(/[\\/:*?"<>|]/g, "_") + ".pdf", {type:"application/pdf"});
+  }
+
   function addMark(mark: PdfMark) {
     setMarks(old => [...old, mark]); setRedo([]); setSelectedMark(mark.id);
     setDirty(true); setMessage(""); setTool("select");
@@ -375,7 +384,8 @@ export function PdfStudio({ initialFile, startWithSignature, onExit }: { initial
     <header className="pdf-work-header">
       <div className="pdf-work-title"><FileText size={21}/><div><strong>PDF editor</strong><small>{doc ? name : "Open an agreement"}</small></div></div>
       <div className="pdf-work-actions">
-        {doc && <><Button variant="outline" disabled={busy} onClick={() => input.current?.click()}><FileUp size={16}/> Open PDF</Button>
+        {doc && <>
+          <Button disabled={busy || !!restricted || !fields.some(f => f.kind === "signature" && !f.value)} onClick={() => setSendOpen(true)}><Send size={16}/> Send for signature</Button><Button variant="outline" disabled={busy} onClick={() => input.current?.click()}><FileUp size={16}/> Open PDF</Button>
           <Button variant="outline" disabled={busy || !!restricted || !name.trim()} onClick={() => void output(true)}><FolderDown size={16}/> Save copy</Button>
           <button type="button" className="studio-save-pdf" disabled={busy || !!restricted || !name.trim()} onClick={() => void output(false)}><Download size={16}/> Save as PDF</button>
           <button className="pdf-close" title="Open printable PDF" disabled={busy || !!restricted} onClick={() => void printCopy()}><Printer size={18}/></button></>}
@@ -505,6 +515,7 @@ export function PdfStudio({ initialFile, startWithSignature, onExit }: { initial
     {(error || message || busy) && <div className="pdf-work-feedback" aria-live="polite">
       {busy && <p>Processing PDF…</p>}{error && <p role="alert" className="studio-error">{error}</p>}{message && <p>{message}</p>}
     </div>}
+    <SendSigningDialog open={sendOpen} onClose={() => setSendOpen(false)} title={name} prepare={prepareSigning}/>
     <PdfSignatureDialog open={signatureOpen} onClose={() => setSignatureOpen(false)} onApply={image => {
       if (current?.kind === "signature") changeField(current.id, { value: image });
       setSignatureOpen(false);

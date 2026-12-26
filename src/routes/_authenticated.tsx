@@ -21,7 +21,7 @@ function AuthLayout() {
   useEffect(() => {
     if (ready && (!session || me?.status !== "Active")) nav({ to: "/" });
   }, [ready, session, me?.status, nav]);
-  useEffect(()=>{if(ready && me?.role === "crew" && section !== "task-board" && section !== "communications" && section !== "settings") nav({to:"/task-board" as any});},[ready,me?.role,section,nav]);
+  useEffect(()=>{if(ready && me?.role === "crew" && section !== "task-board" && section !== "communications" && section !== "settings" && section !== "signing-requests") nav({to:"/task-board" as any});},[ready,me?.role,section,nav]);
   if (!ready || !session || me?.status !== "Active") {
     return (
       <div className="grid min-h-dvh place-items-center bg-background px-6">
@@ -36,14 +36,14 @@ function AuthLayout() {
       </div>
     );
   }
-  const content = (section === "document-studio" ? me.role === "owner" && can(me, "company.manage") : section === "availability-requests" ? ["owner","manager"].includes(me.role) : section === "security" ? (me.role === "manager" || me.role === "owner" && (!me.roleProfile || me.roleProfile === "super_admin")) : me.role==="crew" && section==="settings" || canAccess(me, section === "ai-insights" ? "ai" : section === "crew-performance" ? "task-board" : section)) ? (
+  const content = (section === "signing-requests" ? true : section === "document-studio" ? me.role === "owner" && can(me, "company.manage") : section === "availability-requests" ? ["owner","manager"].includes(me.role) : section === "security" ? (me.role === "manager" || me.role === "owner" && (!me.roleProfile || me.roleProfile === "super_admin")) : me.role==="crew" && section==="settings" || canAccess(me, section === "ai-insights" ? "ai" : section === "crew-performance" ? "task-board" : section)) ? (
     <Outlet />
   ) : (
     <p className="rounded-lg border bg-card p-8">
       This section is not available for your role.
     </p>
   );
-  const gated = me.role==="crew" ? <WorkAccessGate>{content}</WorkAccessGate> : content;
+  const gated = me.role==="crew" && section !== "signing-requests" ? <WorkAccessGate>{content}</WorkAccessGate> : content;
   if (section === "communications") {
     return <div className="h-dvh min-h-0 overflow-hidden bg-background">{gated}</div>;
   }

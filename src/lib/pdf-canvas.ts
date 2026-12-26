@@ -1,4 +1,5 @@
-import { PDFDocument, rgb } from "pdf-lib";
+import { PDFDocument, PDFString, rgb } from "pdf-lib";
+import { safeLink } from "./pdf-workspace-marks";
 import fontkit from "@pdf-lib/fontkit";
 import { wrapText, loadAuthorFonts, type FontBytes } from "./pdf-author";
 import serifUrl from "@/assets/author-fonts/DejaVuSerif.ttf?url";
@@ -35,11 +36,12 @@ export async function canvasMeasure(bytes: CanvasFonts): Promise<CanvasMeasure> 
   const doc = await PDFDocument.create(), fonts = await embedCanvasFonts(doc, bytes);
   return (s, size, bold, family) => (bold ? fonts[family].bold : fonts[family].regular).widthOfTextAtSize(s, size);
 }
-export type CanvasKind = "text" | "rectangle" | "ellipse" | "line" | "image" | "signature" | "field" | "checkbox";
+export type CanvasKind = "text" | "rectangle" | "ellipse" | "line" | "image" | "signature" | "field" | "checkbox" |
+  "draw" | "highlight" | "stamp" | "link" | "note";
 export type CanvasItem = {
   id: string; kind: CanvasKind; x: number; y: number; w: number; h: number;
   text: string; color: string; fill: string; fontSize: number; bold: boolean;
-  align: "left" | "center" | "right"; fontFamily: CanvasFont; underline?: boolean; textBackground?: boolean; image?: string;
+  align: "left" | "center" | "right"; fontFamily: CanvasFont; underline?: boolean; textBackground?: boolean; image?: string; points?: { x: number; y: number }[]; url?: string;
 };
 export type CanvasPage = { id: string; background: string; items: CanvasItem[] };
 export type CanvasDraft = { name: string; size: "letter" | "a4"; pages: CanvasPage[] };
@@ -47,6 +49,7 @@ export const pageSizes = { letter: { w: 612, h: 792 }, a4: { w: 595.28, h: 841.8
 export const canvasLabels: Record<CanvasKind, string> = {
   text: "Text", rectangle: "Rectangle", ellipse: "Circle", line: "Line", image: "Image",
   signature: "Signature", field: "Text field", checkbox: "Checkbox",
+  draw: "Draw", highlight: "Highlight", stamp: "Stamp", link: "Link", note: "Note",
 };
 export const uid = () => crypto.randomUUID();
 export function blankPage(): CanvasPage { return { id: uid(), background: "#ffffff", items: [] }; }
@@ -55,11 +58,15 @@ export function newItem(kind: CanvasKind, width: number, height: number): Canvas
   const sizes: Record<CanvasKind, [number, number]> = {
     text: [300, 65], rectangle: [180, 70], ellipse: [90, 90], line: [200, 12],
     image: [180, 120], signature: [180, 42], field: [180, 28], checkbox: [22, 22],
+    draw: [180, 60], highlight: [180, 24], stamp: [150, 40], link: [220, 32], note: [200, 75],
   };
   const [w, h] = sizes[kind];
   return { id: uid(), kind, x: Math.max(0, Math.min(42, width - w)), y: Math.max(0, Math.min(60, height - h)),
-    w, h, text: kind === "text" ? "Type your text here" : canvasLabels[kind],
-    color: "#172d3c", fill: kind === "rectangle" || kind === "ellipse" ? "#087f83" : "#ffffff",
+    w, h, text: kind === "text" ? "Type your text here" : kind === "stamp" ? "APPROVED" :
+      kind === "link" ? "Open link" : kind === "note" ? "Add a note" : canvasLabels[kind],
+    ...(kind === "link" ? { url: "https://example.com" } : {}),
+    ...(kind === "draw" ? { points: [{x:0,y:0.5},{x:1,y:0.5}] } : {}),
+    color: "#172d3c", fill: kind === "highlight" || kind === "note" ? "#ffdf42" : kind === "rectangle" || kind === "ellipse" ? "#087f83" : "#ffffff",
     fontSize: 16, bold: false, align: "left", fontFamily: "sans" };
 }
 export function fitItem(item: CanvasItem, width: number, height: number): CanvasItem {
@@ -83,6 +90,11 @@ export function readCanvasProject(source: string): CanvasDraft {
           !["left", "center", "right"].includes(i.align)) throw new Error("Invalid design object.");
       if (i.kind === "image" && (typeof i.image !== "string" || i.image.length > 7 * 1024 * 1024 ||
           !/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(i.image))) throw new Error("Invalid design image.");
+      if (i.kind === "draw" && (!Array.isArray(i.points) || i.points.length < 2 || i.points.length > 5000 ||
+          i.points.some(p => !p || !Number.isFinite(p.x) || !Number.isFinite(p.y) || p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1)))
+        throw new Error("Invalid drawing.");
+      if (i.kind === "link" && (typeof i.url !== "string" || i.url.length > 2048 || !safeLink(i.url)))
+        throw new Error("Invalid link.");
       if (i.fontFamily !== undefined && !["sans", "serif", "mono"].includes(i.fontFamily)) throw new Error("Invalid font family.");
       return fitItem({ ...i, id: uid(), fontFamily: i.fontFamily ?? "sans", fontSize: Math.max(6, Math.min(96, i.fontSize)) }, bounds.w, bounds.h);
     }) };
@@ -93,7 +105,8 @@ export function textLines(item: CanvasItem, measure: CanvasMeasure): string[] {
   return wrapText(item.text, Math.max(1, item.w), item.fontSize, item.bold, (s, z, b) => measure(s, z, b, item.fontFamily));
 }
 export function textOverflows(item: CanvasItem, measure: CanvasMeasure): boolean {
-  return item.kind === "text" && textLines(item, measure).length * item.fontSize * 1.35 > item.h + .01;
+  return ["text", "stamp", "link", "note"].includes(item.kind) &&
+    textLines(item, measure).length * item.fontSize * 1.35 > item.h + .01;
 }
 function color(hex: string) {
   if (!/^#[0-9a-f]{6}$/i.test(hex)) throw new Error("Invalid color.");
@@ -118,8 +131,17 @@ export async function exportCanvas(draft: CanvasDraft, bytes: CanvasFonts): Prom
     page.drawRectangle({ x: 0, y: 0, width: size.w, height: size.h, color: color(source.background) });
     for (const item of source.items) {
       const r = fitItem(item, size.w, size.h), bottom = size.h - r.y - r.h;
-      if (r.kind === "text") {
-        if (r.textBackground) page.drawRectangle({ x: r.x, y: bottom, width: r.w, height: r.h, color: color(r.fill) });
+      if (["text", "stamp", "link", "note"].includes(r.kind)) {
+        if (r.kind === "stamp") page.drawRectangle({ x:r.x, y:bottom, width:r.w, height:r.h, borderColor:color(r.color), borderWidth:1 });
+        if (r.kind === "note") page.drawRectangle({ x:r.x, y:bottom, width:r.w, height:r.h, color:color(r.fill) });
+        if (r.kind === "link") {
+          const url = safeLink(r.url ?? "");
+          if (!url) throw new Error("Enter a valid link before exporting.");
+          const annot = doc.context.obj({ Type:"Annot", Subtype:"Link", Rect:[r.x,bottom,r.x+r.w,bottom+r.h],
+            Border:[0,0,0], A:{Type:"Action", S:"URI", URI:PDFString.of(url)} });
+          page.node.addAnnot(doc.context.register(annot));
+        }
+        if (r.kind === "text" && r.textBackground) page.drawRectangle({ x: r.x, y: bottom, width: r.w, height: r.h, color: color(r.fill) });
         const missing = Array.from(r.text).find(c => !/\s/u.test(c) && !supported[r.fontFamily][Number(r.bold)].has(c.codePointAt(0)!));
         if (missing) throw new Error("The document font does not support “" + missing + "”. Replace it before exporting.");
         if (textOverflows(r, measure)) throw new Error("A text box overflows. Enlarge it or reduce the font size before exporting.");
@@ -130,9 +152,18 @@ export async function exportCanvas(draft: CanvasDraft, bytes: CanvasFonts): Prom
           const baseline = size.h - r.y - r.fontSize - i * r.fontSize * 1.35;
           page.drawText(line, { x: r.x + offset, y: baseline,
             size: r.fontSize, font: r.bold ? fonts[r.fontFamily].bold : fonts[r.fontFamily].regular, color: color(r.color) });
-          if (r.underline) page.drawLine({ start: { x: r.x + offset, y: baseline - 2 },
+          if (r.underline || r.kind === "link") page.drawLine({ start: { x: r.x + offset, y: baseline - 2 },
             end: { x: r.x + offset + width, y: baseline - 2 }, thickness: Math.max(1, r.fontSize / 16), color: color(r.color) });
         });
+      } else if (r.kind === "highlight") {
+        page.drawRectangle({ x:r.x, y:bottom, width:r.w, height:r.h, color:color(r.fill), opacity:0.32 });
+      } else if (r.kind === "draw") {
+        const points = r.points ?? [];
+        for (let i=1; i<points.length; i++) {
+          const a=points[i-1], b=points[i];
+          page.drawLine({ start:{x:r.x+a.x*r.w,y:bottom+(1-a.y)*r.h},
+            end:{x:r.x+b.x*r.w,y:bottom+(1-b.y)*r.h}, thickness:2, color:color(r.color) });
+        }
       } else if (r.kind === "rectangle") {
         page.drawRectangle({ x: r.x, y: bottom, width: r.w, height: r.h, color: color(r.fill), borderColor: color(r.color), borderWidth: 1 });
       } else if (r.kind === "ellipse") {

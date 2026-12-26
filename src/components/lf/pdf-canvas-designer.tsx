@@ -6,6 +6,7 @@ import {
   MousePointer2, PenLine, Plus, Redo2, Square, Trash2, Type, Undo2, FolderOpen, Save, Heading1, Heading2,
   AlignHorizontalJustifyCenter, AlignHorizontalJustifyStart, AlignHorizontalJustifyEnd,
   AlignVerticalJustifyCenter, AlignVerticalJustifyStart, AlignVerticalJustifyEnd,
+  Eraser, Pencil, Highlighter, Stamp, Link as LinkIcon, StickyNote,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,11 +21,23 @@ const tools = [
   { kind: "text", icon: Type }, { kind: "rectangle", icon: Square }, { kind: "ellipse", icon: Circle },
   { kind: "line", icon: Minus }, { kind: "image", icon: Image }, { kind: "signature", icon: PenLine },
   { kind: "field", icon: Type }, { kind: "checkbox", icon: CheckSquare },
+  { kind: "highlight", icon: Highlighter }, { kind: "stamp", icon: Stamp },
+  { kind: "link", icon: LinkIcon }, { kind: "note", icon: StickyNote },
 ] as const;
 type History = { present: CanvasDraft; past: CanvasDraft[]; future: CanvasDraft[] };
 type Drag = { id: string; page: string; x: number; y: number; item: CanvasItem; base: CanvasDraft; next: CanvasDraft; resize: boolean };
 
 function ItemArt({ item: r, measure }: { item: CanvasItem; measure: CanvasMeasure }) {
+  if (r.kind === "draw") return <polyline points={(r.points ?? []).map(p => (r.x+p.x*r.w)+","+(r.y+p.y*r.h)).join(" ")}
+    fill="none" stroke={r.color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"/>;
+  if (r.kind === "highlight") return <rect x={r.x} y={r.y} width={r.w} height={r.h} fill={r.fill} opacity={0.32}/>;
+  if (r.kind === "stamp" || r.kind === "link" || r.kind === "note") return <g>
+    {r.kind === "stamp" && <rect x={r.x} y={r.y} width={r.w} height={r.h} fill="none" stroke={r.color}/>}
+    {r.kind === "note" && <rect x={r.x} y={r.y} width={r.w} height={r.h} fill={r.fill}/>}
+    {textLines(r, measure).map((line,i) => <text key={i} x={r.x} y={r.y+r.fontSize+i*r.fontSize*1.35}
+      fontSize={r.fontSize} fontFamily={canvasFontCss[r.fontFamily]} fill={r.color}
+      textDecoration={r.kind === "link" ? "underline" : undefined}>{line}</text>)}
+  </g>;
   const common = { stroke: r.color, strokeWidth: 1, fill: r.fill };
   if (r.kind === "text") return <g>{r.textBackground && <rect x={r.x} y={r.y} width={r.w} height={r.h} fill={r.fill}/>}
     {textLines(r, measure).map((line, i) => {
@@ -63,6 +76,9 @@ export function PdfCanvasDesigner({ active, onOpenPdf }: { active: boolean; onOp
   const projectInput = useRef<HTMLInputElement>(null);
   const textInput = useRef<HTMLTextAreaElement>(null);
   const drag = useRef<Drag | null>(null);
+  const [tool, setTool] = useState<"select" | "edit" | "erase" | "draw">("select");
+  const stroke = useRef<{ x: number; y: number }[] | null>(null);
+  const [strokePreview, setStrokePreview] = useState<{ x: number; y: number }[]>([]);
   const size = pageSizes[draft.size];
   const page = draft.pages.find(p => p.id === pageId) ?? draft.pages[0];
   const pageIndex = draft.pages.findIndex(p => p.id === page.id);
@@ -120,6 +136,7 @@ export function PdfCanvasDesigner({ active, onOpenPdf }: { active: boolean; onOp
   }
   function add(kind: CanvasKind, image?: string, preset?: Partial<CanvasItem>) {
     if (page.items.length >= 150) { setError("This page has reached the 150 object limit."); return; }
+    setTool("select");
     const next = newItem(kind, size.w, size.h);
     const offset = (page.items.length % 7) * 12;
     const placed = fitItem({ ...next, x: next.x + offset, y: next.y + offset, image, ...preset }, size.w, size.h);
@@ -143,12 +160,55 @@ export function PdfCanvasDesigner({ active, onOpenPdf }: { active: boolean; onOp
   function start(e: ReactPointerEvent<SVGElement>, r: CanvasItem, resize = false) {
     if (e.button !== 0 || !svg.current) return;
     e.preventDefault(); e.stopPropagation();
+    if (tool === "edit") {
+      if (r.kind === "text") { setSelected(r.id); setInline(r.id); }
+      return;
+    }
+    if (tool === "erase") {
+      if (r.kind === "text") {
+        commit(d => updatePage(d, p => ({ ...p, items: p.items.filter(i => i.id !== r.id) })));
+        setSelected(null); setInline(null);
+      }
+      return;
+    }
+    if (tool === "draw") { beginStroke(e); return; }
     const p = coordinate(e);
     setSelected(r.id); setInline(null);
     drag.current = { id: r.id, page: page.id, x: p.x, y: p.y, item: r, base: history.present, next: history.present, resize };
     e.currentTarget.setPointerCapture(e.pointerId);
   }
+  function boundedPoint(e: ReactPointerEvent) {
+    const p = coordinate(e);
+    return { x: Math.max(0, Math.min(size.w,p.x)), y: Math.max(0, Math.min(size.h,p.y)) };
+  }
+  function beginStroke(e: ReactPointerEvent<SVGElement>) {
+    if (tool !== "draw" || !svg.current || e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    const points = [boundedPoint(e)];
+    stroke.current = points; setStrokePreview(points);
+    svg.current.setPointerCapture(e.pointerId);
+  }
+  function finishStroke() {
+    const pts = stroke.current;
+    if (!pts) return false;
+    stroke.current = null; setStrokePreview([]);
+    if (pts.length < 2) return true;
+    if (page.items.length >= 150) { setError("This page has reached the 150 object limit."); return true; }
+    const x = Math.min(...pts.map(p=>p.x)), y = Math.min(...pts.map(p=>p.y));
+    const w = Math.max(8, Math.max(...pts.map(p=>p.x))-x), h = Math.max(8, Math.max(...pts.map(p=>p.y))-y);
+    const item = fitItem({ ...newItem("draw",size.w,size.h), x,y,w,h,
+      points:pts.map(p=>({x:(p.x-x)/w,y:(p.y-y)/h})) },size.w,size.h);
+    commit(d=>updatePage(d,p=>({...p,items:[...p.items,item]}))); setSelected(item.id);
+    return true;
+  }
   function move(e: ReactPointerEvent<SVGSVGElement>) {
+    if (stroke.current) {
+      if (stroke.current.length < 5000) {
+        const next = [...stroke.current,boundedPoint(e)];
+        stroke.current = next; setStrokePreview(next);
+      }
+      return;
+    }
     const d = drag.current;
     if (!d || !svg.current) return;
     const p = coordinate(e), dx = p.x - d.x, dy = p.y - d.y;
@@ -159,6 +219,7 @@ export function PdfCanvasDesigner({ active, onOpenPdf }: { active: boolean; onOp
     setPreview(d.next);
   }
   function finish() {
+    if (finishStroke()) return;
     if (!drag.current) return;
     const d = drag.current; drag.current = null; setPreview(null);
     if (d.next !== d.base) commit(d.next);
@@ -232,6 +293,10 @@ export function PdfCanvasDesigner({ active, onOpenPdf }: { active: boolean; onOp
         }}/>
       </div>
       <div className="canvas-palette">
+        <button aria-pressed={tool === "select"} onClick={() => setTool("select")}><MousePointer2 size={16}/> Select</button>
+        <button aria-pressed={tool === "edit"} onClick={() => { setTool(t=>t==="edit"?"select":"edit"); setInline(null); }}><PenLine size={16}/> Edit text</button>
+        <button aria-pressed={tool === "draw"} onClick={() => { setTool(t=>t==="draw"?"select":"draw"); setInline(null); }}><Pencil size={16}/> Draw</button>
+        <button aria-pressed={tool === "erase"} onClick={() => { setTool(t=>t==="erase"?"select":"erase"); setInline(null); }}><Eraser size={16}/> Erase text</button>
         <button disabled={!history.past.length} onClick={undo} title="Undo"><Undo2 size={16}/> Undo</button>
         <button disabled={!history.future.length} onClick={redo} title="Redo"><Redo2 size={16}/> Redo</button>
         <button disabled={!item} onClick={duplicate}><Copy size={16}/> Duplicate</button>
@@ -250,17 +315,23 @@ export function PdfCanvasDesigner({ active, onOpenPdf }: { active: boolean; onOp
       </aside>
       <section className="studio-editor-panel">
       <div className="studio-canvas canvas-surface">
+        {tool === "edit" && <p className="canvas-empty-hint">Click a text box to edit its characters.</p>}
+        {tool === "erase" && <p className="canvas-empty-hint">Click a text box to remove it. Use Undo to restore it. Double-click text in Select mode to edit individual characters.</p>}
+        {tool === "draw" && <p className="canvas-empty-hint">Draw directly on the page with your pointer or finger.</p>}
         {!page.items.length && <p className="canvas-empty-hint">Blank page · Add text, shapes or signing fields using the toolbar.</p>}
         {measure ? <svg ref={svg} viewBox={`0 0 ${size.w} ${size.h}`} className="canvas-sheet" style={{ width: zoom + "%", maxWidth: 760 * zoom / 100 }}
-          onPointerDown={() => { setSelected(null); setInline(null); }} onPointerMove={move} onPointerUp={finish} onPointerCancel={finish}
+          onPointerDown={e => { if (tool === "draw") { beginStroke(e); return; } setSelected(null); setInline(null); }} onPointerMove={move} onPointerUp={finish}
+          onPointerCancel={() => { stroke.current = null; setStrokePreview([]); drag.current = null; setPreview(null); }}
           aria-label={"Design canvas page " + (pageIndex + 1)}>
           <rect width={size.w} height={size.h} fill={page.background}/>
           {page.items.map(r => <g key={r.id}>
             <g pointerEvents="none"><ItemArt item={r} measure={measure}/></g>
-            <rect x={r.x} y={r.y} width={r.w} height={r.h} fill="transparent" className="canvas-object"
-              onPointerDown={e => start(e, r)} onDoubleClick={() => { setSelected(r.id); if (r.kind === "text") setInline(r.id); }}/>
+            <rect x={r.x} y={r.y} width={r.w} height={r.h} fill="transparent" className={"canvas-object " + ((tool === "erase" || tool === "edit") && r.kind === "text" ? "canvas-erasable" : "")}
+              onPointerDown={e => start(e, r)} onDoubleClick={() => { if (tool === "select") { setSelected(r.id); if (r.kind === "text") setInline(r.id); } }}/>
           </g>)}
-          {item && <g>
+          {strokePreview.length > 0 && <polyline points={strokePreview.map(p=>p.x+","+p.y).join(" ")} fill="none"
+            stroke="#172d3c" strokeWidth={2} strokeLinecap="round" pointerEvents="none"/>}
+          {item && tool === "select" && <g>
             <rect x={item.x} y={item.y} width={item.w} height={item.h} fill="none" stroke="#2589c4" strokeWidth={1.5} pointerEvents="none"/>
             <rect x={item.x + item.w - 5} y={item.y + item.h - 5} width={10} height={10} fill="#2589c4" stroke="white"
               className="canvas-resize" onPointerDown={e => start(e, item, true)}/>
@@ -316,6 +387,7 @@ export function PdfCanvasDesigner({ active, onOpenPdf }: { active: boolean; onOp
         <h3>Edit {canvasLabels[item.kind]}</h3>
         {item.kind === "text" && <>
           <button className="canvas-project-save" onClick={() => setInline(item.id)}><PenLine size={15}/> Edit on page</button>
+          <button className="canvas-project-save" onClick={() => changeItem({text:""})}><Eraser size={15}/> Clear text</button>
           <label className="studio-field">Text<textarea ref={textInput} className="canvas-text-input" value={item.text} maxLength={12000} onChange={e => changeItem({ text: e.target.value })}/></label>
           <label className="studio-field">Font family<select className="author-select" value={item.fontFamily}
             onChange={e => changeItem({ fontFamily: e.target.value as CanvasFont })}>
@@ -328,7 +400,15 @@ export function PdfCanvasDesigner({ active, onOpenPdf }: { active: boolean; onOp
           <label className="author-color">Underline<input type="checkbox" checked={!!item.underline} onChange={e => changeItem({ underline: e.target.checked })}/></label>
           {measure && textOverflows(item, measure) && <p className="studio-error">Enlarge this text box or reduce the font size.</p>}
         </>}
-        {["text", "rectangle", "ellipse", "line"].includes(item.kind) && <label className="author-color">{item.kind === "text" ? "Text color" : "Border / line color"}<input type="color" value={item.color} onChange={e => changeItem({ color: e.target.value })}/></label>}
+        {["stamp", "link", "note"].includes(item.kind) && <label className="studio-field">Text
+          <textarea className="canvas-text-input" value={item.text} maxLength={12000} onChange={e=>changeItem({text:e.target.value})}/></label>}
+        {["stamp", "link", "note"].includes(item.kind) && <label className="studio-field">Font size
+          <Input type="number" min={6} max={96} value={item.fontSize} onChange={e=>changeItem({fontSize:Math.max(6,Math.min(96,Number(e.target.value)||6))})}/></label>}
+        {item.kind === "link" && <label className="studio-field">Link URL
+          <Input value={item.url ?? ""} onChange={e=>changeItem({url:e.target.value})} placeholder="https://example.com"/></label>}
+        {["highlight", "note"].includes(item.kind) && <label className="author-color">Fill color
+          <input type="color" value={item.fill} onChange={e=>changeItem({fill:e.target.value})}/></label>}
+        {["text", "rectangle", "ellipse", "line", "draw", "stamp", "link", "note"].includes(item.kind) && <label className="author-color">{item.kind === "text" ? "Text color" : "Border / line color"}<input type="color" value={item.color} onChange={e => changeItem({ color: e.target.value })}/></label>}
         {["rectangle", "ellipse"].includes(item.kind) && <label className="author-color">Fill color<input type="color" value={item.fill} onChange={e => changeItem({ fill: e.target.value })}/></label>}
         {item.kind === "text" && <>
           <label className="author-color">Text box background<input type="checkbox" checked={!!item.textBackground}
@@ -355,7 +435,7 @@ export function PdfCanvasDesigner({ active, onOpenPdf }: { active: boolean; onOp
       </div>}
       <div className="studio-tool-section">
         <h3><Layers size={16}/> Layers</h3>
-        <div className="author-section-list">{[...page.items].reverse().map((r, i) => <button key={r.id} aria-pressed={selected === r.id} onClick={() => setSelected(r.id)}>
+        <div className="author-section-list">{[...page.items].reverse().map((r, i) => <button key={r.id} aria-pressed={selected === r.id} onClick={() => { setSelected(r.id); setTool("select"); }}>
           {canvasLabels[r.kind]} {page.items.length - i}{r.kind === "text" && r.text ? " · " + r.text.slice(0, 22) : ""}
         </button>)}</div>
         {!page.items.length && <p className="studio-hint">Add an object using the toolbar.</p>}

@@ -175,7 +175,7 @@ export function PdfAuthor({ onOpenPdf }: { onOpenPdf: (file: File) => void }) {
       </div>
       <div className="studio-tool-section">
         <h3>Export PDF</h3>
-        <Button disabled={busy || !fontBytes} onClick={() => void output("download")}><Download size={16}/> Download PDF</Button>
+        <button type="button" className="studio-save-pdf" disabled={busy || !fontBytes} onClick={() => void output("download")}><Download size={16}/> Save as PDF</button>
         <Button variant="outline" className="studio-secondary-action" disabled={busy || !fontBytes} onClick={() => void output("save")}><FolderDown size={16}/> Save to company files</Button>
         <Button variant="outline" className="studio-secondary-action" disabled={busy || !fontBytes} onClick={() => void output("edit")}><FilePenLine size={16}/> Open in PDF editor</Button>
         <p className="studio-hint">Signature boxes become unsigned PDF fields. Save or download a copy to keep your work.</p>

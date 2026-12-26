@@ -1,3 +1,5 @@
+import { ExcelWorkspace } from "./excel-workspace";
+import { excelToPdf, slidesToPdf, downloadPdf } from "@/lib/office-pdf";
 import { WordRibbonStudio } from "./word-ribbon-studio";
 import { StudioFloatingTools } from "./studio-floating-tools";
 import { OfficeStyleTools } from "./office-style-tools";
@@ -10,7 +12,7 @@ import {
   AlignCenter, AlignLeft, AlignRight, ArrowLeft, Bold, ChevronLeft, ChevronRight,
   Download, ExternalLink, FileSpreadsheet, FileText, FolderDown, Italic, List, ListOrdered,
   Minus, Plus, Presentation, Printer, RotateCcw, Type, Underline, Undo2, Redo2,
-  SlidersHorizontal, Save, Trash2, FileUp, FilePenLine,
+  SlidersHorizontal, Save, Trash2, FileUp, FilePenLine, PenLine, FileDown,
 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
@@ -99,6 +101,7 @@ export function DocumentStudio() {
   const [kind, setKind] = useState<StudioKind>("word");
   const [mode, setMode] = useState<"office" | "pdf" | "author" | "canvas">(() => new URLSearchParams(window.location.search).has("pdf") ? "pdf" : "canvas");
   const [createdPdf, setCreatedPdf] = useState<File | null>(null);
+  const [signaturePlacement, setSignaturePlacement] = useState(false);
   const pdfInput = useRef<HTMLInputElement>(null);
   const [pdfError, setPdfError] = useState("");
   const [names, setNames] = useState(defaultNames);
@@ -173,6 +176,22 @@ export function DocumentStudio() {
         setMessage("Download prepared.");
       }
     } catch (e) { setError(e instanceof Error ? e.message : "Unable to create the file."); }
+    finally { setBusy(false); }
+  }
+  function openPreparedPdf(file: File, signature = false) {
+    setSignaturePlacement(signature); setCreatedPdf(file); setMode("pdf");
+  }
+  async function officePdf(signature: boolean, snapshot?: string[][]) {
+    if (busy) return;
+    if (!names[kind].trim()) { setError("Enter a file name first."); return; }
+    setBusy(true); setError(""); setMessage("");
+    try {
+      const file = kind === "excel"
+        ? await excelToPdf(names.excel, snapshot ?? rows, sheetStyles, columnWidths)
+        : await slidesToPdf(names.powerpoint, slides);
+      if (signature) openPreparedPdf(file, true);
+      else { downloadPdf(file); setMessage("PDF download prepared."); }
+    } catch (e) { setError(e instanceof Error ? e.message : "Unable to create the PDF."); }
     finally { setBusy(false); }
   }
   async function openInMicrosoft() {
@@ -309,15 +328,23 @@ export function DocumentStudio() {
       if ((!file.name.toLowerCase().endsWith(".pdf") && file.type !== "application/pdf") || file.size > 50 * 1024 * 1024) {
         setPdfError("Choose a PDF under 50 MB."); return;
       }
-      setPdfError(""); setCreatedPdf(file); setMode("pdf");
+      setPdfError(""); openPreparedPdf(file);
     }}/>
     {pdfError && <div className="studio-pdf-error" role="alert">{pdfError}
       <button onClick={() => setPdfError("")} aria-label="Dismiss error">×</button></div>}
-    <div className="studio-mode-pane" hidden={mode !== "canvas"}><PdfCanvasDesigner active={mode === "canvas"} onOpenPdf={file => { setCreatedPdf(file); setMode("pdf"); }}/></div>
-    <div className="studio-mode-pane" hidden={mode !== "author"}><PdfAuthor onOpenPdf={file => { setCreatedPdf(file); setMode("pdf"); }}/></div>
-    <div className="studio-mode-pane studio-pdf-pane" hidden={mode !== "pdf"}><PdfStudio initialFile={createdPdf} onExit={() => setMode("canvas")}/></div>
-    <div className="studio-mode-pane studio-word-pane" hidden={mode !== "office" || kind !== "word"}><WordRibbonStudio active={mode === "office" && kind === "word"}/></div>
-    <div className="studio-mode-pane" hidden={mode !== "office" || kind === "word"}>
+    <div className="studio-mode-pane" hidden={mode !== "canvas"}><PdfCanvasDesigner active={mode === "canvas"} onOpenPdf={file => openPreparedPdf(file)}/></div>
+    <div className="studio-mode-pane" hidden={mode !== "author"}><PdfAuthor onOpenPdf={file => openPreparedPdf(file)}/></div>
+    <div className="studio-mode-pane studio-pdf-pane" hidden={mode !== "pdf"}><PdfStudio initialFile={createdPdf} startWithSignature={signaturePlacement} onExit={() => setMode("canvas")}/></div>
+    <div className="studio-mode-pane studio-word-pane" hidden={mode !== "office" || kind !== "word"}><WordRibbonStudio active={mode === "office" && kind === "word"} onPreparePdf={openPreparedPdf}/></div>
+    <div className="studio-mode-pane" hidden={mode !== "office" || kind !== "excel"}>
+      <ExcelWorkspace rows={rows} setRows={setRows} styles={sheetStyles} setStyles={setSheetStyles}
+        widths={columnWidths} setWidths={setColumnWidths} cell={cell} setCell={setCell}
+        name={names.excel} setName={value => setNames(n => ({...n, excel:value}))} busy={busy}
+        onPdf={snapshot => void officePdf(false, snapshot)} onSignature={snapshot => void officePdf(true, snapshot)}
+        onDownload={() => void output(false)} onSave={() => void output(true)}/>
+      {mode === "office" && kind === "excel" && (error || message) && <div className="studio-feedback" role="status">{error || message}</div>}
+    </div>
+    <div className="studio-mode-pane" hidden={mode !== "office" || kind !== "powerpoint"}>
     <div className="studio-workspace">
       <section className="studio-editor-panel" aria-label="Document editor">
         <div className="studio-toolbar">
@@ -334,6 +361,8 @@ export function DocumentStudio() {
               <button className="studio-text-button" disabled={rows.length >= 100} onClick={() => setRows(old => [...old, old[0].map(() => "")])}><Plus size={16}/> Row</button>
               <button className="studio-text-button" disabled={rows[0].length >= 26} onClick={() => setRows(old => old.map(r => [...r, ""]))}><Plus size={16}/> Column</button>
             </> : <>
+              <button type="button" className="studio-save-pdf" disabled={busy} onClick={() => void officePdf(false)}><FileDown size={17}/> Save as PDF</button>
+              <button type="button" className="studio-text-button" disabled={busy} onClick={() => void officePdf(true)}><PenLine size={16}/> Signature field</button>
               <span className="studio-toolbar-label"><Presentation size={17}/> Slides</span>
               <span className="studio-divider"/>
               <button className="studio-text-button" onClick={addSlide}><Plus size={16}/> Add slide</button>
@@ -484,8 +513,8 @@ export function DocumentStudio() {
           <h3><Save size={16}/> Export and save</h3>
           <Button className="studio-primary-action" disabled={busy} onClick={() => void output(false)}><Download size={16}/> Download file</Button>
           <Button variant="outline" className="studio-secondary-action" disabled={busy} onClick={() => void output(true)}><FolderDown size={16}/> Save to company files</Button>
-          <Button variant="outline" className="studio-secondary-action" onClick={() => window.print()}><Printer size={16}/> Print / Save as PDF</Button>
-          <p className="studio-hint">Use your browser’s print dialog to save a PDF.</p>
+          <Button variant="outline" className="studio-secondary-action" onClick={() => window.print()}><Printer size={16}/> Print</Button>
+          <p className="studio-hint">Use Save as PDF to download a PDF or Signature field to prepare it for signing.</p>
         </div>
         <div className="studio-tool-section">
           <h3><RotateCcw size={16}/> Sample</h3>

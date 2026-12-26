@@ -14,8 +14,8 @@ export const textStyle = (patch: Partial<OfficeTextStyle> = {}): OfficeTextStyle
   font: "Arial", size: 16, color: "#243B4C", bold: false, italic: false, underline: false, align: "left", ...patch,
 });
 export function cellStyle(styles: SheetStyles, row: number, col: number): CellStyle {
-  return { ...textStyle({ size: 11, color: row === 0 ? "#FFFFFF" : "#243B4C", bold: row === 0 }),
-    fill: row === 0 ? "#145C66" : "#FFFFFF", format: "General", border: false, ...styles[row + ":" + col] };
+  return { ...textStyle({ size: 11, color: "#243B4C", bold: false }),
+    fill: "#FFFFFF", format: "General", border: false, ...styles[row + ":" + col] };
 }
 export function officeCss(s: Partial<OfficeTextStyle>) {
   return { fontFamily: s.font, fontSize: s.size ? s.size + "pt" : undefined, color: s.color,

@@ -443,7 +443,7 @@ export function PdfCanvasDesigner({ active, onOpenPdf }: { active: boolean; onOp
       <div className="studio-tool-section">
         <h3>Export</h3>
         {overflow && <p className="studio-error">A text box overflows. Resize it before exporting.</p>}
-        <Button disabled={busy || !fonts || overflow || !draft.name.trim()} onClick={() => void output("download")}><Download size={16}/> Download PDF</Button>
+        <button type="button" className="studio-save-pdf" disabled={busy || !fonts || overflow || !draft.name.trim()} onClick={() => void output("download")}><Download size={16}/> Save as PDF</button>
         <Button variant="outline" className="studio-secondary-action" disabled={busy || !fonts || overflow || !draft.name.trim()} onClick={() => void output("save")}><FolderDown size={16}/> Save to company files</Button>
         <Button variant="outline" className="studio-secondary-action" disabled={busy || !fonts || overflow || !draft.name.trim()} onClick={() => void output("edit")}><PenLine size={16}/> Open in PDF editor</Button>
         <p className="studio-hint">Double-click text to edit it on the page. Drag objects to move them and use the corner handle to resize. Download the editable design to continue later.</p>

@@ -20,7 +20,7 @@ const tools = [
   { id: "select", label: "Select", icon: MousePointer2 },
   { id: "text", label: "Text field", icon: Type },
   { id: "checkbox", label: "Checkbox", icon: SquareCheck },
-  { id: "signature", label: "Signature", icon: PenLine },
+  { id: "signature", label: "Signature field", icon: PenLine },
   { id: "label", label: "Add text", icon: Type },
   { id: "draw", label: "Draw", icon: Pencil },
   { id: "line", label: "Line", icon: Minus },
@@ -71,7 +71,7 @@ function Thumbnail({ doc, page }: { doc: PDFDocumentProxy; page: number }) {
 function isMark(tool: Tool): tool is MarkKind {
   return ["label","draw","line","highlight","image","stamp","link","note"].includes(tool);
 }
-export function PdfStudio({ initialFile, onExit }: { initialFile?: File | null; onExit?: () => void }) {
+export function PdfStudio({ initialFile, startWithSignature, onExit }: { initialFile?: File | null; startWithSignature?: boolean; onExit?: () => void }) {
   const [bytes, setBytes] = useState<Uint8Array | null>(null);
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [name, setName] = useState("");
@@ -117,7 +117,7 @@ export function PdfStudio({ initialFile, onExit }: { initialFile?: File | null; 
   useEffect(() => () => { loadId.current++; }, []);
   useEffect(() => () => { if (doc) void doc.destroy(); }, [doc]);
 
-  async function loadFile(file: File) {
+  async function loadFile(file: File, signatureMode = false) {
     if (dirtyRef.current && !window.confirm("Discard the current PDF edits and open another file?")) return;
     if (!file.name.toLowerCase().endsWith(".pdf") && file.type !== "application/pdf") {
       setError("Choose a PDF file."); return;
@@ -133,19 +133,19 @@ export function PdfStudio({ initialFile, onExit }: { initialFile?: File | null; 
       setBytes(data); setDoc(loaded); setName(file.name.replace(/\.pdf$/i, "") + " - edited");
       setFields(info.fields); setNames(info.names); setRestricted(info.restricted || "");
       setMarks([]); setRedo([]); setSelectedMark(null); setOrder(Array.from({ length: loaded.numPages }, (_, i) => i));
-      setPage(1); setView(null); setSelected(null); setTool("select"); setDirty(false); setReady(false); setZoom(100);
+      setPage(1); setView(null); setSelected(null); setTool(signatureMode ? "signature" : "select"); setDirty(false); setReady(false); setZoom(100);
       dirtyRef.current = false;
-      setMessage("PDF opened. The original file remains unchanged.");
+      setMessage(signatureMode ? "Click the page to place a signature field." : "PDF opened. The original file remains unchanged.");
     } catch {
       if (id === loadId.current) setError("Could not open this PDF. It may be damaged, encrypted or unsupported.");
     } finally { if (id === loadId.current) setBusy(false); }
   }
 
   useEffect(() => {
-    if (initialFile) void loadFile(initialFile);
+    if (initialFile) void loadFile(initialFile, !!startWithSignature);
     // Each generated file is a new copy from the authoring workspace.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialFile]);
+  }, [initialFile, startWithSignature]);
 
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("pdf");
@@ -377,7 +377,7 @@ export function PdfStudio({ initialFile, onExit }: { initialFile?: File | null; 
       <div className="pdf-work-actions">
         {doc && <><Button variant="outline" disabled={busy} onClick={() => input.current?.click()}><FileUp size={16}/> Open PDF</Button>
           <Button variant="outline" disabled={busy || !!restricted || !name.trim()} onClick={() => void output(true)}><FolderDown size={16}/> Save copy</Button>
-          <Button disabled={busy || !!restricted || !name.trim()} onClick={() => void output(false)}><Download size={16}/> Download</Button>
+          <button type="button" className="studio-save-pdf" disabled={busy || !!restricted || !name.trim()} onClick={() => void output(false)}><Download size={16}/> Save as PDF</button>
           <button className="pdf-close" title="Open printable PDF" disabled={busy || !!restricted} onClick={() => void printCopy()}><Printer size={18}/></button></>}
         <button className="pdf-close" title="Exit PDF editor" onClick={() => {
           if (!dirtyRef.current || window.confirm("Leave the PDF editor with unsaved changes?")) onExit?.();

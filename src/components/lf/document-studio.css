@@ -304,3 +304,10 @@ details.studio-tool-section > :not(summary) { margin-top: 10px; }
   .studio-full-window .canvas-workspace { grid-template-rows: auto auto minmax(0,1fr) auto; }
   .studio-full-window .canvas-workspace:has(> .studio-floating-tools.is-floating) { grid-template-columns: 65px minmax(0,1fr); }
 }
+
+/* PDF export is a primary action in every editor. */
+.studio-save-pdf, .studio-sign-field { display:inline-flex; align-items:center; justify-content:center; gap:7px; border-radius:7px; padding:8px 13px; font-size:14px; font-weight:700; white-space:nowrap; }
+.studio-save-pdf { background:#fff2ba !important; color:#513800 !important; border:2px solid #d99b00 !important; box-shadow:0 1px 4px #0002; }
+.studio-save-pdf:hover { background:#ffe590 !important; }
+.studio-sign-field { border:1px solid currentColor; }
+.studio-save-pdf:disabled, .studio-sign-field:disabled { opacity:.55; cursor:not-allowed; }

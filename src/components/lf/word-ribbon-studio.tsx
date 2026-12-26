@@ -1,3 +1,5 @@
+import { wordToPdf, downloadPdf } from "@/lib/office-pdf";
+import { PenLine } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AlignLeft, AlignCenter, AlignRight, Bold, Italic, Underline, Strikethrough, List, ListOrdered,
@@ -22,7 +24,7 @@ function Tool({ label, children, action, active, disabled }: {
 function Group({ label, children }: { label: string; children: ReactNode }) {
   return <div className="word-ribbon-group"><div className="word-group-controls">{children}</div><span>{label}</span></div>;
 }
-export function WordRibbonStudio({ active }: { active: boolean }) {
+export function WordRibbonStudio({ active, onPreparePdf }: { active: boolean; onPreparePdf: (file:File, signature:boolean)=>void }) {
   const editor = useRef<HTMLDivElement>(null);
   const selection = useRef<Range | null>(null);
   const docInput = useRef<HTMLInputElement>(null);
@@ -52,6 +54,17 @@ export function WordRibbonStudio({ active }: { active: boolean }) {
   const [stats, setStats] = useState({ words: 0, chars: 0, headings: [] as { text: string; level: number }[] });
   const [printing, setPrinting] = useState(false);
 
+  async function exportPdf(signature:boolean) {
+    if (!editor.current || busy) return;
+    if (!name.trim()) { setStatus("Enter a file name first."); return; }
+    setBusy(true); setStatus("");
+    try {
+      const file=await wordToPdf(name,readWordBlocks(editor.current),layout);
+      if (signature) onPreparePdf(file,true);
+      else { downloadPdf(file); setStatus("PDF download prepared."); }
+    } catch(e) { setStatus(e instanceof Error ? e.message : "Unable to create PDF."); }
+    finally { setBusy(false); }
+  }
   function sync() {
     const el = editor.current;
     if (!el) return;
@@ -261,6 +274,8 @@ export function WordRibbonStudio({ active }: { active: boolean }) {
       <input aria-label="Word file name" value={name} maxLength={100} onChange={e => setName(e.target.value)}/>
       <span className="word-extension">.docx</span>
       <div className="word-quick-actions">
+        <button type="button" className="studio-save-pdf" disabled={busy} onClick={()=>void exportPdf(false)}><FileDown size={17}/> Save as PDF</button>
+        <button type="button" className="studio-sign-field" disabled={busy} onClick={()=>void exportPdf(true)}><PenLine size={17}/> Signature field</button>
         {tool("Open Word file", <FolderOpen size={18}/>, () => docInput.current?.click())}
         {tool("Download DOCX", <FileDown size={18}/>, () => void output(false))}
         {tool("Save to company files", <Save size={18}/>, () => void output(true))}

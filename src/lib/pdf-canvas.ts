@@ -22,7 +22,7 @@ export async function loadCanvasFonts(): Promise<CanvasFonts> {
   const [sans, sr, sb, mr, mb] = await Promise.all([loadAuthorFonts(), fetchFont(serifUrl), fetchFont(serifBoldUrl), fetchFont(monoUrl), fetchFont(monoBoldUrl)]);
   return { sans, serif: { regular: sr, bold: sb }, mono: { regular: mr, bold: mb } };
 }
-async function embedCanvasFonts(doc: PDFDocument, bytes: CanvasFonts) {
+export async function embedCanvasFonts(doc: PDFDocument, bytes: CanvasFonts) {
   doc.registerFontkit(fontkit);
   const pairs = await Promise.all((["sans", "serif", "mono"] as const).map(async family => {
     const [regular, bold] = await Promise.all([

@@ -32,6 +32,9 @@ const tools = [
   { id: "note", label: "Note", icon: StickyNote },
 ] as const;
 
+// Enable when the online signing feature is ready to be shown.
+const SIGNING_SEND_ENABLED = false;
+
 function boxFor(view: Viewport) {
   const [x, y, x2, y2] = view.viewBox;
   return { x, y, width: x2 - x, height: y2 - y };
@@ -385,7 +388,7 @@ export function PdfStudio({ initialFile, startWithSignature, onExit }: { initial
       <div className="pdf-work-title"><FileText size={21}/><div><strong>PDF editor</strong><small>{doc ? name : "Open an agreement"}</small></div></div>
       <div className="pdf-work-actions">
         {doc && <>
-          <Button disabled={busy || !!restricted} onClick={() => setSendOpen(true)}><Send size={16}/> Send for signature</Button><Button variant="outline" disabled={busy} onClick={() => input.current?.click()}><FileUp size={16}/> Open PDF</Button>
+          {SIGNING_SEND_ENABLED && <Button disabled={busy || !!restricted} onClick={() => setSendOpen(true)}><Send size={16}/> Send for signature</Button>}<Button variant="outline" disabled={busy} onClick={() => input.current?.click()}><FileUp size={16}/> Open PDF</Button>
           <Button variant="outline" disabled={busy || !!restricted || !name.trim()} onClick={() => void output(true)}><FolderDown size={16}/> Save copy</Button>
           <button type="button" className="studio-save-pdf" disabled={busy || !!restricted || !name.trim()} onClick={() => void output(false)}><Download size={16}/> Save as PDF</button>
           <button className="pdf-close" title="Open printable PDF" disabled={busy || !!restricted} onClick={() => void printCopy()}><Printer size={18}/></button></>}
@@ -515,7 +518,7 @@ export function PdfStudio({ initialFile, startWithSignature, onExit }: { initial
     {(error || message || busy) && <div className="pdf-work-feedback" aria-live="polite">
       {busy && <p>Processing PDF…</p>}{error && <p role="alert" className="studio-error">{error}</p>}{message && <p>{message}</p>}
     </div>}
-    <SendSigningDialog open={sendOpen} onClose={() => setSendOpen(false)} title={name} prepare={prepareSigning} hasSignature={fields.some(f => f.kind === "signature" && !f.value)}/>
+    {SIGNING_SEND_ENABLED && <SendSigningDialog open={sendOpen} onClose={() => setSendOpen(false)} title={name} prepare={prepareSigning} hasSignature={fields.some(f => f.kind === "signature" && !f.value)}/>}
     <PdfSignatureDialog open={signatureOpen} onClose={() => setSignatureOpen(false)} onApply={image => {
       if (current?.kind === "signature") changeField(current.id, { value: image });
       setSignatureOpen(false);

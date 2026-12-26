@@ -1,0 +1,87 @@
+.pdf-workspace-screen {
+  position: fixed; inset: 0; z-index: 80; background: #f2f5f8; color: #243746;
+}
+.pdf-studio-modern {
+  height: 100%; min-height: 0; display: flex; flex-direction: column;
+  font-family: inherit; color: #243746; background: #f1f4f8;
+  --pdf-border: #d8e0e8; --pdf-accent: #176b79;
+}
+.pdf-studio-modern [hidden] { display: none !important; }
+.pdf-work-header, .pdf-ribbon, .pdf-formatbar, .pdf-work-footer {
+  background: #fff; border-bottom: 1px solid var(--pdf-border); flex-shrink: 0;
+}
+.pdf-work-header, .pdf-work-title, .pdf-work-actions, .pdf-work-footer, .pdf-work-footer > div {
+  display: flex; align-items: center; gap: 10px;
+}
+.pdf-work-header { justify-content: space-between; padding: 10px 18px; min-height: 60px; }
+.pdf-work-title > svg { color: var(--pdf-accent); }
+.pdf-work-title strong, .pdf-work-title small { display: block; }
+.pdf-work-title strong { font-size: 17px; font-weight: 700; }
+.pdf-work-title small { color: #647586; font-size: 12px; max-width: 32vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pdf-close, .pdf-work-footer button, .pdf-prop-title button, .pdf-page-move button {
+  display: grid; place-items: center; border-radius: 6px; padding: 7px; cursor: pointer;
+}
+.pdf-close:hover, .pdf-work-footer button:hover, .pdf-page-move button:hover { background: #e7edf3; }
+.pdf-ribbon { display: flex; align-items: center; flex-wrap: wrap; gap: 3px; padding: 7px 14px; }
+.pdf-ribbon button {
+  min-width: 49px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 3px; padding: 6px 7px; border-radius: 7px; font-size: 11px; font-weight: 600; cursor: pointer;
+}
+.pdf-ribbon button svg { width: 20px; height: 20px; }
+.pdf-ribbon button:hover, .pdf-ribbon button.active { background: #e1f0f2; color: #126778; }
+.pdf-ribbon button:disabled, .pdf-page-move button:disabled { opacity: .4; cursor: not-allowed; }
+.pdf-ribbon-group { display: flex; align-items: center; border-right: 1px solid var(--pdf-border); padding-right: 7px; margin-right: 4px; }
+.pdf-ribbon-end { margin-left: auto; border-right: 0; border-left: 1px solid var(--pdf-border); padding: 0 0 0 8px; }
+.pdf-formatbar { display: flex; align-items: center; gap: 18px; padding: 6px 20px; font-size: 12px; color: #516476; }
+.pdf-formatbar label { display: flex; align-items: center; gap: 6px; }
+.pdf-formatbar input[type="color"] { width: 27px; height: 24px; padding: 1px; border: 1px solid var(--pdf-border); border-radius: 4px; }
+.pdf-formatbar input[type="number"] { width: 48px; border: 1px solid var(--pdf-border); border-radius: 4px; padding: 2px 4px; }
+.pdf-work-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 156px minmax(0, 1fr) 255px; }
+.pdf-work-body.no-inspector { grid-template-columns: 156px minmax(0, 1fr); }
+.pdf-thumbnails, .pdf-properties { overflow-y: auto; background: white; min-height: 0; }
+.pdf-thumbnails { border-right: 1px solid var(--pdf-border); padding: 12px 8px; }
+.pdf-thumbnails > strong { display: block; font-size: 12px; color: #647586; padding: 0 8px 10px; }
+.pdf-thumb-row { margin-bottom: 12px; }
+.pdf-thumb-row > button { display: flex; flex-direction: column; align-items: center; width: 100%; border: 2px solid transparent; padding: 7px; gap: 4px; border-radius: 8px; font-size: 12px; }
+.pdf-thumb-row > button.active { border-color: #268092; background: #e7f3f4; }
+.pdf-thumb-row canvas { width: 100%; height: auto; max-width: 130px; background: white; box-shadow: 0 1px 5px #26374630; }
+.pdf-page-move { display: flex; justify-content: center; }
+.pdf-work-canvas { min-width: 0; min-height: 0; overflow: auto; padding: 22px clamp(14px, 3vw, 48px) 40px; background: #e9eef4; }
+.pdf-work-canvas .pdf-page { margin: 0 auto; }
+.pdf-overlay { touch-action: none; }
+.pdf-mark { position: absolute; line-height: 1.15; white-space: pre-wrap; overflow: visible; cursor: pointer; }
+.pdf-mark.is-selected { outline: 2px solid #238397; outline-offset: 2px; }
+.pdf-mark img, .pdf-mark-highlight, .pdf-mark-lines { display: block; width: 100%; height: 100%; }
+.pdf-mark img { object-fit: contain; object-position: left top; }
+.pdf-mark-highlight { opacity: .32; }
+.pdf-mark-link { text-decoration: underline; color: #2167b0; }
+.pdf-properties { border-left: 1px solid var(--pdf-border); padding: 16px; font-size: 13px; }
+.pdf-prop-title { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; font-size: 16px; }
+.pdf-properties label { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; font-weight: 550; }
+.pdf-properties label:has(input[type="checkbox"]) { flex-direction: row; }
+.pdf-properties textarea { border: 1px solid var(--pdf-border); border-radius: 7px; padding: 8px; min-height: 75px; width: 100%; resize: vertical; }
+.pdf-prop-section { border-top: 1px solid var(--pdf-border); padding: 14px 0; display: flex; flex-direction: column; gap: 9px; }
+.pdf-prop-section p { color: #607385; line-height: 1.5; font-size: 12px; }
+.pdf-work-footer { border-top: 1px solid var(--pdf-border); border-bottom: 0; justify-content: space-between; padding: 5px 18px; font-size: 13px; }
+.pdf-work-feedback { background: white; padding: 6px 18px; font-size: 13px; border-top: 1px solid var(--pdf-border); }
+.pdf-studio-modern .pdf-dropzone { margin: auto; width: min(620px, 94%); }
+@media (max-width: 850px) {
+  .pdf-work-body { grid-template-columns: 90px minmax(0,1fr) 190px; }
+  .pdf-work-body.no-inspector { grid-template-columns: 90px minmax(0,1fr); }
+  .pdf-properties { padding: 10px; }
+  .pdf-ribbon { padding: 4px; gap: 1px; }
+  .pdf-ribbon button { min-width: 40px; padding: 4px; }
+}
+@media (max-width: 600px) {
+  .pdf-work-header { padding: 6px; gap: 4px; flex-wrap: wrap; }
+  .pdf-work-actions { gap: 4px; }
+  .pdf-work-body, .pdf-work-body.no-inspector { grid-template-columns: 65px minmax(0,1fr); position: relative; }
+  .pdf-properties { position: absolute; right: 0; top: 0; bottom: 0; width: min(230px, 75%); z-index: 4; box-shadow: -3px 0 12px #0002; }
+  .pdf-work-canvas { padding: 12px 8px; }
+  .pdf-formatbar { padding: 4px 8px; gap: 8px; }
+  .pdf-formatbar > span { display: none; }
+  .pdf-thumbnails { padding: 6px 2px; }
+}
+@media print {
+  .pdf-work-header, .pdf-ribbon, .pdf-formatbar, .pdf-thumbnails, .pdf-properties, .pdf-work-footer { display: none !important; }
+}

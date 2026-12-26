@@ -98,6 +98,7 @@ export function DocumentStudio() {
   const [kind, setKind] = useState<StudioKind>("word");
   const [mode, setMode] = useState<"office" | "pdf" | "author" | "canvas">(() => new URLSearchParams(window.location.search).has("pdf") ? "pdf" : "canvas");
   const [createdPdf, setCreatedPdf] = useState<File | null>(null);
+  const [expanded, setExpanded] = useState(false);
   const [names, setNames] = useState(defaultNames);
   const [paragraphs, setParagraphs] = useState(() => plainParagraphs(sampleWord));
   const [rows, setRows] = useState(() => sampleRows.map(r => [...r]));
@@ -275,12 +276,15 @@ export function DocumentStudio() {
     setSlides(old => old.filter((_, i) => i !== slide)); setSlide(Math.max(0, slide - 1)); setSlideTarget("title");
   }
 
-  return <main className="studio-shell">
+  return <main className={"studio-shell" + (expanded ? " studio-expanded" : "")}>
     <div className="studio-heading">
       <div>
         <Link to="/company-documents" className="studio-back"><ArrowLeft size={15}/> Company documents</Link>
         <h1>Document Studio</h1>
         <p>Create and prepare documents in your workspace.</p>
+        <button type="button" className="studio-expand-button" onClick={() => setExpanded(v => !v)}>
+          {expanded ? "Exit full window" : "Open full window"}
+        </button>
       </div>
       <div className="studio-type-switch" aria-label="File type">
         <button type="button" aria-pressed={mode === "canvas"} disabled={busy} onClick={() => setMode("canvas")}>
@@ -300,7 +304,7 @@ export function DocumentStudio() {
     </div>
     <div hidden={mode !== "canvas"}><PdfCanvasDesigner active={mode === "canvas"} onOpenPdf={file => { setCreatedPdf(file); setMode("pdf"); }}/></div>
     <div hidden={mode !== "author"}><PdfAuthor onOpenPdf={file => { setCreatedPdf(file); setMode("pdf"); }}/></div>
-    <div hidden={mode !== "pdf"}><PdfStudio initialFile={createdPdf}/></div>
+    <div hidden={mode !== "pdf"} className={mode === "pdf" ? "pdf-workspace-screen" : undefined}><PdfStudio initialFile={createdPdf} onExit={() => setMode("canvas")}/></div>
     <div hidden={mode !== "office" || kind !== "word"}><WordRibbonStudio active={mode === "office" && kind === "word"}/></div>
     <div hidden={mode !== "office" || kind === "word"}>
     <div className="studio-workspace">

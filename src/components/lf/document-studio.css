@@ -228,3 +228,7 @@ details.studio-tool-section > :not(summary) { margin-top: 10px; }
   .word-page { margin: 0; }
 }
 .word-quick-actions { display: flex; align-items: center; gap: 3px; margin-left: auto; }
+
+.studio-shell.studio-expanded { position: fixed; inset: 0; z-index: 70; overflow: auto; background: var(--background); }
+.studio-expand-button { margin-top: 8px; border: 1px solid var(--border); border-radius: 7px; padding: 5px 10px; font-size: 12px; font-weight: 600; }
+.studio-expand-button:hover { background: var(--muted); }

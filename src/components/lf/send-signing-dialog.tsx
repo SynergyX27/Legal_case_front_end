@@ -44,6 +44,19 @@ import {
 } from "@/lib/studio-field-rules";
 import { fieldKindLabel } from "@/lib/pdf-studio";
 import "./send-signing-dialog.css";
+import { StudioRecipientDelivery } from "./studio-recipient-delivery";
+import {
+  defaultDeliveryAvailability,
+  deliveryContactError,
+  deliveryLabel,
+  deliveryPayload,
+  formattedContactPhone,
+  normalizeUSPhone,
+  usesEmail,
+  usesSms,
+  type StudioDeliveryContact,
+  type StudioDeliveryMethod,
+} from "@/lib/studio-delivery";
 const sections = [
   { id: "agreement", label: "Agreement", icon: BriefcaseBusiness },
   { id: "signers", label: "Signers", icon: Users },
@@ -52,7 +65,7 @@ const sections = [
   { id: "review", label: "Review & send", icon: ClipboardCheck },
 ] as const;
 type Section = (typeof sections)[number]["id"];
-type Recipient = {
+type Recipient = StudioDeliveryContact & {
   key: string;
   type: "account" | "email";
   userId: string;
@@ -60,11 +73,14 @@ type Recipient = {
   name: string;
   role: string;
 };
-const newRecipient = (role = ""): Recipient => ({
+const newRecipient = (role = "", deliveryMethod: StudioDeliveryMethod = "email"): Recipient => ({
   key: crypto.randomUUID(),
   type: "account",
   userId: "",
   email: "",
+  phone: "",
+  deliveryMethod,
+  smsConsent: false,
   name: "",
   role,
 });
@@ -111,6 +127,8 @@ export function SendSigningDialog({
         ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     }
   }, [section, open]);
+  const [availability, setAvailability] = useState(defaultDeliveryAvailability);
+  const [clients, setClients] = useState<StudioOptions["clients"]>([]);
   const [recipients, setRecipients] = useState<Recipient[]>(() => [newRecipient("Signer 1")]);
   const [rules, setRules] = useState<StudioFieldRules>({});
   const [templateTitle, setTemplateTitle] = useState(title);
@@ -168,10 +186,17 @@ export function SendSigningDialog({
     setCaseSearch("");
     setCases([]);
     setUsers([]);
+    setClients([]);
+    setAvailability(defaultDeliveryAvailability);
     api<StudioOptions>(studioBase + "/options")
       .then((r) => {
         if (current) {
           setUsers(r.users);
+          setClients(r.clients);
+          const available = r.delivery || defaultDeliveryAvailability;
+          setAvailability(available);
+          if (!available.email && available.sms)
+            setRecipients((old) => old.map((person) => ({ ...person, deliveryMethod: "sms" })));
           const clients = new Map(r.clients.map((c) => [c.id, c.name]));
           setCases(r.cases.map((c) => ({ ...c, clientName: clients.get(c.clientId) })));
         }
@@ -190,6 +215,7 @@ export function SendSigningDialog({
     };
   }, [open, template, editTemplate]);
   const selectedCase = cases.find((c) => c.id === caseId);
+  const linkedClient = clients.find((c) => c.id === selectedCase?.clientId);
   const caseMatches = cases.filter(
     (c) =>
       c.id !== caseId &&
@@ -251,9 +277,21 @@ export function SendSigningDialog({
     (!warningDays || warningDays < settings.expirationDays);
   const settingsValid = rulesValid && deliveryValid;
   const scheduleValid = !scheduledAt || new Date(scheduledAt).getTime() > Date.now();
-  const recipientValid = (r: Recipient) =>
-    r.type === "account" ? !!r.userId : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r.email.trim());
-  const signersValid = recipients.length > 0 && recipients.every(recipientValid);
+  const recipientIssue = (r: Recipient) =>
+    r.type === "account" && !r.userId
+      ? "Select a company user."
+      : deliveryContactError(r, availability);
+  const recipientValid = (r: Recipient) => !recipientIssue(r);
+  const contactEmails = recipients.map((r) => r.email.trim().toLowerCase()).filter(Boolean),
+    contactPhones = recipients
+      .filter((r) => usesSms(r.deliveryMethod))
+      .map((r) => normalizeUSPhone(r.phone))
+      .filter(Boolean);
+  const duplicateContacts =
+    new Set(contactEmails).size !== contactEmails.length ||
+    new Set(contactPhones).size !== contactPhones.length;
+  const signersValid =
+    recipients.length > 0 && recipients.every(recipientValid) && !duplicateContacts;
   const agreementValid = !caseId || !!selectedCase;
   const valid =
     !editTemplate &&
@@ -270,9 +308,11 @@ export function SendSigningDialog({
   const identityFor = (r: Recipient) =>
     r.type === "account"
       ? users.find((u) => u.id === r.userId)?.name || "No account selected"
-      : r.name.trim() || r.email.trim() || "No email entered";
-  const emailFor = (r: Recipient) =>
-    r.type === "account" ? users.find((u) => u.id === r.userId)?.email : r.email.trim();
+      : r.name.trim() ||
+        (usesEmail(r.deliveryMethod)
+          ? r.email.trim()
+          : normalizeUSPhone(r.phone) || r.phone.trim()) ||
+        "No contact entered";
   const signerCount = recipients.filter(recipientValid).length;
   const assignedCount = fields.filter((f) => recipients.some((r) => r.key === assigned(f))).length;
   const incompleteRules = fields.filter(
@@ -317,7 +357,9 @@ export function SendSigningDialog({
       ? [
           {
             section: "signers" as const,
-            message: "Select an account or enter a valid email for every signer.",
+            message: duplicateContacts
+              ? "Use distinct email addresses and SMS numbers for each signer."
+              : "Check each signer’s account, selected delivery contact and SMS consent.",
           },
         ]
       : []),
@@ -375,7 +417,8 @@ export function SendSigningDialog({
           signers: recipients.map((r) => ({
             ...(r.type === "account"
               ? { userId: r.userId }
-              : { email: r.email.trim(), ...(r.name.trim() ? { name: r.name.trim() } : {}) }),
+              : { ...(r.name.trim() ? { name: r.name.trim() } : {}) }),
+            ...deliveryPayload(r),
             fields: fields.filter((f) => assigned(f) === r.key).map((f) => f.name),
           })),
         }),
@@ -391,7 +434,7 @@ export function SendSigningDialog({
         return;
       }
       setNotice(
-        `Request saved. ${result.sent} link(s) sent.${result.failed ? ` ${result.failed} email(s) failed; open the workspace to retry them.` : " All recipients have been invited."}`,
+        `Request saved. ${result.sent} recipient(s) accepted by selected delivery service(s).${result.failed ? ` ${result.failed} recipient(s) have a failed delivery channel; open the workspace for details.` : " All invitations accepted for delivery."}`,
       );
     } catch (e) {
       setNotice(
@@ -542,7 +585,7 @@ export function SendSigningDialog({
                           fields:
                             "Assign each field to a signer. Edit field properties only when needed.",
                           delivery:
-                            "Customize invitations, deadlines, reminders and completion emails.",
+                            "Customize invitation emails, deadlines and reminders. Signing links follow each recipient’s selected delivery method.",
                           review: editTemplate
                             ? "Verify the roles, fields and settings before saving."
                             : "Review the details before you send invitations.",
@@ -685,7 +728,13 @@ export function SendSigningDialog({
                                   old.some((r) => r.role.trim().toLowerCase() === "signer " + n)
                                 )
                                   n++;
-                                return [...old, newRecipient("Signer " + n)];
+                                return [
+                                  ...old,
+                                  newRecipient(
+                                    "Signer " + n,
+                                    !availability.email && availability.sms ? "sms" : "email",
+                                  ),
+                                ];
                               });
                               setTemplateSaved(false);
                             }}
@@ -703,12 +752,17 @@ export function SendSigningDialog({
                           <span>
                             <strong>Sign in order</strong>
                             <span className="block text-muted-foreground">
-                              All links are emailed when the agreement is sent. Each signer must
-                              wait for the previous signer to finish. Uncheck for simultaneous
-                              signing.
+                              All links are sent using each recipient’s selected delivery method
+                              when the agreement is sent. Each signer must wait for the previous
+                              signer to finish. Uncheck for simultaneous signing.
                             </span>
                           </span>
                         </label>
+                        {duplicateContacts && (
+                          <p role="alert" className="studio-setup-issue">
+                            Each signer must have a different email address and SMS number.
+                          </p>
+                        )}
                         {recipients.map((r, i) => (
                           <div key={r.key} className="rounded-xl border p-3 space-y-3">
                             <div className="flex items-center gap-2">
@@ -776,11 +830,18 @@ export function SendSigningDialog({
                                     className="h-10 rounded-md border bg-background px-3"
                                     value={r.type}
                                     onChange={(e) =>
-                                      update(r.key, { type: e.target.value as Recipient["type"] })
+                                      update(r.key, {
+                                        type: e.target.value as Recipient["type"],
+                                        userId: "",
+                                        name: "",
+                                        email: "",
+                                        phone: "",
+                                        smsConsent: false,
+                                      })
                                     }
                                   >
                                     <option value="account">Company user</option>
-                                    <option value="email">External email</option>
+                                    <option value="email">External recipient</option>
                                   </select>
                                 </label>
                                 {r.type === "account" ? (
@@ -789,7 +850,15 @@ export function SendSigningDialog({
                                     <select
                                       className="h-10 min-w-0 w-full rounded-md border bg-background px-3"
                                       value={r.userId}
-                                      onChange={(e) => update(r.key, { userId: e.target.value })}
+                                      onChange={(e) => {
+                                        const u = users.find((u) => u.id === e.target.value);
+                                        update(r.key, {
+                                          userId: e.target.value,
+                                          email: u?.email || "",
+                                          phone: formattedContactPhone(u?.phone),
+                                          smsConsent: false,
+                                        });
+                                      }}
                                     >
                                       <option value="">
                                         {loading ? "Loading accounts…" : "Choose a company user"}
@@ -812,7 +881,7 @@ export function SendSigningDialog({
                                     </select>
                                   </label>
                                 ) : (
-                                  <div className="grid gap-2 sm:grid-cols-2">
+                                  <div className="space-y-2">
                                     <label className="grid gap-1 text-xs font-medium">
                                       Name (optional)
                                       <Input
@@ -821,18 +890,34 @@ export function SendSigningDialog({
                                         maxLength={120}
                                       />
                                     </label>
-                                    <label className="grid gap-1 text-xs font-medium">
-                                      Email address
-                                      <Input
-                                        type="email"
-                                        value={r.email}
-                                        onChange={(e) => update(r.key, { email: e.target.value })}
-                                        maxLength={254}
-                                      />
-                                    </label>
+                                    {linkedClient && (
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={() =>
+                                          update(r.key, {
+                                            name: linkedClient.name,
+                                            email: linkedClient.email || "",
+                                            phone: formattedContactPhone(linkedClient.phone),
+                                            smsConsent: false,
+                                          })
+                                        }
+                                      >
+                                        Use linked client contact
+                                      </Button>
+                                    )}
                                   </div>
                                 )}
                               </div>
+                            )}
+                            {!editTemplate && (
+                              <StudioRecipientDelivery
+                                contact={r}
+                                availability={availability}
+                                account={r.type === "account"}
+                                onChange={(value) => update(r.key, value)}
+                              />
                             )}
                             <label className="grid gap-1 text-xs font-medium">
                               Role label (for templates)
@@ -968,6 +1053,10 @@ export function SendSigningDialog({
                       <fieldset disabled={busy || sent} className="space-y-5">
                         <div className="rounded-xl border p-4 space-y-3">
                           <h3 className="font-semibold">Invitation email</h3>
+                          <p className="text-xs text-muted-foreground">
+                            Custom subject and message apply only to email. SMS recipients receive a
+                            standard RELMM text with their private signing link.
+                          </p>
                           <label className="grid gap-1 text-sm">
                             Email subject
                             <Input
@@ -1068,7 +1157,7 @@ export function SendSigningDialog({
                               checked={!!settings.attachCompletedPdf}
                               onChange={(e) => patch({ attachCompletedPdf: e.target.checked })}
                             />{" "}
-                            Attach completed PDF to email (up to 12 MB)
+                            Attach completed PDF to email (up to 12 MB; SMS gets a secure link)
                           </label>
                           <label className="flex gap-2 items-center text-sm">
                             <input
@@ -1077,7 +1166,7 @@ export function SendSigningDialog({
                               onChange={(e) => patch({ notifyNext: e.target.checked })}
                               disabled={!settings.ordered}
                             />{" "}
-                            Notify next signer when their turn begins
+                            Notify next signer when their turn begins (selected delivery methods)
                           </label>
                           <label className="flex gap-2 items-center text-sm">
                             <input
@@ -1085,11 +1174,13 @@ export function SendSigningDialog({
                               checked={settings.notifyComplete}
                               onChange={(e) => patch({ notifyComplete: e.target.checked })}
                             />{" "}
-                            Email all signers when completed
+                            Notify all signers when completed (selected delivery methods)
                           </label>
                           <p className="text-xs text-muted-foreground">
-                            Completion certificate is generated for every completed request. Public
-                            download links remain available for 30 days after completion.
+                            Automatic reminders and expiration warnings follow each signer’s
+                            selected delivery method. Completion certificate is generated for every
+                            completed request. Public download links remain available for 30 days
+                            after completion.
                           </p>
                         </div>
                       </fieldset>
@@ -1211,8 +1302,16 @@ export function SendSigningDialog({
                                 {!editTemplate && (
                                   <p className="text-xs text-muted-foreground break-all">
                                     {identityFor(r)}
-                                    {emailFor(r) && emailFor(r) !== identityFor(r)
-                                      ? " · " + emailFor(r)
+                                    {" · " + deliveryLabel(r.deliveryMethod)}
+                                    {usesEmail(r.deliveryMethod) &&
+                                    r.email &&
+                                    r.email !== identityFor(r)
+                                      ? " · " + r.email
+                                      : ""}
+                                    {usesSms(r.deliveryMethod) &&
+                                    r.phone &&
+                                    r.phone !== identityFor(r)
+                                      ? " · " + (normalizeUSPhone(r.phone) || r.phone)
                                       : ""}
                                   </p>
                                 )}
@@ -1263,9 +1362,9 @@ export function SendSigningDialog({
                           </dd>
                           <dt>Expiration warning</dt>
                           <dd>{warningDays ? warningDays + " day(s) before" : "Off"}</dd>
-                          <dt>Next signer email</dt>
+                          <dt>Next signer notification</dt>
                           <dd>{settings.ordered && settings.notifyNext ? "On" : "Off"}</dd>
-                          <dt>Completion email</dt>
+                          <dt>Completion notification</dt>
                           <dd>{settings.notifyComplete ? "On" : "Off"}</dd>
                           <dt>Completed PDF attachment</dt>
                           <dd>{settings.attachCompletedPdf ? "On (up to 12 MB)" : "Off"}</dd>
@@ -1302,8 +1401,8 @@ export function SendSigningDialog({
                               <p className="text-xs text-muted-foreground">
                                 Stores the PDF, role labels, field assignments and settings for all
                                 authorized Studio users. The related case, recipient accounts and
-                                email addresses are not stored in the template. Use a blank document
-                                with no private client information.
+                                email addresses and phone numbers are not stored in the template.
+                                Use a blank document with no private client information.
                               </p>
                               <div className="flex flex-wrap gap-2">
                                 <Input

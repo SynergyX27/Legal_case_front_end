@@ -11,9 +11,23 @@ beforeEach(() => {
       path.endsWith("/options")
         ? {
             users: [
-              { id: "owner", name: "Business Owner", email: "owner@example.com", role: "owner" },
+              {
+                id: "owner",
+                name: "Business Owner",
+                email: "owner@example.com",
+                phone: "(212) 555-0123",
+                role: "owner",
+              },
             ],
-            clients: [{ id: "c", name: "Example Client" }],
+            clients: [
+              {
+                id: "c",
+                name: "Example Client",
+                email: "client@example.com",
+                phone: "415-555-0134",
+              },
+            ],
+            delivery: { email: true, sms: true },
             cases: [
               { id: "case1", number: "CASE-001", clientId: "c" },
               { id: "case2", number: "CASE-002", clientId: "c" },
@@ -65,7 +79,7 @@ it("assigns two independently identified recipients to fields and submits ordere
   fireEvent.change(screen.getByLabelText("Select account"), { target: { value: "owner" } });
   fireEvent.click(screen.getByRole("button", { name: "Add signer" }));
   fireEvent.change(screen.getAllByLabelText("Recipient type")[1], { target: { value: "email" } });
-  fireEvent.change(screen.getByLabelText("Email address"), {
+  fireEvent.change(screen.getAllByLabelText("Email address")[1], {
     target: { value: "client@example.com" },
   });
   go("Signing fields");
@@ -81,7 +95,7 @@ it("assigns two independently identified recipients to fields and submits ordere
   go("Review & send");
   expect(screen.getByText("Agreement is ready to send.")).toBeInTheDocument();
   expect(screen.getByText("CASE-002 · Example Client")).toBeInTheDocument();
-  expect(screen.getByText("client@example.com")).toBeInTheDocument();
+  expect(screen.getByText(/client@example.com · Email/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Send to 2 signer(s)" }));
   await waitFor(() => expect(api).toHaveBeenCalledWith("/document-studio/send", expect.anything()));
   const call = vi.mocked(api).mock.calls.find(([path]) => path === "/document-studio/send")!;
@@ -100,11 +114,24 @@ it("assigns two independently identified recipients to fields and submits ordere
     attachCompletedPdf: false,
     fieldRules: {},
     signers: [
-      { userId: "owner", fields: ["Owner signature"] },
-      { email: "client@example.com", fields: ["Client signature"] },
+      {
+        userId: "owner",
+        email: "owner@example.com",
+        phone: "+12125550123",
+        deliveryMethod: "email",
+        smsConsent: false,
+        fields: ["Owner signature"],
+      },
+      {
+        email: "client@example.com",
+        phone: "",
+        deliveryMethod: "email",
+        smsConsent: false,
+        fields: ["Client signature"],
+      },
     ],
   });
-  expect(await screen.findByRole("status")).toHaveTextContent("2 link(s) sent");
+  expect(await screen.findByRole("status")).toHaveTextContent("2 recipient(s) accepted");
 });
 it("requires an unsigned signature field", async () => {
   render(<Workspace hasSignature={false} />);
@@ -241,7 +268,7 @@ it("allows jumping to incomplete review and correcting inputs without losing ear
   await screen.findByRole("option", { name: /CASE-001/ });
   go("Review & send");
   expect(screen.getByRole("button", { name: "Send to 1 signer(s)" })).toBeDisabled();
-  fireEvent.click(screen.getByRole("button", { name: /Select an account or enter a valid email/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Check each signer’s account/ }));
   await screen.findByRole("option", { name: /Owner · Business Owner/ });
   fireEvent.change(screen.getByLabelText("Select account"), { target: { value: "owner" } });
   go("Delivery settings");
@@ -382,7 +409,7 @@ it("keeps field assignments tied to signer identities when signing order changes
   fireEvent.change(screen.getByLabelText("Select account"), { target: { value: "owner" } });
   fireEvent.click(screen.getByRole("button", { name: "Add signer" }));
   fireEvent.change(screen.getAllByLabelText("Recipient type")[1], { target: { value: "email" } });
-  fireEvent.change(screen.getByLabelText("Email address"), {
+  fireEvent.change(screen.getAllByLabelText("Email address")[1], {
     target: { value: "client@example.com" },
   });
   go("Signing fields");
@@ -403,7 +430,95 @@ it("keeps field assignments tied to signer identities when signing order changes
   const call = vi.mocked(api).mock.calls.find(([path]) => path === "/document-studio/send")!;
   const data = JSON.parse(String((call[1]?.body as FormData).get("request")));
   expect(data.signers).toEqual([
-    { email: "client@example.com", fields: ["Client signature"] },
-    { userId: "owner", fields: ["Owner signature"] },
+    {
+      email: "client@example.com",
+      phone: "",
+      deliveryMethod: "email",
+      smsConsent: false,
+      fields: ["Client signature"],
+    },
+    {
+      userId: "owner",
+      email: "owner@example.com",
+      phone: "+12125550123",
+      deliveryMethod: "email",
+      smsConsent: false,
+      fields: ["Owner signature"],
+    },
   ]);
+});
+
+it("prefills both account contacts, permits overrides and normalizes US numbers before sending", async () => {
+  render(<Workspace hasSignature />);
+  fireEvent.click(screen.getByRole("button", { name: "Send for signature" }));
+  go("Signers");
+  await screen.findByRole("option", { name: /Owner · Business Owner/ });
+  fireEvent.change(screen.getByLabelText("Select account"), { target: { value: "owner" } });
+  expect(screen.getByLabelText("Email address")).toHaveValue("owner@example.com");
+  expect(screen.getByLabelText("Phone number (US)")).toHaveValue("+12125550123");
+  fireEvent.change(screen.getByLabelText("Delivery method"), { target: { value: "both" } });
+  fireEvent.change(screen.getByLabelText("Email address"), {
+    target: { value: "alternate@example.com" },
+  });
+  fireEvent.change(screen.getByLabelText("Phone number (US)"), {
+    target: { value: "+94771234567" },
+  });
+  go("Review & send");
+  expect(screen.getByRole("button", { name: "Send to 1 signer(s)" })).toBeDisabled();
+  go("Signers");
+  fireEvent.change(screen.getByLabelText("Phone number (US)"), {
+    target: { value: "(310) 555-0124" },
+  });
+  fireEvent.blur(screen.getByLabelText("Phone number (US)"));
+  expect(screen.getByLabelText("Phone number (US)")).toHaveValue("+13105550124");
+  go("Review & send");
+  expect(screen.getByRole("button", { name: "Send to 1 signer(s)" })).toBeDisabled();
+  go("Signers");
+  fireEvent.click(screen.getByLabelText(/I confirm this recipient agreed/));
+  go("Review & send");
+  expect(
+    screen.getByText(/Email \+ SMS · alternate@example.com · \+13105550124/),
+  ).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Send to 1 signer(s)" }));
+  await waitFor(() => expect(api).toHaveBeenCalledWith("/document-studio/send", expect.anything()));
+  const call = vi.mocked(api).mock.calls.find(([path]) => path === "/document-studio/send")!;
+  expect(JSON.parse(String((call[1]?.body as FormData).get("request"))).signers).toEqual([
+    {
+      userId: "owner",
+      email: "alternate@example.com",
+      phone: "+13105550124",
+      deliveryMethod: "both",
+      smsConsent: true,
+      fields: ["Owner signature", "Client signature"],
+    },
+  ]);
+});
+
+it("can use linked client contact for an external SMS-only recipient without requiring email", async () => {
+  render(<Workspace hasSignature />);
+  fireEvent.click(screen.getByRole("button", { name: "Send for signature" }));
+  await screen.findByRole("option", { name: /CASE-001/ });
+  fireEvent.change(screen.getByLabelText("Related case (optional)"), {
+    target: { value: "case1" },
+  });
+  go("Signers");
+  fireEvent.change(screen.getByLabelText("Recipient type"), { target: { value: "email" } });
+  fireEvent.click(screen.getByRole("button", { name: "Use linked client contact" }));
+  expect(screen.getByLabelText("Phone number (US)")).toHaveValue("+14155550134");
+  expect(screen.getByLabelText("Email address")).toHaveValue("client@example.com");
+  fireEvent.change(screen.getByLabelText("Delivery method"), { target: { value: "sms" } });
+  fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "" } });
+  fireEvent.click(screen.getByLabelText(/I confirm this recipient agreed/));
+  go("Review & send");
+  expect(screen.getByRole("button", { name: "Send to 1 signer(s)" })).toBeEnabled();
+  fireEvent.click(screen.getByRole("button", { name: "Send to 1 signer(s)" }));
+  await waitFor(() => expect(api).toHaveBeenCalledWith("/document-studio/send", expect.anything()));
+  const call = vi.mocked(api).mock.calls.find(([path]) => path === "/document-studio/send")!;
+  expect(JSON.parse(String((call[1]?.body as FormData).get("request"))).signers[0]).toMatchObject({
+    name: "Example Client",
+    email: "",
+    phone: "+14155550134",
+    deliveryMethod: "sms",
+    smsConsent: true,
+  });
 });

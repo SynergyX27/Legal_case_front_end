@@ -53,6 +53,7 @@ type Collection = {
   section: "docs" | "visuals";
   code?: string;
   case_id?: string | null;
+  studio_agreements?: boolean;
   files: number;
   pending: number;
 };
@@ -200,12 +201,14 @@ export function FileManager({
     setApproval("");
   };
   function chooseFiles(caseId: string, collectionId: string) {
+    if(collections.find(c=>c.id===collectionId)?.studio_agreements){toast.error("Completed agreements are filed automatically.");return;}
     uploadTarget.current = { caseId, collectionId };
     fileInput.current?.click();
   }
   async function upload(chosen: FileList | File[] | null, target = uploadTarget.current || { caseId: folder, collectionId: collection }) {
     uploadTarget.current = null;
     if (!chosen?.length || !me || !target.caseId || !target.collectionId) return;
+    if(collections.find(c=>c.id===target.collectionId)?.studio_agreements){toast.error("Completed agreements are filed automatically.");return;}
     setUploadOpen(true);
     try {
       await enqueueFiles(me.id, target.caseId, target.collectionId, Array.from(chosen));
@@ -296,9 +299,10 @@ export function FileManager({
     setDialog({ action, file, group });
     setName(file?.name || group?.name || "");
     setSection(group?.section || "docs");
-    setDestination(collections[0]?.id || "");
+    setDestination(collections.find(c=>!c.studio_agreements)?.id || "");
   }
   const current = collections.find((c) => c.id === collection);
+  const editableFiles = files.filter(f=>!f.studioAgreement);
   return (
     <div className={`fm-page space-y-5 ${initialCase ? "is-embedded" : ""}`}>
       <div className="fm-heading flex flex-wrap items-center justify-between gap-3">
@@ -360,7 +364,7 @@ export function FileManager({
               disabled={loading || !collectionsLoaded}
               onClick={() => {
                 const available = collections.filter(
-                  (item) => item.section === "visuals" || can(me, "files.legal"),
+                  (item) => !item.studio_agreements&&(item.section === "visuals" || can(me, "files.legal")),
                 );
                 const preferred = available.find((item) => item.id === "general-docs") || available[0];
                 if (!preferred) {
@@ -377,7 +381,7 @@ export function FileManager({
               Upload to this case
             </Button>
           )}
-          {folder && collection && internal && (!me?.roleProfile || can(me, "files.upload")) && (
+          {folder && collection && !current?.studio_agreements && internal && (!me?.roleProfile || can(me, "files.upload")) && (
             <>
               <Button disabled={busy} onClick={() => chooseFiles(folder, collection)}>
                 <Upload className="size-4" />
@@ -540,12 +544,12 @@ export function FileManager({
                         </span>
                         <span className="fm-collection-title">{c.name}</span>
                         <span className="fm-collection-meta">
-                          {c.files ? `${c.files} files` : "No files yet"}
+                          {c.files ? `${c.files} files` : c.studio_agreements?"Awaiting completed agreements":"No files yet"}
                           {!!c.pending && <span className="fm-pending">{c.pending} pending</span>}
                         </span>
                         <ChevronRight className="fm-collection-arrow" size={16} />
                       </button>
-                      {internal && (!me?.roleProfile || can(me, "files.upload")) && (
+                      {!c.studio_agreements && internal && (!me?.roleProfile || can(me, "files.upload")) && (
                         <Button
                           variant="outline"
                           size="sm"
@@ -608,7 +612,7 @@ export function FileManager({
             onChange={(event) => setUploadDestination(event.target.value)}
           >
             {collections
-              .filter((item) => item.section === "visuals" || can(me, "files.legal"))
+              .filter((item) => !item.studio_agreements&&(item.section === "visuals" || can(me, "files.legal")))
               .map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.section === "visuals" ? "VISUALS" : "DOCS"} · {item.name}
@@ -630,7 +634,7 @@ export function FileManager({
           </div>
         </DialogContent>
       </Dialog>
-      {folder && collection && current && internal && (!me?.roleProfile || can(me, "files.upload")) && (
+      {folder && collection && current && !current.studio_agreements && internal && (!me?.roleProfile || can(me, "files.upload")) && (
         <section
           className={`rounded-xl border-2 border-dashed p-5 text-center transition-colors ${dragging ? "border-primary bg-primary/10" : "border-border bg-card"}`}
           onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
@@ -652,14 +656,15 @@ export function FileManager({
           </Button>
         </section>
       )}
-      {collection && internal && !!files.length && (
+      {current?.studio_agreements&&<div className="flex items-center gap-2 rounded-xl border bg-muted/30 p-3 text-sm"><ShieldCheck size={18} className="text-primary"/> Final signed agreements are automatically archived here and cannot be changed.</div>}
+      {collection && internal && !!editableFiles.length && (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3">
           <label className="flex min-h-8 items-center gap-3 text-sm font-medium">
             <Switch
               disabled={busy}
               aria-label="Select files on this page"
-              checked={selected.length === files.length}
-              onCheckedChange={(checked) => setSelected(checked ? files.map((f) => f.id) : [])}
+              checked={selected.length === editableFiles.length}
+              onCheckedChange={(checked) => setSelected(checked ? editableFiles.map((f) => f.id) : [])}
             />
             Select this page
           </label>
@@ -709,7 +714,7 @@ export function FileManager({
               </button>
               <div className="fm-compact-details space-y-2 p-3">
                 <div className="flex items-start gap-2">
-                  {internal && (
+                  {internal && !f.studioAgreement && (
                     <Switch
                       className="fm-file-select"
                       disabled={busy}
@@ -735,7 +740,7 @@ export function FileManager({
                   <p
                     className={`text-xs ${f.approval === "approved" ? "text-emerald-600" : "text-amber-600"}`}
                   >
-                    {f.approval === "pending" ? "Pending office review" : f.approval}
+                    {f.studioAgreement?"Signed agreement · read-only":f.approval === "pending" ? "Pending office review" : f.approval}
                   </p>
                 )}
                 <div className="flex flex-wrap gap-1">
@@ -748,7 +753,7 @@ export function FileManager({
                       Download
                     </a>
                   </Button>
-                  {internal && (
+                  {internal && !f.studioAgreement && (
                     <Button variant="ghost" size="sm" onClick={() => edit("rename", f)}>
                       Manage
                     </Button>
@@ -863,7 +868,7 @@ export function FileManager({
               value={destination}
               onChange={(e) => setDestination(e.target.value)}
             >
-              {collections.map((c) => (
+              {collections.filter(c=>!c.studio_agreements).map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.section.toUpperCase()} · {c.name}
                 </option>

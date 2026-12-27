@@ -1,3 +1,4 @@
+import {ProfileAgreements} from "@/components/lf/profile-agreements";
 import {ProfilePhotoEditor} from "@/components/lf/profile-avatar";
 import { LayoutPicker } from "@/components/lf/layout-picker";
 import { PaymentMode } from "@/components/lf/payment-mode";
@@ -234,6 +235,7 @@ function Page() {
                 <Button disabled={busy}>{busy ? "Saving…" : "Save account"}</Button>
               </form>
             </Panel>
+            {activeSection==="account"&&<ProfileAgreements key={me?.id} title="My agreements"/>}
           </div>
           <div hidden={activeSection !== "appearance"} className="space-y-5">
             <Panel title="Appearance">

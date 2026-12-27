@@ -1,3 +1,4 @@
+import {ProfileAgreements} from "@/components/lf/profile-agreements";
 import { PermissionChecklist } from "@/components/lf/permission-checklist";
 import { roleProfiles, roleLabel, permissionDefaults } from "@/lib/role-profiles";
 import { can } from "@/lib/access";
@@ -6,7 +7,7 @@ import { ModernSelect } from "@/components/ui/modern-select";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Plus, ShieldCheck, UserPlus } from "lucide-react";
+import { Plus, ShieldCheck, UserPlus, UserRound } from "lucide-react";
 import { PageHeader, Avatar, StatusBadge } from "@/components/lf/ui-bits";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,6 +33,7 @@ function Page() {
     [email, setEmail] = useState(""),
     [phone, setPhone] = useState(""),
     [busy, setBusy] = useState(false);
+  const [viewProfile,setViewProfile]=useState<User|null>(null);
   if (!can(me, "users.manage")) return <PageHeader title="Owner access required" />;
   const rows = s.users.filter(
     (u) =>
@@ -129,6 +131,7 @@ function Page() {
                   <StatusBadge value={u.status} />
                 </td>
                 <td className="p-4">
+                  {(u.id===me?.id||can(me,"document_studio.manage"))&&<Button size="sm" variant="ghost" className="mr-2" onClick={()=>setViewProfile(u)}><UserRound size={16}/> View profile</Button>}
                   <Button
                     size="sm"
                     variant="outline"
@@ -155,6 +158,12 @@ function Page() {
           <p className="p-8 text-center text-sm text-muted-foreground">No matching users.</p>
         )}
       </div>
+      <Dialog open={!!viewProfile} onOpenChange={v=>{if(!v)setViewProfile(null);}}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
+          <DialogHeader><DialogTitle>User profile</DialogTitle></DialogHeader>
+          {viewProfile&&<><div className="flex items-center gap-4 rounded-xl border p-4"><Avatar name={viewProfile.name}/><div><h3 className="font-semibold">{viewProfile.name}</h3><p className="text-sm text-muted-foreground">{roleLabel(viewProfile)} · {viewProfile.email}</p><StatusBadge value={viewProfile.status}/></div></div><ProfileAgreements key={viewProfile.id} member={viewProfile.id}/></>}
+        </DialogContent>
+      </Dialog>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>

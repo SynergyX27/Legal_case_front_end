@@ -51,6 +51,7 @@ export interface Client {
   accountId: string;
 }
 export interface Attachment {
+  studioAgreement?: boolean;
   companyFolderId?: string;
   mime?: string;
   bytes?: number;

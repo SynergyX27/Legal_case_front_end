@@ -1,3 +1,4 @@
+import {ProfileAgreements} from "@/components/lf/profile-agreements";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
@@ -26,6 +27,7 @@ function SigningRequests() {
         <span>{r.title} · {r.status}</span><a className="text-primary underline" href={"/sign-document?request="+r.id+(r.multi?"&multi=1":"")}>{r.status==="completed"||r.requestStatus==="completed"?"View signed document":r.status==="waiting"?"Review / check status":"Review document"}</a>
       </div>)}
     </div>
+    <ProfileAgreements key={me?.id} title="My signed agreements"/>
     {office&&<div className="space-y-2"><h2 className="text-lg font-semibold">Previous signing requests</h2>
       <p className="text-sm text-muted-foreground">New multi-signer requests are tracked in their Document Studio workspaces.</p>
       {!sent.length&&<p className="text-muted-foreground">No requests sent yet.</p>}

@@ -53,7 +53,7 @@ it("saves reusable role-based templates without requiring recipient identities o
   fireEvent.change(screen.getByLabelText("Email subject"),{target:{value:"Please review"}});
   fireEvent.click(screen.getByLabelText("Save as reusable signing template"));
   fireEvent.change(screen.getByPlaceholderText("Template name"),{target:{value:"Service agreement"}});
-  fireEvent.click(screen.getByRole("button",{name:"Save",exact:true}));
+  fireEvent.click(screen.getByRole("button",{name:/^Save$/}));
   await waitFor(()=>expect(api).toHaveBeenCalledWith("/document-studio/templates",expect.anything()));
   const call=vi.mocked(api).mock.calls.find(([path])=>path==="/document-studio/templates")!;
   const data=JSON.parse(String((call[1]?.body as FormData).get("request")));

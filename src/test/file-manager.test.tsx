@@ -125,3 +125,17 @@ it("queues files directly to the selected visual collection", async () => {
   fireEvent.change(input, { target: { files: [image] } });
   await waitFor(() => expect(enqueueFiles).toHaveBeenCalledWith("me", "case-a", "vis-to", [image]));
 });
+
+it("opens a completed agreement without upload, selection or modification controls", async () => {
+  setup("owner");
+  vi.mocked(api).mockImplementation(async path => path.includes("/collections")
+    ? {case:{id:"case-a",number:"LF-001"},collections:[{id:"agreements",name:"Agreements",section:"docs",files:1,pending:0,studio_agreements:true}]}
+    : {files:[{...file,id:"archive-a",name:"Agreement - signed.pdf",collectionId:"agreements",approval:"approved",studioAgreement:true,url:"/api/documents/archive-a/content"}],hasMore:false});
+  render(<FileManager caseId="case-a" initialCollection="agreements"/>);
+  expect(await screen.findByText("Signed agreement · read-only")).toBeInTheDocument();
+  expect(screen.getByRole("button",{name:"Open"})).toBeInTheDocument();
+  expect(screen.getByRole("link",{name:"Download"})).toHaveAttribute("href","/api/documents/archive-a/content?download=1");
+  expect(screen.queryByRole("button",{name:"Manage"})).not.toBeInTheDocument();
+  expect(screen.queryByRole("switch",{name:"Select Agreement - signed.pdf"})).not.toBeInTheDocument();
+  expect(screen.queryByRole("button",{name:"Choose files"})).not.toBeInTheDocument();
+});

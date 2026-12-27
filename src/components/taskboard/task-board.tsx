@@ -1,3 +1,4 @@
+import {ProfileAgreements} from "@/components/lf/profile-agreements";
 import {OnboardingDocuments} from "./onboarding-documents";
 import {EmployeeOnboardingPanel} from "./employee-onboarding";
 import {assignmentLink,copyAssignmentLink} from "@/lib/assignment-links";
@@ -113,7 +114,7 @@ type Job = {
   reviewFeedback?: string;
   workItems?: WorkItem[];
 };
-type CrewProfileTab = "Overview" | "Assignments" | "Onboarding" | "Documents" | "Performance" | "Base pay" | "Vehicle" | "Incidents";
+type CrewProfileTab = "Agreements" | "Overview" | "Assignments" | "Onboarding" | "Documents" | "Performance" | "Base pay" | "Vehicle" | "Incidents";
 
 type Data = {
   jobs: Job[];
@@ -1216,8 +1217,9 @@ function StandardTaskBoard() {
     const canManageAccount = supervisor && can(me, "crew.edit");
     const canEdit = (self || (supervisor && (can(me, "cases.edit") || canManageAccount))) &&
       (me?.role !== "manager" || can(me, "cases.edit") || canManageAccount);
-    const tabs: CrewProfileTab[] = ["Overview", "Assignments", "Documents", "Incidents"];
+    const tabs: CrewProfileTab[] = ["Overview", "Assignments", "Documents", "Agreements", "Incidents"];
     const allowedTabs = tabs.filter(tab =>
+      tab === "Agreements" ? self || can(me,"document_studio.manage") :
       (tab === "Base pay" || tab === "Vehicle") ? supervisor && ["owner", "manager"].includes(me?.role || "") :
       tab === "Performance" || tab === "Incidents" ? supervisor :
         tab === "Documents" || tab === "Onboarding" ? supervisor || self : true);
@@ -1348,6 +1350,7 @@ function StandardTaskBoard() {
               </form>
             </section>
           )}
+          {tab==="Agreements"&&<ProfileAgreements key={person.id} member={person.id}/>}
           {tab === "Documents" && (
             <section className="space-y-4">
               <OnboardingDocuments member={person.id} status={person.onboarding_status} registration={person.registration_status}

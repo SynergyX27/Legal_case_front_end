@@ -1,0 +1,45 @@
+import { act, fireEvent, render, screen, waitFor, cleanup } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { SigningPage } from "../routes/sign-document";
+import { signingFetch } from "../lib/signing-client";
+import { getDocument } from "pdfjs-dist";
+vi.mock("../lib/signing-client",()=>({signingFetch:vi.fn()}));
+vi.mock("../components/lf/pdf-signature-dialog",()=>({PdfSignatureDialog:()=>null}));
+vi.mock("pdfjs-dist/build/pdf.worker.min.mjs?url",()=>({default:"mock-worker.js"}));
+vi.mock("pdfjs-dist",()=>({getDocument:vi.fn(),GlobalWorkerOptions:{}}));
+const info={id:"request",title:"Eleven-page agreement",status:"viewed",canSign:true,canView:true,canDownload:false,pageCount:11,fields:[{name:"Second",page:0,rect:{x:10,y:10,width:20,height:10}}]};
+const viewport={width:600,height:800,convertToViewportRectangle:()=>[10,10,30,20]};
+let complete:()=>void, fail:(reason:Error)=>void;
+let renderPage:ReturnType<typeof vi.fn>,drawImage:ReturnType<typeof vi.fn>;
+beforeEach(()=>{
+ window.history.replaceState({},"","/sign-document?multi=1#"+"a".repeat(64));
+ drawImage=vi.fn();
+ vi.spyOn(HTMLCanvasElement.prototype,"getContext").mockReturnValue({drawImage} as unknown as CanvasRenderingContext2D);
+ renderPage=vi.fn().mockImplementation(()=>({cancel:vi.fn(),promise:new Promise<void>((resolve,reject)=>{complete=resolve;fail=reject;})}));
+ vi.mocked(getDocument).mockReturnValue({promise:Promise.resolve({numPages:11,getPage:vi.fn().mockResolvedValue({getViewport:()=>viewport,render:renderPage}),destroy:vi.fn().mockResolvedValue(undefined)})} as unknown as ReturnType<typeof getDocument>);
+ vi.mocked(signingFetch).mockImplementation(async(_access,suffix)=>suffix==="/pdf"?new Response(new Uint8Array([1,2,3])):new Response(JSON.stringify(info)));
+});
+afterEach(()=>{cleanup();vi.restoreAllMocks();});
+it("does not expose a signature field before the PDF page actually finishes rendering",async()=>{
+ render(<SigningPage/>);
+ await screen.findByText("Rendering document page…");
+ expect(screen.getByRole("button",{name:"Create signature"})).toBeDisabled();
+ expect(screen.queryByRole("button",{name:"Sign field Second"})).not.toBeInTheDocument();
+ await waitFor(()=>expect(renderPage).toHaveBeenCalledTimes(1));
+ await act(async()=>complete());
+ await screen.findByRole("button",{name:"Sign field Second"});
+ expect(screen.getByRole("button",{name:"Create signature"})).toBeEnabled();
+ expect(drawImage).toHaveBeenCalledTimes(1);
+ expect(screen.getByRole("button",{name:"Download review PDF"})).toBeInTheDocument();
+});
+it("shows a clear error and blocks signatures if rendering fails, then allows retry",async()=>{
+ render(<SigningPage/>);
+ await waitFor(()=>expect(renderPage).toHaveBeenCalledTimes(1));
+ await act(async()=>fail(new Error("render failure")));
+ expect(await screen.findByText(/This page could not be displayed/)).toBeInTheDocument();
+ expect(screen.getByRole("button",{name:"Create signature"})).toBeDisabled();
+ fireEvent.click(screen.getByRole("button",{name:"Retry page"}));
+ await waitFor(()=>expect(renderPage).toHaveBeenCalledTimes(2));
+ await act(async()=>complete());
+ expect(await screen.findByRole("button",{name:"Sign field Second"})).toBeEnabled();
+});

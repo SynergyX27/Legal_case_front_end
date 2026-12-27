@@ -12,7 +12,7 @@ export async function signingFetch(access:SigningAccess, suffix="", body?:unknow
   if (!publicAccess && (suffix==="/complete" || suffix==="/decline")) {
     const data=await api(path,{method:"POST",body});return new Response(JSON.stringify(data),{headers:{"Content-Type":"application/json"}});
   }
-  const response=await fetch("/api"+path,{method:body?"POST":"GET",credentials:publicAccess?"omit":"same-origin",
+  const response=await fetch("/api"+path,{method:body?"POST":"GET",cache:"no-store",credentials:publicAccess?"omit":"same-origin",
     headers:{...(publicAccess?{"X-Signing-Token":access.token}:{}),...(body?{"Content-Type":"application/json"}:{})},
     ...(body?{body:JSON.stringify(body)}:{})});
   if(!response.ok) {

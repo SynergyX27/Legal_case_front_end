@@ -11,14 +11,16 @@ export const Route=createFileRoute("/sign-document")({
   head:()=>({meta:[{title:"Review and sign – relmm"},{name:"robots",content:"noindex, nofollow"},{name:"referrer",content:"no-referrer"}]}),
   component:SigningPage,
 });
-function SigningPage() {
+export function SigningPage() {
   const [access]=useState<SigningAccess|null>(()=>{
     const token=window.location.hash.slice(1), id=new URLSearchParams(window.location.search).get("request");
     const multi=new URLSearchParams(window.location.search).get("multi")==="1";
     return /^[a-f0-9]{64}$/.test(token)?{token,multi}:id && /^[a-f0-9-]{36}$/i.test(id)?{id,multi}:null;
   });
   const [info,setInfo]=useState<SigningInfo|null>(null), [doc,setDoc]=useState<PDFDocumentProxy|null>(null);
-  const [page,setPage]=useState(1), [view,setView]=useState<PageViewport|null>(null);
+  const [page,setPage]=useState(1), [rendered,setRendered]=useState<{page:number;view:PageViewport}|null>(null);
+  const [renderError,setRenderError]=useState(""), [renderAttempt,setRenderAttempt]=useState(0);
+  const view=rendered?.page===page?rendered.view:null;
   const [dialog,setDialog]=useState(false), [signature,setSignature]=useState("");
   const [name,setName]=useState(""), [consent,setConsent]=useState(false);
   const [busy,setBusy]=useState(false), [error,setError]=useState(""), [done,setDone]=useState(false);
@@ -31,7 +33,8 @@ function SigningPage() {
         const details=await (await signingFetch(access)).json() as SigningInfo;
         if(details.canView===false){if(!cancelled){setInfo(details);setDone(true);}return;}
         const bytes=new Uint8Array(await (await signingFetch(access,"/pdf")).arrayBuffer());
-        const pdf=await getDocument({data:bytes,isEvalSupported:false}).promise; loaded=pdf;
+        const pdf=await getDocument({data:bytes,isEvalSupported:false,isOffscreenCanvasSupported:false,isImageDecoderSupported:false,enableHWA:false}).promise; loaded=pdf;
+        if(pdf.numPages!==details.pageCount){await pdf.destroy();throw new Error("The document page count has changed. Refresh the signing link before continuing.");}
         if(cancelled){await pdf.destroy();return;}
         setInfo(details);setDoc(pdf);setDone(["completed","signed","declined","cancelled","expired"].includes(details.status));if(details.name)setName(details.name.includes("@")?"":details.name);
       } catch(e){if(!cancelled)setError(e instanceof Error?e.message:"Unable to open document.");}
@@ -41,17 +44,35 @@ function SigningPage() {
   useEffect(()=>{
     if(!doc || !canvas.current)return;
     let cancelled=false;let task:ReturnType<Awaited<ReturnType<PDFDocumentProxy["getPage"]>>["render"]>|undefined;
-    setView(null);
-    void doc.getPage(page).then(p=>{
-      if(cancelled || !canvas.current)return;
-      const base=p.getViewport({scale:1}), v=p.getViewport({scale:Math.min(2,1000/base.width)});
-      const c=canvas.current;c.width=Math.ceil(v.width);c.height=Math.ceil(v.height);
-      task=p.render({canvas:c,viewport:v});setView(v);return task.promise;
-    }).catch(()=>{if(!cancelled)setError("Unable to render this page.");});
+    setRendered(null);setRenderError("");
+    void (async()=>{
+      try {
+        const p=await doc.getPage(page);
+        if(cancelled||!canvas.current)return;
+        const base=p.getViewport({scale:1}), v=p.getViewport({scale:Math.min(2,1200/base.width)});
+        // Render into a separate canvas first. Only display a completely
+        // rendered page and its signature fields after PDF.js finishes.
+        const buffer=document.createElement("canvas");
+        buffer.width=Math.ceil(v.width);buffer.height=Math.ceil(v.height);
+        const ctx=buffer.getContext("2d",{alpha:false});
+        if(!ctx)throw new Error("Canvas unavailable");
+        task=p.render({canvas:buffer,canvasContext:ctx,viewport:v,background:"#ffffff"});
+        await task.promise;
+        if(cancelled||!canvas.current)return;
+        const target=canvas.current;
+        target.width=buffer.width;target.height=buffer.height;
+        const display=target.getContext("2d",{alpha:false});
+        if(!display)throw new Error("Canvas unavailable");
+        display.drawImage(buffer,0,0);
+        setRendered({page,view:v});
+      } catch(e) {
+        if(!cancelled){setRendered(null);setRenderError("This page could not be displayed. Retry or download the review PDF. Do not sign until you can see the document.");}
+      }
+    })();
     return ()=>{cancelled=true;task?.cancel();};
-  },[doc,page]);
+  },[doc,page,renderAttempt]);
   async function finish(){
-    if(!access || !signature || !name.trim() || !consent || busy)return;
+    if(!access || !view || renderError || !signature || !name.trim() || !consent || busy)return;
     setBusy(true);setError("");
     try {await signingFetch(access,"/complete",{name,consent:true,signature});setDone(true);window.location.reload();}
     catch(e){setError(e instanceof Error?e.message:"Signing failed.");}
@@ -82,7 +103,7 @@ function SigningPage() {
         <h1 className="text-xl font-semibold">{info.title}</h1>
         <p className="mt-1 text-sm text-slate-600">{complete?"All signatures are complete. You can download the signed PDF.":info.status==="waiting"?"Waiting for the earlier signer(s). You can review the document now, but cannot sign until your turn.":info.canView===false?"This signing request is "+(info.requestStatus||info.status)+".":info.status==="signed"?"Your signature is recorded. Waiting for the remaining signers.": "Review every page, then select your assigned signature field to type or draw your signature."}</p>
         {info.position&&<p className="mt-1 text-sm text-slate-600">Signer {info.position} of {info.signerCount}</p>}
-        {complete&&<Button className="mt-3" onClick={()=>void download()}>Download signed PDF</Button>}
+        {info.canView!==false&&info.pageCount>0&&<Button className="mt-3" variant={complete?"default":"outline"} onClick={()=>void download()}>{complete?"Download signed PDF":"Download review PDF"}</Button>}
         {(info.status==="waiting"||info.status==="signed"&&!complete)&&<Button className="mt-3" variant="outline" onClick={()=>window.location.reload()}>Refresh status</Button>}
       </div>
       {info.pageCount>0&&<><div className="flex flex-wrap items-center justify-between gap-2">
@@ -92,7 +113,8 @@ function SigningPage() {
       </div>
       <div className="mx-auto max-w-4xl">
         <div className="relative bg-white shadow">
-          <canvas ref={canvas} className="block h-auto w-full" aria-label={"Document page "+page}/>
+          {!view&&<div className="p-8 text-center text-sm text-slate-600" role={renderError?"alert":"status"}>{renderError||"Rendering document page…"}{renderError&&<div className="mt-3"><Button variant="outline" onClick={()=>setRenderAttempt(n=>n+1)}>Retry page</Button></div>}</div>}
+          <canvas ref={canvas} className={"h-auto w-full "+(view?"block":"hidden")} aria-label={"Document page "+page}/>
           {canSign&&view&&info.fields.filter(f=>f.page===page-1).map((f,i)=>{
             const r=f.rect, [x1,y1,x2,y2]=view.convertToViewportRectangle([r.x,r.y,r.x+r.width,r.y+r.height]);
             return <button key={f.name+":"+i} type="button" onClick={()=>setDialog(true)}
@@ -108,11 +130,11 @@ function SigningPage() {
       </>}
       {canSign&&<div className="mx-auto max-w-4xl space-y-3 rounded-xl border bg-white p-4">
         <p className="text-sm">Your signature will be applied to your {info.fields.length} assigned signature field(s).</p>
-        <Button variant="outline" onClick={()=>setDialog(true)}>{signature?"Change signature":"Create signature"}</Button>
+        <Button variant="outline" disabled={!view || !!renderError} onClick={()=>setDialog(true)}>{signature?"Change signature":"Create signature"}</Button>
         <label className="grid gap-1 text-sm">Full name<Input value={name} maxLength={120} onChange={e=>setName(e.target.value)}/></label>
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>
           I have reviewed this document and consent to sign it electronically.</label>
-        <div className="flex flex-wrap gap-2"><Button disabled={!signature||name.trim().length<2||!consent||busy} onClick={()=>void finish()}>{busy?"Finishing…":"Finish signing"}</Button>{access?.multi&&<Button variant="outline" disabled={busy} onClick={()=>void decline()}>Decline to sign</Button>}</div>
+        <div className="flex flex-wrap gap-2"><Button disabled={!view||!!renderError||!signature||name.trim().length<2||!consent||busy} onClick={()=>void finish()}>{busy?"Finishing…":"Finish signing"}</Button>{access?.multi&&<Button variant="outline" disabled={busy} onClick={()=>void decline()}>Decline to sign</Button>}</div>
       </div>}
       </>}
     </div>

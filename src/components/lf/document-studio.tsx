@@ -1,3 +1,5 @@
+import type { CanvasDraft } from "@/lib/pdf-canvas";
+import { useSaveStudioDocument } from "./studio-workspace-context";
 import { ExcelWorkspace } from "./excel-workspace";
 import { excelToPdf, slidesToPdf, downloadPdf } from "@/lib/office-pdf";
 import { WordRibbonStudio } from "./word-ribbon-studio";
@@ -96,11 +98,12 @@ function PrintContent({ kind, name, paragraphs, rows, slides, sheetStyles, wordT
   </div>, document.body);
 }
 
-export function DocumentStudio() {
+export function DocumentStudio({workspaceName,onBack,initialFile,initialDesign}: {workspaceName?:string;onBack?:()=>void;initialFile?:File|null;initialDesign?:CanvasDraft}={}) {
+  const saveStudioDocument=useSaveStudioDocument();
   const me = useMe();
   const [kind, setKind] = useState<StudioKind>("word");
-  const [mode, setMode] = useState<"office" | "pdf" | "author" | "canvas">(() => new URLSearchParams(window.location.search).has("pdf") ? "pdf" : "canvas");
-  const [createdPdf, setCreatedPdf] = useState<File | null>(null);
+  const [mode, setMode] = useState<"office" | "pdf" | "author" | "canvas">(() => initialDesign ? "canvas" : initialFile?.name.toLowerCase().endsWith(".docx") ? "office" : initialFile ? "pdf" : new URLSearchParams(window.location.search).has("pdf") ? "pdf" : "canvas");
+  const [createdPdf, setCreatedPdf] = useState<File | null>(initialFile?.name.toLowerCase().endsWith(".pdf")?initialFile:null);
   const [signaturePlacement, setSignaturePlacement] = useState(false);
   const pdfInput = useRef<HTMLInputElement>(null);
   const [pdfError, setPdfError] = useState("");
@@ -131,7 +134,7 @@ export function DocumentStudio() {
   const [marks, setMarks] = useState({ bold: false, italic: false, underline: false });
   const editor = useRef<HTMLDivElement>(null);
   const selectionRange = useRef<Range | null>(null);
-  const allowed = me?.role === "owner" && can(me, "company.manage");
+  const allowed = can(me, "document_studio.manage");
 
   useEffect(() => {
     if (!microsoftConfigured || !allowed) return;
@@ -150,7 +153,7 @@ export function DocumentStudio() {
     return () => document.removeEventListener("selectionchange", update);
   }, []);
 
-  if (!allowed) return <p>Document Studio is available to authorized office owners.</p>;
+  if (!allowed) return <p>Document Studio is available to authorized company users.</p>;
 
   const word = paragraphs.map(p => p.runs.map(r => r.text).join("")).join("\n");
   const makeFile = () => makeOfficeFile({ kind, name: names[kind].trim(), word, paragraphs, rows, slides, sheetStyles, columnWidths, wordTitleStyle });
@@ -164,10 +167,7 @@ export function DocumentStudio() {
     try {
       const file = await makeFile();
       if (save) {
-        const form = new FormData();
-        form.append("file", file);
-        await api("/company-files", { method: "POST", body: form });
-        setMessage("Saved to Company documents in Unfiled.");
+        setMessage(await saveStudioDocument(file));
       } else {
         const url = URL.createObjectURL(file);
         const a = document.createElement("a");
@@ -301,8 +301,8 @@ export function DocumentStudio() {
   return <StudioDraftGuard><main className="studio-shell studio-full-window">
     <header className="studio-full-header">
       <div className="studio-full-brand">
-        <Link to="/company-documents" className="studio-back" title="Back to company documents"><ArrowLeft size={17}/> Back to workspace</Link>
-        <strong>Document Studio</strong>
+        {onBack?<button type="button" className="studio-back" onClick={()=>{if(window.confirm("Return to workspace? Save any unsaved work first."))onBack();}}><ArrowLeft size={17}/> Back to workspace</button>:<Link to="/company-documents" className="studio-back"><ArrowLeft size={17}/> Back to documents</Link>}
+        <strong>{workspaceName || "Document Studio"}</strong>
       </div>
       <nav className="studio-full-tabs" aria-label="Document type">
         <button type="button" aria-pressed={pdfMode} disabled={busy} onClick={() => {
@@ -332,10 +332,10 @@ export function DocumentStudio() {
     }}/>
     {pdfError && <div className="studio-pdf-error" role="alert">{pdfError}
       <button onClick={() => setPdfError("")} aria-label="Dismiss error">×</button></div>}
-    <div className="studio-mode-pane" hidden={mode !== "canvas"}><PdfCanvasDesigner active={mode === "canvas"} onOpenPdf={file => openPreparedPdf(file)}/></div>
+    <div className="studio-mode-pane" hidden={mode !== "canvas"}><PdfCanvasDesigner active={mode === "canvas"} initialDraft={initialDesign} onOpenPdf={file => openPreparedPdf(file)}/></div>
     <div className="studio-mode-pane" hidden={mode !== "author"}><PdfAuthor onOpenPdf={file => openPreparedPdf(file)}/></div>
     <div className="studio-mode-pane studio-pdf-pane" hidden={mode !== "pdf"}><PdfStudio initialFile={createdPdf} startWithSignature={signaturePlacement} onExit={() => setMode("canvas")}/></div>
-    <div className="studio-mode-pane studio-word-pane" hidden={mode !== "office" || kind !== "word"}><WordRibbonStudio active={mode === "office" && kind === "word"} onPreparePdf={openPreparedPdf}/></div>
+    <div className="studio-mode-pane studio-word-pane" hidden={mode !== "office" || kind !== "word"}><WordRibbonStudio active={mode === "office" && kind === "word"} initialFile={initialFile?.name.toLowerCase().endsWith(".docx")?initialFile:undefined} onPreparePdf={openPreparedPdf}/></div>
     <div className="studio-mode-pane" hidden={mode !== "office" || kind !== "excel"}>
       <ExcelWorkspace rows={rows} setRows={setRows} styles={sheetStyles} setStyles={setSheetStyles}
         widths={columnWidths} setWidths={setColumnWidths} cell={cell} setCell={setCell}
@@ -512,7 +512,7 @@ export function DocumentStudio() {
         <div className="studio-tool-section">
           <h3><Save size={16}/> Export and save</h3>
           <Button className="studio-primary-action" disabled={busy} onClick={() => void output(false)}><Download size={16}/> Download file</Button>
-          <Button variant="outline" className="studio-secondary-action" disabled={busy} onClick={() => void output(true)}><FolderDown size={16}/> Save to company files</Button>
+          <Button variant="outline" className="studio-secondary-action" disabled={busy} onClick={() => void output(true)}><FolderDown size={16}/> Save to workspace</Button>
           <Button variant="outline" className="studio-secondary-action" onClick={() => window.print()}><Printer size={16}/> Print</Button>
           <p className="studio-hint">Use Save as PDF to download a PDF or Signature field to prepare it for signing.</p>
         </div>

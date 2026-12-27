@@ -1,3 +1,4 @@
+import { useSaveStudioDocument, useStudioWorkspace } from "./studio-workspace-context";
 import { SendSigningDialog } from "./send-signing-dialog";
 import "./pdf-workspace.css";
 import { exportWorkspacePdf, safeLink, type PdfMark, type MarkKind } from "@/lib/pdf-workspace-marks";
@@ -33,7 +34,7 @@ const tools = [
 ] as const;
 
 // Enable when the online signing feature is ready to be shown.
-const SIGNING_SEND_ENABLED = false;
+const SIGNING_SEND_ENABLED = true;
 
 function boxFor(view: Viewport) {
   const [x, y, x2, y2] = view.viewBox;
@@ -76,6 +77,8 @@ function isMark(tool: Tool): tool is MarkKind {
   return ["label","draw","line","highlight","image","stamp","link","note"].includes(tool);
 }
 export function PdfStudio({ initialFile, startWithSignature, onExit }: { initialFile?: File | null; startWithSignature?: boolean; onExit?: () => void }) {
+  const saveStudioDocument = useSaveStudioDocument();
+  const workspaceId = useStudioWorkspace();
   const [bytes, setBytes] = useState<Uint8Array | null>(null);
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [name, setName] = useState("");
@@ -154,7 +157,7 @@ export function PdfStudio({ initialFile, startWithSignature, onExit }: { initial
 
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("pdf");
-    if (!id || !/^[a-zA-Z0-9_-]{1,100}$/.test(id)) return;
+    if (initialFile || !id || !/^[a-zA-Z0-9_-]{1,100}$/.test(id)) return;
     const controller = new AbortController();
     (async () => {
       try {
@@ -236,9 +239,7 @@ export function PdfStudio({ initialFile, startWithSignature, onExit }: { initial
       const data = await exportWorkspacePdf(bytes, fields, names, marks, order);
       const file = new File([new Uint8Array(data)], name.trim().replace(/\.pdf$/i, "").replace(/[\\/:*?"<>|]/g, "_") + ".pdf", { type: "application/pdf" });
       if (save) {
-        const form = new FormData(); form.append("file", file);
-        await api("/company-files", { method: "POST", body: form });
-        setMessage("Edited copy saved to Company documents in Unfiled.");
+        setMessage(await saveStudioDocument(file));
       } else {
         const url = URL.createObjectURL(file);
         const a = document.createElement("a"); a.href = url; a.download = file.name; a.click();
@@ -388,8 +389,8 @@ export function PdfStudio({ initialFile, startWithSignature, onExit }: { initial
       <div className="pdf-work-title"><FileText size={21}/><div><strong>PDF editor</strong><small>{doc ? name : "Open an agreement"}</small></div></div>
       <div className="pdf-work-actions">
         {doc && <>
-          {SIGNING_SEND_ENABLED && <Button disabled={busy || !!restricted} onClick={() => setSendOpen(true)}><Send size={16}/> Send for signature</Button>}<Button variant="outline" disabled={busy} onClick={() => input.current?.click()}><FileUp size={16}/> Open PDF</Button>
-          <Button variant="outline" disabled={busy || !!restricted || !name.trim()} onClick={() => void output(true)}><FolderDown size={16}/> Save copy</Button>
+          {SIGNING_SEND_ENABLED && workspaceId && <Button disabled={busy || !!restricted} onClick={() => setSendOpen(true)}><Send size={16}/> Send for signature</Button>}<Button variant="outline" disabled={busy} onClick={() => input.current?.click()}><FileUp size={16}/> Open PDF</Button>
+          <Button variant="outline" disabled={busy || !!restricted || !name.trim()} onClick={() => void output(true)}><FolderDown size={16}/> Save to workspace</Button>
           <button type="button" className="studio-save-pdf" disabled={busy || !!restricted || !name.trim()} onClick={() => void output(false)}><Download size={16}/> Save as PDF</button>
           <button className="pdf-close" title="Open printable PDF" disabled={busy || !!restricted} onClick={() => void printCopy()}><Printer size={18}/></button></>}
         <button className="pdf-close" title="Exit PDF editor" onClick={() => {
@@ -518,7 +519,7 @@ export function PdfStudio({ initialFile, startWithSignature, onExit }: { initial
     {(error || message || busy) && <div className="pdf-work-feedback" aria-live="polite">
       {busy && <p>Processing PDF…</p>}{error && <p role="alert" className="studio-error">{error}</p>}{message && <p>{message}</p>}
     </div>}
-    {SIGNING_SEND_ENABLED && <SendSigningDialog open={sendOpen} onClose={() => setSendOpen(false)} title={name} prepare={prepareSigning} hasSignature={fields.some(f => f.kind === "signature" && !f.value)}/>}
+    {SIGNING_SEND_ENABLED && workspaceId && <SendSigningDialog open={sendOpen} onClose={() => setSendOpen(false)} title={name} prepare={prepareSigning} hasSignature={fields.some(f => f.kind === "signature" && !f.value)} workspaceId={workspaceId} signatureFields={fields.filter(f => f.kind === "signature" && !f.value && !f.readOnly).map(f => ({name:f.name.trim(),page:order.indexOf(f.page)+1}))} onSent={()=>setDirty(false)}/>}
     <PdfSignatureDialog open={signatureOpen} onClose={() => setSignatureOpen(false)} onApply={image => {
       if (current?.kind === "signature") changeField(current.id, { value: image });
       setSignatureOpen(false);

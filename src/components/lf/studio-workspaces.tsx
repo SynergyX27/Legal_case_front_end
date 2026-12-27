@@ -1,0 +1,127 @@
+import { readCanvasProject,type CanvasDraft } from "@/lib/pdf-canvas";
+import { useEffect,useState,useRef } from "react";
+import { ArrowLeft,ArrowRight,BriefcaseBusiness,CheckCircle2,Clock3,Download,FilePenLine,FileText,FolderOpen,Plus,RefreshCw,Search,Send,Upload,Users,FilePlus2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Dialog,DialogContent,DialogHeader,DialogTitle,DialogFooter } from "@/components/ui/dialog";
+import { api } from "@/lib/api";
+import { useMe } from "@/lib/store";
+import { can } from "@/lib/access";
+import { studioBase,workspacePath,saveStudioFile,downloadStudioFile,downloadFile,type Workspace,type StudioFile,type StudioDetail,type StudioOptions,type Envelope } from "@/lib/studio-workspaces";
+import { DocumentStudio } from "./document-studio";
+import { StudioWorkspaceProvider } from "./studio-workspace-context";
+
+function date(value?:string){return value?new Date(value).toLocaleString():"—";}
+function statusColor(status:string){
+  return ["signed","completed","sent"].includes(status)?"bg-emerald-100 text-emerald-800": ["declined","cancelled","failed","expired"].includes(status)?"bg-red-100 text-red-800":status==="waiting"?"bg-slate-100 text-slate-700":"bg-amber-100 text-amber-900";
+}
+function Status({value}:{value:string}){return <span className={"inline-flex rounded-full px-2.5 py-1 text-xs font-semibold capitalize "+statusColor(value)}>{value}</span>;}
+export function StudioWorkspaces(){
+  const me=useMe(),allowed=can(me,"document_studio.manage");
+  const [workspaces,setWorkspaces]=useState<Workspace[]>([]),[selected,setSelected]=useState<string|null>(null),[detail,setDetail]=useState<StudioDetail|null>(null);
+  const [revision,setRevision]=useState(0),[search,setSearch]=useState(""),[loading,setLoading]=useState(true),[error,setError]=useState(""),[notice,setNotice]=useState("");
+  const [createOpen,setCreateOpen]=useState(false),[opts,setOpts]=useState<StudioOptions|null>(null);
+  const [name,setName]=useState(""),[clientId,setClientId]=useState(""),[caseId,setCaseId]=useState(""),[caseSearch,setCaseSearch]=useState("");
+  const [busy,setBusy]=useState(false),[editor,setEditor]=useState<{file:File|null;key:number;design?:CanvasDraft}|null>(null);
+  const upload=useRef<HTMLInputElement>(null);
+  useEffect(()=>{
+    if(!allowed)return;let active=true;setLoading(true);setError("");
+    const fetchData=async()=>{
+      try{
+        if(selected){const d=await api<StudioDetail>(workspacePath(selected));if(active)setDetail(d);}
+        else{const result=await api<{workspaces:Workspace[]}>(studioBase+"/workspaces");if(active)setWorkspaces(result.workspaces);}
+      }catch(e){if(active)setError(e instanceof Error?e.message:"Unable to load workspace.");}
+      finally{if(active)setLoading(false);}
+    };void fetchData();return()=>{active=false;};
+  },[selected,revision,allowed]);
+  async function openCreate(){
+    setName("");setClientId("");setCaseId("");setCaseSearch("");setOpts(null);setCreateOpen(true);
+    try{setOpts(await api<StudioOptions>(studioBase+"/options"));}catch(e){setError(e instanceof Error?e.message:"Unable to load clients and cases.");}
+  }
+  async function create(e:React.FormEvent){
+    e.preventDefault();if(!name.trim()||busy)return;setBusy(true);setError("");
+    try{const r=await api<{id:string}>(studioBase+"/workspaces",{method:"POST",body:{name:name.trim(),clientId:clientId||null,caseId:caseId||null}});setCreateOpen(false);setSelected(r.id);setDetail(null);}
+    catch(e){setError(e instanceof Error?e.message:"Unable to create workspace.");}finally{setBusy(false);}
+  }
+  async function openFile(file:StudioFile){
+    if(!selected||busy)return;setBusy(true);setError("");
+    try{const f=await downloadStudioFile(selected,file);if(file.name.toLowerCase().endsWith(".relmm.json"))setEditor({file:null,design:readCanvasProject(await f.text()),key:Date.now()});else if(file.mime==="application/pdf"||file.name.toLowerCase().endsWith(".docx"))setEditor({file:f,key:Date.now()});else downloadFile(f);}
+    catch(e){setError(e instanceof Error?e.message:"Unable to open file.");}finally{setBusy(false);}
+  }
+  async function uploadFile(file?:File){
+    if(!file||!selected||busy)return;setBusy(true);setError("");
+    try{await saveStudioFile(selected,file);setRevision(v=>v+1);setNotice("Document saved to workspace.");}
+    catch(e){setError(e instanceof Error?e.message:"Unable to upload.");}finally{setBusy(false);}
+  }
+  async function envelopeAction(path:string,done:string){
+    if(busy)return;setBusy(true);setError("");setNotice("");
+    try{const res=await api<{sent?:boolean}>(studioBase+path,{method:"POST"});setNotice(res.sent===false?"Email failed. Check SMTP and retry.":done);setRevision(v=>v+1);}
+    catch(e){setError(e instanceof Error?e.message:"Could not update request.");}finally{setBusy(false);}
+  }
+  if(!allowed)return <div className="p-6">Ask the owner for Document Studio access.</div>;
+  if(editor&&selected&&detail)return <StudioWorkspaceProvider id={selected}><DocumentStudio key={editor.key} initialFile={editor.file} initialDesign={editor.design} workspaceName={detail.workspace.name} onBack={()=>{setEditor(null);setRevision(v=>v+1);}}/></StudioWorkspaceProvider>;
+  const filtered=workspaces.filter(w=>[w.name,w.clientName,w.caseNumber].some(x=>x?.toLowerCase().includes(search.toLowerCase())));
+  const current=detail?.workspace;
+  return <main className="mx-auto max-w-7xl space-y-6 p-4 md:p-8">
+    <header className="flex flex-wrap items-start justify-between gap-4">
+      <div>
+        {selected&&<Button variant="ghost" className="-ml-2 mb-2" onClick={()=>{setSelected(null);setDetail(null);setNotice("");}}><ArrowLeft size={16}/> All workspaces</Button>}
+        <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">{selected?current?.name||"Workspace":"Document Studio"}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">{selected?(current?.clientName||current?.caseNumber?[current?.clientName,current?.caseNumber&&"Case "+current.caseNumber].filter(Boolean).join(" · "):"No linked client or case"):"Create, organize and send documents for signature."}</p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" onClick={()=>setRevision(v=>v+1)} disabled={loading}><RefreshCw size={16}/> Refresh</Button>
+        {selected?<><Button variant="outline" disabled={busy||!current} onClick={()=>upload.current?.click()}><Upload size={16}/> Upload</Button><Button disabled={!current} onClick={()=>setEditor({file:null,key:Date.now()})}><FilePlus2 size={16}/> New document</Button></>:<Button onClick={()=>void openCreate()}><Plus size={17}/> New workspace</Button>}
+      </div>
+    </header>
+    {error&&<div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
+    {notice&&<div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
+    {!selected&&<>
+      {new URLSearchParams(window.location.search).has("pdf")&&<div className="rounded-lg border bg-muted/40 p-3 text-sm">Choose or create a workspace, then select New document to open the company PDF inside it.</div>}
+      <div className="grid gap-3 sm:grid-cols-3">
+        {[{label:"Workspaces",value:workspaces.length,Icon:FolderOpen},{label:"Saved documents",value:workspaces.reduce((n,w)=>n+w.fileCount,0),Icon:FileText},{label:"Awaiting signatures",value:workspaces.reduce((n,w)=>n+w.pendingCount,0),Icon:Clock3}].map(({label,value,Icon})=><div key={label} className="flex items-center gap-4 rounded-xl border bg-card p-4"><div className="rounded-xl bg-primary/10 p-3 text-primary"><Icon size={22}/></div><div><p className="text-xs text-muted-foreground">{label}</p><p className="text-2xl font-semibold">{value}</p></div></div>)}
+      </div>
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-semibold">All workspaces</h2><div className="relative max-w-sm flex-1"><Search className="absolute left-3 top-3 text-muted-foreground" size={16}/><Input className="pl-9" placeholder="Search workspace, client or case" value={search} onChange={e=>setSearch(e.target.value)}/></div></div>
+        {loading?<p className="text-sm text-muted-foreground">Loading workspaces…</p>:filtered.length?<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {filtered.map(w=><button type="button" key={w.id} onClick={()=>{setDetail(null);setSelected(w.id);setNotice("");}} className="group rounded-2xl border bg-card p-5 text-left transition hover:border-primary hover:shadow-sm">
+            <div className="mb-4 flex items-center justify-between"><span className="rounded-xl bg-primary/10 p-3 text-primary"><FolderOpen size={25}/></span><ArrowRight size={17} className="text-muted-foreground group-hover:text-primary"/></div>
+            <h3 className="truncate text-lg font-semibold">{w.name}</h3><p className="mt-1 min-h-5 text-sm text-muted-foreground">{w.clientName||"No client"}{w.caseNumber?" · "+w.caseNumber:""}</p>
+            <div className="mt-4 flex gap-3 text-xs text-muted-foreground"><span><FileText size={14} className="mr-1 inline"/>{w.fileCount} documents</span><span><Clock3 size={14} className="mr-1 inline"/>{w.pendingCount} pending</span></div>
+            <p className="mt-3 border-t pt-3 text-xs text-muted-foreground">Updated {date(w.updatedAt)}</p>
+          </button>)}
+        </div>:<div className="rounded-2xl border border-dashed p-10 text-center"><FolderOpen className="mx-auto mb-3 text-muted-foreground" size={36}/><h3 className="font-semibold">{search?"No matching workspaces":"Create your first workspace"}</h3>{!search&&<Button className="mt-4" onClick={()=>void openCreate()}><Plus size={16}/> New workspace</Button>}</div>}
+      </section>
+    </>}
+    {selected&&<>
+      <input type="file" ref={upload} hidden accept=".pdf,.docx,.xlsx,.pptx,.relmm.json" onChange={e=>{void uploadFile(e.target.files?.[0]);e.target.value="";}}/>
+      {loading&&!detail?<p>Loading workspace…</p>:detail&&<>
+        <section className="rounded-xl border bg-card">
+          <header className="flex items-center gap-2 border-b p-4"><FileText size={19}/><h2 className="font-semibold">Documents</h2><span className="ml-auto text-sm text-muted-foreground">{detail.files.length} saved</span></header>
+          {!detail.files.length?<div className="p-6 text-sm text-muted-foreground">Create a document or upload a PDF, Word, Excel, PowerPoint or Relmm editable design. Saved versions appear here.</div>:detail.files.map(f=><div key={f.id} className="flex flex-wrap items-center gap-3 border-b px-4 py-3 last:border-0"><FileText className="text-primary" size={20}/><div className="min-w-0 flex-1"><strong className="break-all text-sm">{f.name}</strong><p className="text-xs text-muted-foreground">{Math.max(1,Math.round(f.bytes/1024))} KB · {date(f.createdAt)}</p></div><Button size="sm" variant="outline" disabled={busy} onClick={()=>void openFile(f)}>{(f.mime==="application/pdf"||/\.(docx|relmm\.json)$/i.test(f.name))?<><FilePenLine size={15}/> Open / edit</>:<><Download size={15}/> Download</>}</Button><a className="rounded-md border p-2 text-muted-foreground hover:text-primary" href={"/api"+workspacePath(selected)+"/files/"+f.id} aria-label={"Download "+f.name}><Download size={16}/></a></div>)}
+        </section>
+        <section className="space-y-3"><h2 className="flex items-center gap-2 font-semibold text-lg"><Send size={19}/> Signing activity</h2>
+          {!detail.envelopes.length&&<div className="rounded-xl border border-dashed p-6 text-sm text-muted-foreground">No signing requests yet. Open a PDF, place signature fields, then select Send for signature.</div>}
+          {detail.envelopes.map(e=><article key={e.id} className="rounded-xl border bg-card p-4 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-semibold">{e.title}</h3><p className="mt-1 text-xs text-muted-foreground">{e.ordered?"Sequential":"Parallel"} · {e.signers.filter(s=>s.status==="signed").length}/{e.signers.length} signed · Expires {date(e.expiresAt)}</p></div><div className="flex items-center gap-2"><Status value={e.status}/>{e.status==="completed"&&<a className="inline-flex items-center gap-1 rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground" href={"/api"+studioBase+"/envelopes/"+e.id+"/pdf"}><Download size={15}/> Signed PDF</a>}{e.status==="pending"&&<Button size="sm" variant="outline" disabled={busy} onClick={()=>{if(window.confirm("Cancel all remaining signatures?"))void envelopeAction("/envelopes/"+e.id+"/cancel","Request cancelled.");}}>Cancel</Button>}</div></div>
+            <div className="grid gap-2 sm:grid-cols-2">{e.signers.map(s=><div key={s.id} className="rounded-lg border p-3"><div className="flex items-center gap-2"><span className="grid size-7 place-items-center rounded-full bg-muted text-xs font-bold">{s.position}</span><div className="min-w-0 flex-1"><p className="truncate font-medium text-sm">{s.name}</p><p className="break-all text-xs text-muted-foreground">{s.email}</p></div><Status value={s.status}/></div>
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground"><span>Email: <Status value={s.delivery}/></span>{e.status==="pending"&&!["signed","declined"].includes(s.status)&&<Button size="sm" variant="ghost" disabled={busy} onClick={()=>void envelopeAction("/envelopes/"+e.id+"/signers/"+s.id+"/remind","New signing link sent. Previous link revoked.")}>{s.delivery==="failed"?"Retry email":"Remind"}</Button>}</div>
+              {s.viewedAt&&<p className="mt-1 text-xs text-muted-foreground">Viewed: {date(s.viewedAt)}</p>}{s.signedAt&&<p className="mt-1 text-xs text-muted-foreground">Signed: {date(s.signedAt)}</p>}
+            </div>)}</div>
+            <details className="text-sm text-muted-foreground"><summary className="cursor-pointer">Signing audit details</summary><div className="mt-2 space-y-2 text-xs break-all"><p>Source SHA-256: {e.sourceHash}</p>{e.completedHash&&<p>Completed SHA-256: {e.completedHash}</p>}{e.signers.map(s=><div key={s.id} className="border-t pt-2"><p>{s.position}. {s.name} · Fields: {s.fields.join(", ")}</p>{s.signerName&&<p>Signed as {s.signerName} · Consent: {date(s.consentAt)}</p>}{s.signedHash&&<p>PDF hash after signing: {s.signedHash}</p>}</div>)}</div></details>
+          </article>)}
+        </section>
+      </>}
+    </>}
+    <Dialog open={createOpen} onOpenChange={v=>{if(!busy)setCreateOpen(v);}}><DialogContent className="max-w-lg"><DialogHeader><DialogTitle>Create document workspace</DialogTitle></DialogHeader>
+      <form onSubmit={e=>void create(e)} className="space-y-4">
+        <label className="grid gap-1 text-sm font-medium">Workspace name<Input required value={name} onChange={e=>setName(e.target.value)} maxLength={150} placeholder="e.g. Customer service agreement"/></label>
+        <label className="grid gap-1 text-sm font-medium">Client (optional)<select className="rounded-md border bg-background p-2.5" value={clientId} onChange={e=>{setClientId(e.target.value);setCaseId("");}}><option value="">No client</option>{opts?.clients.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+        <label className="grid gap-1 text-sm font-medium">Related case (optional)<Input placeholder="Search case number" value={caseSearch} onChange={e=>setCaseSearch(e.target.value)}/><select className="rounded-md border bg-background p-2.5" value={caseId} onChange={e=>{setCaseId(e.target.value);const c=opts?.cases.find(c=>c.id===e.target.value);if(c)setClientId(c.clientId);}}><option value="">No case</option>{opts?.cases.filter(c=>(!clientId||c.clientId===clientId)&&(c.id===caseId||c.number.toLowerCase().includes(caseSearch.toLowerCase()))).slice(0,200).map(c=><option key={c.id} value={c.id}>{c.number}</option>)}</select></label>
+        <p className="text-xs text-muted-foreground">Client and case links are optional. All users granted Document Studio access can see this workspace.</p>
+        {error&&<p role="alert" className="text-sm text-red-600">{error}</p>}
+        <DialogFooter><Button type="button" variant="outline" onClick={()=>setCreateOpen(false)} disabled={busy}>Cancel</Button><Button type="submit" disabled={!name.trim()||busy}>{busy?"Creating…":"Create workspace"}</Button></DialogFooter>
+      </form>
+    </DialogContent></Dialog>
+  </main>;
+}

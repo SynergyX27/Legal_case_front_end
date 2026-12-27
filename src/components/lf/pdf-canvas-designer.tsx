@@ -1,3 +1,4 @@
+import { useSaveStudioDocument, useStudioWorkspace } from "./studio-workspace-context";
 import { StudioFloatingTools } from "./studio-floating-tools";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useStudioDraft } from "./studio-draft-guard";
@@ -56,8 +57,10 @@ function ItemArt({ item: r, measure }: { item: CanvasItem; measure: CanvasMeasur
   </g>;
 }
 
-export function PdfCanvasDesigner({ active, onOpenPdf }: { active: boolean; onOpenPdf: (file: File) => void }) {
-  const [history, setHistory] = useState<History>(() => ({ present: blankCanvas(), past: [], future: [] }));
+export function PdfCanvasDesigner({ active, onOpenPdf, initialDraft }: { active: boolean; onOpenPdf: (file: File) => void; initialDraft?:CanvasDraft }) {
+  const saveStudioDocument=useSaveStudioDocument();
+  const workspaceId=useStudioWorkspace();
+  const [history, setHistory] = useState<History>(() => ({ present: initialDraft??blankCanvas(), past: [], future: [] }));
   const [preview, setPreview] = useState<CanvasDraft | null>(null);
   const draft = preview ?? history.present;
   const [pageId, setPageId] = useState("");
@@ -251,14 +254,20 @@ export function PdfCanvasDesigner({ active, onOpenPdf }: { active: boolean; onOp
       const name = draft.name.trim().replace(/[\\/:*?"<>|]/g, "_").replace(/\.pdf$/i, "") + ".pdf";
       const file = new File([new Uint8Array(bytes)], name, { type: "application/pdf" });
       if (action === "save") {
-        const form = new FormData(); form.append("file", file);
-        await api("/company-files", { method: "POST", body: form }); setMessage("Saved to Company documents in Unfiled.");
+        setMessage(await saveStudioDocument(file));
       } else if (action === "download") {
         const url = URL.createObjectURL(file), a = document.createElement("a"); a.href = url; a.download = name; a.click();
         window.setTimeout(() => URL.revokeObjectURL(url), 1000); setMessage("PDF download prepared.");
       } else { onOpenPdf(file); setMessage("PDF copy opened in the field editor."); }
     } catch (e) { setError(e instanceof Error ? e.message : "Could not export PDF."); }
     finally { setBusy(false); }
+  }
+  async function saveDesignToWorkspace(){
+    if(busy)return;setBusy(true);setError("");setMessage("");
+    try{const file=new File([JSON.stringify({version:1,design:history.present})],(draft.name.trim()||"Untitled").replace(/[\\/:*?"<>|]/g,"_").slice(0,120)+".relmm.json",{type:"application/json"});
+      if(file.size>12*1024*1024)throw new Error("Design exceeds the 12 MB workspace limit.");
+      setMessage(await saveStudioDocument(file));setDirty(false);
+    }catch(e){setError(e instanceof Error?e.message:"Could not save design.");}finally{setBusy(false);}
   }
   function saveDesign() {
     const blob = new Blob([JSON.stringify({ version: 1, design: history.present })], { type: "application/json" });
@@ -374,7 +383,8 @@ export function PdfCanvasDesigner({ active, onOpenPdf }: { active: boolean; onOp
             if (!dirtyRef.current || window.confirm("Replace the current canvas with this design?")) replaceDesign(next);
           } catch (err) { setError(err instanceof Error ? err.message : "Could not open this design."); }
         }}/>
-        <button className="canvas-project-save" onClick={saveDesign}><Save size={15}/> Download editable design</button>
+        {workspaceId&&<button className="canvas-project-save" disabled={busy} onClick={()=>void saveDesignToWorkspace()}><Save size={15}/> Save editable design</button>}
+        <button className="canvas-project-save" onClick={saveDesign}><Download size={15}/> Download design</button>
         <label className="studio-field">File name<Input value={draft.name} maxLength={120} onChange={e => commit(d => ({ ...d, name: e.target.value }))}/></label>
         <label className="studio-field">Page size<select className="author-select" value={draft.size} onChange={e => {
           const s = e.target.value as CanvasDraft["size"], bounds = pageSizes[s];
@@ -444,9 +454,9 @@ export function PdfCanvasDesigner({ active, onOpenPdf }: { active: boolean; onOp
         <h3>Export</h3>
         {overflow && <p className="studio-error">A text box overflows. Resize it before exporting.</p>}
         <button type="button" className="studio-save-pdf" disabled={busy || !fonts || overflow || !draft.name.trim()} onClick={() => void output("download")}><Download size={16}/> Save as PDF</button>
-        <Button variant="outline" className="studio-secondary-action" disabled={busy || !fonts || overflow || !draft.name.trim()} onClick={() => void output("save")}><FolderDown size={16}/> Save to company files</Button>
+        <Button variant="outline" className="studio-secondary-action" disabled={busy || !fonts || overflow || !draft.name.trim()} onClick={() => void output("save")}><FolderDown size={16}/> Save to workspace</Button>
         <Button variant="outline" className="studio-secondary-action" disabled={busy || !fonts || overflow || !draft.name.trim()} onClick={() => void output("edit")}><PenLine size={16}/> Open in PDF editor</Button>
-        <p className="studio-hint">Double-click text to edit it on the page. Drag objects to move them and use the corner handle to resize. Download the editable design to continue later.</p>
+        <p className="studio-hint">Double-click text to edit it on the page. Drag objects to move them and use the corner handle to resize. Save the editable design to continue editing from your workspace.</p>
         <div aria-live="polite">{busy && <p>Preparing PDF…</p>}{message && <p className="studio-success">{message}</p>}{error && <p role="alert" className="studio-error">{error}</p>}</div>
       </div>
     </StudioFloatingTools>

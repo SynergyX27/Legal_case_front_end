@@ -1,3 +1,4 @@
+import { useSaveStudioDocument } from "./studio-workspace-context";
 import { wordToPdf, downloadPdf } from "@/lib/office-pdf";
 import { PenLine } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -24,11 +25,12 @@ function Tool({ label, children, action, active, disabled }: {
 function Group({ label, children }: { label: string; children: ReactNode }) {
   return <div className="word-ribbon-group"><div className="word-group-controls">{children}</div><span>{label}</span></div>;
 }
-export function WordRibbonStudio({ active, onPreparePdf }: { active: boolean; onPreparePdf: (file:File, signature:boolean)=>void }) {
+export function WordRibbonStudio({ active, onPreparePdf,initialFile }: { active: boolean; onPreparePdf: (file:File, signature:boolean)=>void;initialFile?:File }) {
   const editor = useRef<HTMLDivElement>(null);
   const selection = useRef<Range | null>(null);
   const docInput = useRef<HTMLInputElement>(null);
   const imageInput = useRef<HTMLInputElement>(null);
+  const saveStudioDocument=useSaveStudioDocument();
   const [tab, setTab] = useState<Tab>("Home");
   const [name, setName] = useState("Crew service agreement");
   const [layout, setLayout] = useState<WordLayout>(defaultWordLayout);
@@ -181,12 +183,12 @@ export function WordRibbonStudio({ active, onPreparePdf }: { active: boolean; on
     };
     reader.readAsDataURL(file);
   }
-  async function openDoc(file?: File) {
+  async function openDoc(file?: File,confirmReplace=true) {
     if (!file) return;
     if (!file.name.toLowerCase().endsWith(".docx") || file.size > 20 * 1024 * 1024) {
       setStatus("Choose a DOCX file under 20 MB."); return;
     }
-    if (!window.confirm("Replace the current document with this Word file? Download or save your current work first.")) return;
+    if (confirmReplace && !window.confirm("Replace the current document with this Word file? Download or save your current work first.")) return;
     setBusy(true);
     try {
       const mammoth = await import("mammoth/mammoth.browser");
@@ -199,6 +201,7 @@ export function WordRibbonStudio({ active, onPreparePdf }: { active: boolean; on
     } catch { setStatus("This Word file could not be opened."); }
     finally { setBusy(false); }
   }
+  useEffect(()=>{if(initialFile)void openDoc(initialFile,false);},[initialFile]);
   function blank() {
     if (!window.confirm("Replace the current document with a blank document?")) return;
     editor.current?.replaceChildren(document.createElement("p"));
@@ -214,8 +217,7 @@ export function WordRibbonStudio({ active, onPreparePdf }: { active: boolean; on
       const file = await makeOfficeFile({ kind: "word", name, word: "", rows: sampleRows, slides: sampleSlides,
         wordBlocks: blocks, wordLayout: layout });
       if (save) {
-        const form = new FormData(); form.append("file", file);
-        await api("/company-files", { method: "POST", body: form }); setStatus("Saved to Company documents.");
+        setStatus(await saveStudioDocument(file));
       } else {
         const href = URL.createObjectURL(file); const a = document.createElement("a");
         a.href = href; a.download = file.name; document.body.append(a); a.click(); a.remove();
@@ -278,7 +280,7 @@ export function WordRibbonStudio({ active, onPreparePdf }: { active: boolean; on
         <button type="button" className="studio-sign-field" disabled={busy} onClick={()=>void exportPdf(true)}><PenLine size={17}/> Signature field</button>
         {tool("Open Word file", <FolderOpen size={18}/>, () => docInput.current?.click())}
         {tool("Download DOCX", <FileDown size={18}/>, () => void output(false))}
-        {tool("Save to company files", <Save size={18}/>, () => void output(true))}
+        {tool("Save to workspace", <Save size={18}/>, () => void output(true))}
       </div>
     </header>
     <nav className="word-tabs" aria-label="Word tools">{tabs.map(t =>
@@ -337,7 +339,7 @@ export function WordRibbonStudio({ active, onPreparePdf }: { active: boolean; on
         {tool("Blank document", <><FilePlus size={18}/> New</>, blank)}
         {tool("Open Word file", <><FolderOpen size={18}/> Open</>, () => docInput.current?.click())}
         {tool("Download DOCX", <><FileDown size={18}/> Download</>, () => void output(false))}
-        {tool("Save to company files", <><Save size={18}/> Save</>, () => void output(true))}
+        {tool("Save to workspace", <><Save size={18}/> Save</>, () => void output(true))}
         {tool("Print or save as PDF", <><Printer size={18}/> Print</>, () => setPrinting(true))}
       </div></Group>}
       {tab === "Insert" && <Group label="Insert"><div className="word-inline">

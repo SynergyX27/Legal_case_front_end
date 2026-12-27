@@ -30,3 +30,4 @@
   border-radius: 6px;
 }
 .studio-dialog-close:hover { background: var(--muted, #e5eaf0); }
+.studio-dialog-content.studio-send-multi { width: min(760px, calc(100vw - 24px)); }

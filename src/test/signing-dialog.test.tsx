@@ -1,35 +1,44 @@
 import { useState } from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { fireEvent,render,screen,waitFor } from "@testing-library/react";
+import { expect,it,vi,beforeEach } from "vitest";
 import { SendSigningDialog } from "../components/lf/send-signing-dialog";
 import { api } from "../lib/api";
-vi.mock("../lib/api",()=>({api:vi.fn().mockResolvedValue({id:"request"})}));
-
-function Workspace({hasSignature}:{hasSignature:boolean}) {
+vi.mock("../lib/api",()=>({api:vi.fn()}));
+beforeEach(()=>{
+  vi.mocked(api).mockReset().mockImplementation(async path=>path.endsWith("/options")?
+    {users:[{id:"owner",name:"Business Owner",email:"owner@example.com",role:"owner"}],clients:[],cases:[]}:
+    {id:"request",sent:2,failed:0});
+});
+function Workspace({hasSignature}:{hasSignature:boolean}){
   const [open,setOpen]=useState(false);
   return <div style={{position:"fixed",inset:0,zIndex:80}}>
     <button onClick={()=>setOpen(true)}>Send for signature</button>
-    <SendSigningDialog open={open} onClose={()=>setOpen(false)} title="Agreement"
+    <SendSigningDialog open={open} onClose={()=>setOpen(false)} title="Agreement" workspaceId="workspace"
+      signatureFields={hasSignature?[{name:"Owner signature",page:1},{name:"Client signature",page:2}]:[]}
       hasSignature={hasSignature} prepare={async()=>new File(["pdf"],"Agreement.pdf",{type:"application/pdf"})}/>
   </div>;
 }
-it("opens the recipient dialog above the workspace and submits the email",async()=>{
+it("assigns two independently identified recipients to fields and submits ordered signing",async()=>{
   render(<Workspace hasSignature/>);
   fireEvent.click(screen.getByRole("button",{name:"Send for signature"}));
-  const dialog=screen.getByRole("dialog");
-  expect(dialog.className).toContain("studio-dialog-content");
-  expect(document.querySelector(".studio-dialog-overlay")).toBeTruthy();
-  fireEvent.change(screen.getByLabelText("Recipient email"),{target:{value:"client@example.com"}});
-  fireEvent.click(screen.getByRole("button",{name:"Send email"}));
-  await waitFor(()=>expect(api).toHaveBeenCalled());
-  const [path,options]=vi.mocked(api).mock.calls[0];
-  expect(path).toBe("/signing/send");
-  expect((options?.body as FormData).get("email")).toBe("client@example.com");
-  expect(await screen.findByRole("status")).toHaveTextContent("Signing link sent");
+  expect(screen.getByRole("dialog").className).toContain("studio-dialog-content");
+  await screen.findByRole("option",{name:/Owner · Business Owner/});
+  fireEvent.change(screen.getByLabelText("Select account"),{target:{value:"owner"}});
+  fireEvent.click(screen.getByRole("button",{name:"Add signer"}));
+  fireEvent.change(screen.getAllByLabelText("Recipient type")[1],{target:{value:"email"}});
+  fireEvent.change(screen.getByLabelText("Email address"),{target:{value:"client@example.com"}});
+  const fields=screen.getAllByRole("combobox").slice(-2);
+  const [owner,client]=Array.from(fields[0].querySelectorAll("option")).slice(1).map(o=>o.value);
+  fireEvent.change(fields[0],{target:{value:owner}});fireEvent.change(fields[1],{target:{value:client}});
+  fireEvent.click(screen.getByRole("button",{name:"Send to 2 signer(s)"}));
+  await waitFor(()=>expect(api).toHaveBeenCalledWith("/document-studio/send",expect.anything()));
+  const call=vi.mocked(api).mock.calls.find(([path])=>path==="/document-studio/send")!;
+  expect(JSON.parse(String((call[1]?.body as FormData).get("request")))).toEqual({workspaceId:"workspace",title:"Agreement",ordered:true,signers:[{userId:"owner",fields:["Owner signature"]},{email:"client@example.com",fields:["Client signature"]}]});
+  expect(await screen.findByRole("status")).toHaveTextContent("2 link(s) sent");
 });
-it("shows how to add a field before sending",()=>{
+it("requires an unsigned signature field",async()=>{
   render(<Workspace hasSignature={false}/>);
   fireEvent.click(screen.getByRole("button",{name:"Send for signature"}));
-  expect(screen.getByRole("alert")).toHaveTextContent("Place a signature field");
-  expect(screen.getByRole("button",{name:"Send email"})).toBeDisabled();
+  expect(screen.getByRole("alert")).toHaveTextContent("Place signature fields");
+  expect(screen.getByRole("button",{name:"Send to 1 signer(s)"})).toBeDisabled();
 });

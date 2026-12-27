@@ -31,6 +31,7 @@ export const permissionActions: [string, string][] = [
   ["permissions.manage", "Manage role defaults and permission exceptions"],
   ["settings.manage", "Manage integrations and system settings"],
   ["company.manage", "Manage company branding and documents"],
+  ["document_studio.manage", "Access Document Studio, all studio workspaces and send signing requests"],
   ["invoices.view", "View invoices"],
   ["invoices.create", "Create invoices"],
   ["invoices.edit", "Edit invoice prices and details"],
@@ -471,6 +472,7 @@ export const permissionDefaults = (
 
 export function eligiblePermission(base: string | undefined, key: string) {
   if (key === "permissions.manage") return false;
+  if (key === "document_studio.manage") return ["owner", "manager", "staff"].includes(base || "");
   if (key.startsWith("employee.") || key.startsWith("onboarding.")) return ["owner","manager"].includes(base || "");
   if (
     [

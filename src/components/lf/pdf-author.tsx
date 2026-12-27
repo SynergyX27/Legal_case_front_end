@@ -1,3 +1,4 @@
+import { useSaveStudioDocument } from "./studio-workspace-context";
 import { StudioFloatingTools } from "./studio-floating-tools";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStudioDraft } from "./studio-draft-guard";
@@ -33,6 +34,7 @@ function PagePreview({ page, selected, onSelect }: { page: AuthorPage; selected:
 }
 
 export function PdfAuthor({ onOpenPdf }: { onOpenPdf: (file: File) => void }) {
+  const saveStudioDocument=useSaveStudioDocument();
   const [draft, setDraft] = useState<AuthorDraft>(() => makeDraft("proposal"));
   const [template, setTemplate] = useState<Template>("proposal");
   const [selected, setSelected] = useState("title");
@@ -176,7 +178,7 @@ export function PdfAuthor({ onOpenPdf }: { onOpenPdf: (file: File) => void }) {
       <div className="studio-tool-section">
         <h3>Export PDF</h3>
         <button type="button" className="studio-save-pdf" disabled={busy || !fontBytes} onClick={() => void output("download")}><Download size={16}/> Save as PDF</button>
-        <Button variant="outline" className="studio-secondary-action" disabled={busy || !fontBytes} onClick={() => void output("save")}><FolderDown size={16}/> Save to company files</Button>
+        <Button variant="outline" className="studio-secondary-action" disabled={busy || !fontBytes} onClick={() => void output("save")}><FolderDown size={16}/> Save to workspace</Button>
         <Button variant="outline" className="studio-secondary-action" disabled={busy || !fontBytes} onClick={() => void output("edit")}><FilePenLine size={16}/> Open in PDF editor</Button>
         <p className="studio-hint">Signature boxes become unsigned PDF fields. Save or download a copy to keep your work.</p>
         <div aria-live="polite">{busy && <p>Preparing PDF…</p>}{message && <p className="studio-success">{message}</p>}{error && <p role="alert" className="studio-error">{error}</p>}</div>

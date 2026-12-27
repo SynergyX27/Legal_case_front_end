@@ -1,7 +1,7 @@
 import { api } from "./api";
-export type SigningField = { name:string; page:number; rect:{x:number;y:number;width:number;height:number} };
+export type SigningField = { name:string; page:number; kind?:"signature"|"date"|"name"|"initials"; rect:{x:number;y:number;width:number;height:number} };
 export type SigningInfo = { id:string;title:string;status:string;recipientEmail:string;expiresAt:string;createdAt:string;
-  completedAt?:string;signerName?:string;fields:SigningField[];pageCount:number;requestStatus?:string;canSign?:boolean;canView?:boolean;canDownload?:boolean;position?:number;signerCount?:number;name?:string };
+  completedAt?:string;signerName?:string;fields:SigningField[];pageCount:number;requestStatus?:string;canSign?:boolean;canView?:boolean;canDownload?:boolean;canDownloadCertificate?:boolean;position?:number;signerCount?:number;name?:string };
 export type SigningAccess = ({token:string} | {id:string}) & {multi?:boolean};
 export function signingPath(access:SigningAccess) {
   return "token" in access ? (access.multi?"/public/studio-signing":"/public/signing") : (access.multi?"/signing/inbox-v2/":"/signing/inbox/")+encodeURIComponent(access.id);

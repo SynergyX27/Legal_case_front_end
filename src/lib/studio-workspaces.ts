@@ -2,8 +2,14 @@ import { api } from "./api";
 
 export type Workspace = {id:string;name:string;clientId:string|null;caseId:string|null;clientName?:string;caseNumber?:string;createdAt:string;updatedAt:string;fileCount:number;pendingCount:number};
 export type StudioFile={id:string;name:string;mime:string;createdAt:string;bytes:number};
-export type StudioSigner={id:string;name:string;email:string;position:number;status:string;delivery:string;fields:string[];signedAt?:string;viewedAt?:string;consentAt?:string;signerName?:string;signedHash?:string};
-export type Envelope={id:string;title:string;status:string;ordered:boolean;expiresAt:string;createdAt:string;completedAt?:string;sourceHash:string;completedHash?:string;signers:StudioSigner[]};
+export type StudioField={name:string;page:number;kind?:"signature"|"date"|"name"|"initials"};
+export type StudioSettings={ordered:boolean;expirationDays:number;reminderDays:number;notifyNext:boolean;notifyComplete:boolean;emailSubject:string;emailMessage:string};
+export const defaultStudioSettings:StudioSettings={ordered:true,expirationDays:7,reminderDays:0,notifyNext:true,notifyComplete:true,emailSubject:"",emailMessage:""};
+export type StudioTemplate={id:string;name:string;title:string;roles:{name:string;fields:string[]}[];settings:StudioSettings;createdAt?:string};
+export type StudioTemplateDetail=StudioTemplate&{fields:StudioField[]};
+export type StudioEvent={kind:string;label:string;at:string;signer?:string;signerId?:string;detail?:string};
+export type StudioSigner={id:string;name:string;email:string;position:number;status:string;delivery:string;fields:string[];signedAt?:string;viewedAt?:string;consentAt?:string;signerName?:string;signedHash?:string;initials?:string;authenticationMethod?:string;nextReminderAt?:string};
+export type Envelope={id:string;title:string;status:string;ordered:boolean;expiresAt:string;createdAt:string;completedAt?:string;sourceHash:string;completedHash?:string;signers:StudioSigner[];events?:StudioEvent[];reminderDays?:number;notifyNext?:boolean;notifyComplete?:boolean};
 export type StudioDetail={workspace:Workspace;files:StudioFile[];envelopes:Envelope[]};
 export type StudioOptions={clients:{id:string;name:string}[];cases:{id:string;number:string;clientId:string}[];users:{id:string;name:string;email:string;role:string;roleProfile?:string}[]};
 export const studioBase="/document-studio";
@@ -20,4 +26,10 @@ export async function downloadStudioFile(id:string,file:StudioFile){
 export function downloadFile(file:File){
   const url=URL.createObjectURL(file);const a=document.createElement("a");a.href=url;a.download=file.name;a.click();
   window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
+export async function downloadTemplate(template:StudioTemplate){
+  const response=await fetch("/api"+studioBase+"/templates/"+encodeURIComponent(template.id)+"/pdf",{credentials:"same-origin",cache:"no-store"});
+  if(!response.ok)throw new Error("Unable to open signing template.");
+  return new File([await response.blob()],template.title.replace(/\.pdf$/i,"")+".pdf",{type:"application/pdf"});
 }

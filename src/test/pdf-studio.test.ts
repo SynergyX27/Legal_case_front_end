@@ -38,6 +38,17 @@ describe("PDF studio", () => {
     expect(form.getSignature("Signature")).toBeInstanceOf(PDFSignature);
     expect(form.getSignature("Signature").acroField.dict.has(PDFName.of("V"))).toBe(false);
   });
+  it("persists date, signer name and initials as distinct empty signing fields",async()=>{
+    const source=await PDFDocument.create();source.addPage([600,800]);
+    const bytes=await source.save();
+    const result=await exportEditedPdf(bytes,[
+      field({name:"SignerDate",kind:"date",value:""}),
+      field({name:"SignerName",kind:"name",value:""}),
+      field({name:"Initials",kind:"initials",value:""}),
+    ],[]);
+    const inspection=await inspectPdf(result);
+    expect(inspection.fields.map(f=>[f.name,f.kind,f.value])).toEqual([["SignerDate","date",""],["SignerName","name",""],["Initials","initials",""]]);
+  });
   it("refuses to rewrite a certified document", async () => {
     const source = await PDFDocument.create(); source.addPage();
     source.catalog.set(PDFName.of("Perms"), source.context.obj({}));

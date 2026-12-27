@@ -22,7 +22,9 @@ export function SigningPage() {
   const [renderError,setRenderError]=useState(""), [renderAttempt,setRenderAttempt]=useState(0);
   const view=rendered?.page===page?rendered.view:null;
   const [dialog,setDialog]=useState(false), [signature,setSignature]=useState("");
-  const [name,setName]=useState(""), [consent,setConsent]=useState(false);
+  const [name,setName]=useState(""), [consent,setConsent]=useState(false),[initials,setInitials]=useState("");
+  const nameInput=useRef<HTMLInputElement>(null),initialsInput=useRef<HTMLInputElement>(null);
+  const needsInitials=!!info?.fields.some(f=>f.kind==="initials");
   const [busy,setBusy]=useState(false), [error,setError]=useState(""), [done,setDone]=useState(false);
   const canvas=useRef<HTMLCanvasElement>(null);
   useEffect(()=>{
@@ -72,9 +74,9 @@ export function SigningPage() {
     return ()=>{cancelled=true;task?.cancel();};
   },[doc,page,renderAttempt]);
   async function finish(){
-    if(!access || !view || renderError || !signature || !name.trim() || !consent || busy)return;
+    if(!access || !view || renderError || !signature || !name.trim() || (needsInitials&&!initials.trim()) || !consent || busy)return;
     setBusy(true);setError("");
-    try {await signingFetch(access,"/complete",{name,consent:true,signature});setDone(true);window.location.reload();}
+    try {await signingFetch(access,"/complete",{name,consent:true,signature,...(needsInitials?{initials:initials.trim()}:{})});setDone(true);window.location.reload();}
     catch(e){setError(e instanceof Error?e.message:"Signing failed.");}
     finally{setBusy(false);}
   }
@@ -84,11 +86,11 @@ export function SigningPage() {
   }
   const canSign=info && !done && (info.canSign ?? true);
   const complete=info && (info.canDownload ?? done);
-  async function download(){
+  async function download(certificate=false){
     if(!access)return;
     try {
-      const blob=await (await signingFetch(access,"/pdf")).blob(), url=URL.createObjectURL(blob);
-      const a=document.createElement("a");a.href=url;a.download=(info?.title||"Document")+(complete?" - signed":"")+".pdf";a.click();
+      const blob=await (await signingFetch(access,certificate?"/certificate":"/pdf")).blob(), url=URL.createObjectURL(blob);
+      const a=document.createElement("a");a.href=url;a.download=(info?.title||"Document")+(certificate?" - certificate":complete?" - signed":"")+".pdf";a.click();
       window.setTimeout(()=>URL.revokeObjectURL(url),1000);
     } catch(e){setError(e instanceof Error?e.message:"Download failed.");}
   }
@@ -104,6 +106,7 @@ export function SigningPage() {
         <p className="mt-1 text-sm text-slate-600">{complete?"All signatures are complete. You can download the signed PDF.":info.status==="waiting"?"Waiting for the earlier signer(s). You can review the document now, but cannot sign until your turn.":info.canView===false?"This signing request is "+(info.requestStatus||info.status)+".":info.status==="signed"?"Your signature is recorded. Waiting for the remaining signers.": "Review every page, then select your assigned signature field to type or draw your signature."}</p>
         {info.position&&<p className="mt-1 text-sm text-slate-600">Signer {info.position} of {info.signerCount}</p>}
         {info.canView!==false&&info.pageCount>0&&<Button className="mt-3" variant={complete?"default":"outline"} onClick={()=>void download()}>{complete?"Download signed PDF":"Download review PDF"}</Button>}
+        {info.canDownloadCertificate&&<Button className="mt-3 ml-2" variant="outline" onClick={()=>void download(true)}>Download certificate</Button>}
         {(info.status==="waiting"||info.status==="signed"&&!complete)&&<Button className="mt-3" variant="outline" onClick={()=>window.location.reload()}>Refresh status</Button>}
       </div>
       {info.pageCount>0&&<><div className="flex flex-wrap items-center justify-between gap-2">
@@ -117,24 +120,26 @@ export function SigningPage() {
           <canvas ref={canvas} className={"h-auto w-full "+(view?"block":"hidden")} aria-label={"Document page "+page}/>
           {canSign&&view&&info.fields.filter(f=>f.page===page-1).map((f,i)=>{
             const r=f.rect, [x1,y1,x2,y2]=view.convertToViewportRectangle([r.x,r.y,r.x+r.width,r.y+r.height]);
-            return <button key={f.name+":"+i} type="button" onClick={()=>setDialog(true)}
-              aria-label={"Sign field "+f.name}
+            const kind=f.kind||"signature";
+            return <button key={f.name+":"+i} type="button" onClick={()=>kind==="signature"?setDialog(true):kind==="name"?nameInput.current?.focus():kind==="initials"?initialsInput.current?.focus():undefined}
+              disabled={kind==="date"} aria-label={kind==="signature"?"Sign field "+f.name:kind+" field "+f.name}
               className="absolute flex items-center justify-center overflow-hidden border-2 border-teal-600 bg-teal-50/90 text-xs font-semibold text-teal-900"
               style={{left:Math.min(x1,x2)/view.width*100+"%",top:Math.min(y1,y2)/view.height*100+"%",
                 width:Math.abs(x2-x1)/view.width*100+"%",height:Math.abs(y2-y1)/view.height*100+"%"}}>
-              {signature?<img src={signature} alt="Signature preview" className="max-h-full max-w-full"/>:"Click to sign"}
+              {kind==="date"?"Date signed (UTC)":kind==="name"?name||"Signer name":kind==="initials"?initials||"Enter initials":signature?<img src={signature} alt="Signature preview" className="max-h-full max-w-full"/>:"Click to sign"}
             </button>;
           })}
         </div>
       </div>
       </>}
       {canSign&&<div className="mx-auto max-w-4xl space-y-3 rounded-xl border bg-white p-4">
-        <p className="text-sm">Your signature will be applied to your {info.fields.length} assigned signature field(s).</p>
+        <p className="text-sm">Your assigned signing fields will be filled when you finish. Date signed uses the server date (UTC).</p>
         <Button variant="outline" disabled={!view || !!renderError} onClick={()=>setDialog(true)}>{signature?"Change signature":"Create signature"}</Button>
-        <label className="grid gap-1 text-sm">Full name<Input value={name} maxLength={120} onChange={e=>setName(e.target.value)}/></label>
+        <label className="grid gap-1 text-sm">Full name<Input ref={nameInput} value={name} maxLength={120} onChange={e=>setName(e.target.value)}/></label>
+        {needsInitials&&<label className="grid gap-1 text-sm">Initials<Input ref={initialsInput} required maxLength={12} value={initials} onChange={e=>setInitials(e.target.value)} placeholder="e.g. JD"/></label>}
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>
           I have reviewed this document and consent to sign it electronically.</label>
-        <div className="flex flex-wrap gap-2"><Button disabled={!view||!!renderError||!signature||name.trim().length<2||!consent||busy} onClick={()=>void finish()}>{busy?"Finishing…":"Finish signing"}</Button>{access?.multi&&<Button variant="outline" disabled={busy} onClick={()=>void decline()}>Decline to sign</Button>}</div>
+        <div className="flex flex-wrap gap-2"><Button disabled={!view||!!renderError||!signature||name.trim().length<2||(needsInitials&&!initials.trim())||!consent||busy} onClick={()=>void finish()}>{busy?"Finishing…":"Finish signing"}</Button>{access?.multi&&<Button variant="outline" disabled={busy} onClick={()=>void decline()}>Decline to sign</Button>}</div>
       </div>}
       </>}
     </div>

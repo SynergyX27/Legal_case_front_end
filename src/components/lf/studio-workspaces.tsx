@@ -1,13 +1,14 @@
 import { readCanvasProject,type CanvasDraft } from "@/lib/pdf-canvas";
 import { useEffect,useState,useRef } from "react";
-import { ArrowLeft,ArrowRight,BriefcaseBusiness,CheckCircle2,Clock3,Download,FilePenLine,FileText,FolderOpen,Plus,RefreshCw,Search,Send,Upload,Users,FilePlus2 } from "lucide-react";
+import { ArrowLeft,ArrowRight,BriefcaseBusiness,CheckCircle2,Clock3,Download,FilePenLine,FileText,FolderOpen,Plus,RefreshCw,Search,Send,Upload,Users,FilePlus2, Bookmark, ShieldCheck, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog,DialogContent,DialogHeader,DialogTitle,DialogFooter } from "@/components/ui/dialog";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/store";
 import { can } from "@/lib/access";
-import { studioBase,workspacePath,saveStudioFile,downloadStudioFile,downloadFile,type Workspace,type StudioFile,type StudioDetail,type StudioOptions,type Envelope } from "@/lib/studio-workspaces";
+import { studioBase,workspacePath,saveStudioFile,downloadStudioFile,downloadFile,downloadTemplate,type StudioTemplate,type StudioTemplateDetail,type Workspace,type StudioFile,type StudioDetail,type StudioOptions,type Envelope } from "@/lib/studio-workspaces";
+import { SendSigningDialog } from "./send-signing-dialog";
 import { DocumentStudio } from "./document-studio";
 import { StudioWorkspaceProvider } from "./studio-workspace-context";
 
@@ -24,6 +25,23 @@ export function StudioWorkspaces(){
   const [name,setName]=useState(""),[clientId,setClientId]=useState(""),[caseId,setCaseId]=useState(""),[caseSearch,setCaseSearch]=useState("");
   const [busy,setBusy]=useState(false),[editor,setEditor]=useState<{file:File|null;key:number;design?:CanvasDraft}|null>(null);
   const upload=useRef<HTMLInputElement>(null);
+  const [templates,setTemplates]=useState<StudioTemplate[]>([]),[activeTemplate,setActiveTemplate]=useState<StudioTemplateDetail|null>(null);
+  useEffect(()=>{
+    if(!allowed)return;let active=true;
+    api<{templates:StudioTemplate[]}>(studioBase+"/templates").then(r=>{if(active)setTemplates(r.templates);}).catch(e=>{if(active)setError(e.message||"Unable to load signing templates.");});
+    return()=>{active=false;};
+  },[allowed,revision]);
+  async function useTemplate(t:StudioTemplate){
+    if(!selected||busy)return;setBusy(true);setError("");
+    try{setActiveTemplate(await api<StudioTemplateDetail>(studioBase+"/templates/"+encodeURIComponent(t.id)));}
+    catch(e){setError(e instanceof Error?e.message:"Unable to load template.");}finally{setBusy(false);}
+  }
+  async function removeTemplate(t:StudioTemplate){
+    if(busy||!window.confirm("Delete this reusable template? Existing signing requests will not change."))return;
+    setBusy(true);setError("");
+    try{await api(studioBase+"/templates/"+encodeURIComponent(t.id),{method:"DELETE"});setRevision(v=>v+1);setNotice("Template deleted.");}
+    catch(e){setError(e instanceof Error?e.message:"Unable to delete template.");}finally{setBusy(false);}
+  }
   useEffect(()=>{
     if(!allowed)return;let active=true;setLoading(true);setError("");
     const fetchData=async()=>{
@@ -93,6 +111,12 @@ export function StudioWorkspaces(){
         </div>:<div className="rounded-2xl border border-dashed p-10 text-center"><FolderOpen className="mx-auto mb-3 text-muted-foreground" size={36}/><h3 className="font-semibold">{search?"No matching workspaces":"Create your first workspace"}</h3>{!search&&<Button className="mt-4" onClick={()=>void openCreate()}><Plus size={16}/> New workspace</Button>}</div>}
       </section>
     </>}
+    <section className="rounded-xl border bg-card">
+      <header className="flex items-center gap-2 border-b p-4"><Bookmark size={19}/><h2 className="font-semibold">Signing templates</h2><span className="ml-auto text-xs text-muted-foreground">{templates.length} saved</span></header>
+      {!templates.length?<p className="p-4 text-sm text-muted-foreground">Place fields on a blank PDF, open Send for signatures, then save it as a reusable template.</p>:<div className="divide-y">{templates.map(t=><div key={t.id} className="flex flex-wrap items-center gap-3 p-4"><div className="min-w-0 flex-1"><p className="font-medium text-sm">{t.name}</p><p className="text-xs text-muted-foreground">{t.roles.map(r=>r.name).join(" → ")} · {t.settings.ordered?"Sequential":"Parallel"}</p></div><a className="text-sm text-primary hover:underline" href={"/api"+studioBase+"/templates/"+t.id+"/pdf"}>Preview PDF</a>{selected&&<Button size="sm" disabled={busy} onClick={()=>void useTemplate(t)}>Use template</Button>}<Button variant="ghost" size="icon" aria-label={"Delete "+t.name} disabled={busy} onClick={()=>void removeTemplate(t)}><Trash2 size={16}/></Button></div>)}</div>}
+      {!selected&&templates.length>0&&<p className="p-4 border-t text-xs text-muted-foreground">Open a workspace to use a template for a new signing request.</p>}
+    </section>
+    {selected&&activeTemplate&&<SendSigningDialog open={true} onClose={()=>{setActiveTemplate(null);setRevision(v=>v+1);}} title={activeTemplate.title} workspaceId={selected} template={activeTemplate} signatureFields={activeTemplate.fields} hasSignature={activeTemplate.fields.some(f=>f.kind==="signature")} prepare={()=>downloadTemplate(activeTemplate)} onSent={()=>setRevision(v=>v+1)}/>}
     {selected&&<>
       <input type="file" ref={upload} hidden accept=".pdf,.docx,.xlsx,.pptx,.relmm.json" onChange={e=>{void uploadFile(e.target.files?.[0]);e.target.value="";}}/>
       {loading&&!detail?<p>Loading workspace…</p>:detail&&<>
@@ -103,12 +127,13 @@ export function StudioWorkspaces(){
         <section className="space-y-3"><h2 className="flex items-center gap-2 font-semibold text-lg"><Send size={19}/> Signing activity</h2>
           {!detail.envelopes.length&&<div className="rounded-xl border border-dashed p-6 text-sm text-muted-foreground">No signing requests yet. Open a PDF, place signature fields, then select Send for signature.</div>}
           {detail.envelopes.map(e=><article key={e.id} className="rounded-xl border bg-card p-4 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-semibold">{e.title}</h3><p className="mt-1 text-xs text-muted-foreground">{e.ordered?"Sequential":"Parallel"} · {e.signers.filter(s=>s.status==="signed").length}/{e.signers.length} signed · Expires {date(e.expiresAt)}</p></div><div className="flex items-center gap-2"><Status value={e.status}/>{e.status==="completed"&&<a className="inline-flex items-center gap-1 rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground" href={"/api"+studioBase+"/envelopes/"+e.id+"/pdf"}><Download size={15}/> Signed PDF</a>}{e.status==="pending"&&<Button size="sm" variant="outline" disabled={busy} onClick={()=>{if(window.confirm("Cancel all remaining signatures?"))void envelopeAction("/envelopes/"+e.id+"/cancel","Request cancelled.");}}>Cancel</Button>}</div></div>
+            <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-semibold">{e.title}</h3><p className="mt-1 text-xs text-muted-foreground">{e.ordered?"Sequential":"Parallel"} · {e.signers.filter(s=>s.status==="signed").length}/{e.signers.length} signed · Expires {date(e.expiresAt)}{e.reminderDays? " · Remind every "+e.reminderDays+"d":""}</p></div><div className="flex items-center gap-2"><Status value={e.status}/>{e.status==="completed"&&<a className="inline-flex items-center gap-1 rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground" href={"/api"+studioBase+"/envelopes/"+e.id+"/pdf"}><Download size={15}/> Signed PDF</a>}{e.status==="completed"&&<a className="inline-flex items-center gap-1 rounded-md border px-3 py-2 text-sm" href={"/api"+studioBase+"/envelopes/"+e.id+"/certificate"}><ShieldCheck size={15}/> Certificate</a>}{e.status==="pending"&&<Button size="sm" variant="outline" disabled={busy} onClick={()=>{if(window.confirm("Cancel all remaining signatures?"))void envelopeAction("/envelopes/"+e.id+"/cancel","Request cancelled.");}}>Cancel</Button>}</div></div>
             <div className="grid gap-2 sm:grid-cols-2">{e.signers.map(s=><div key={s.id} className="rounded-lg border p-3"><div className="flex items-center gap-2"><span className="grid size-7 place-items-center rounded-full bg-muted text-xs font-bold">{s.position}</span><div className="min-w-0 flex-1"><p className="truncate font-medium text-sm">{s.name}</p><p className="break-all text-xs text-muted-foreground">{s.email}</p></div><Status value={s.status}/></div>
               <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground"><span>Email: <Status value={s.delivery}/></span>{e.status==="pending"&&!["signed","declined"].includes(s.status)&&<Button size="sm" variant="ghost" disabled={busy} onClick={()=>void envelopeAction("/envelopes/"+e.id+"/signers/"+s.id+"/remind","New signing link sent. Previous link revoked.")}>{s.delivery==="failed"?"Retry email":"Remind"}</Button>}</div>
               {s.viewedAt&&<p className="mt-1 text-xs text-muted-foreground">Viewed: {date(s.viewedAt)}</p>}{s.signedAt&&<p className="mt-1 text-xs text-muted-foreground">Signed: {date(s.signedAt)}</p>}
             </div>)}</div>
-            <details className="text-sm text-muted-foreground"><summary className="cursor-pointer">Signing audit details</summary><div className="mt-2 space-y-2 text-xs break-all"><p>Source SHA-256: {e.sourceHash}</p>{e.completedHash&&<p>Completed SHA-256: {e.completedHash}</p>}{e.signers.map(s=><div key={s.id} className="border-t pt-2"><p>{s.position}. {s.name} · Fields: {s.fields.join(", ")}</p>{s.signerName&&<p>Signed as {s.signerName} · Consent: {date(s.consentAt)}</p>}{s.signedHash&&<p>PDF hash after signing: {s.signedHash}</p>}</div>)}</div></details>
+            {!!e.events?.length&&<details className="rounded-lg border p-3 text-sm"><summary className="cursor-pointer font-medium">Activity history ({e.events.length})</summary><ol className="mt-3 ml-2 border-l space-y-3">{e.events.map((event,i)=><li key={i} className="ml-3 relative"><span className="absolute -left-[17px] top-1.5 size-2 rounded-full bg-primary"/><p className="font-medium">{event.label}</p><p className="text-xs text-muted-foreground">{event.signer&&event.signer+" · "}{date(event.at)}</p></li>)}</ol></details>}
+            <details className="text-sm text-muted-foreground"><summary className="cursor-pointer">Signing audit details</summary><div className="mt-2 space-y-2 text-xs break-all"><p>Source SHA-256: {e.sourceHash}</p>{e.completedHash&&<p>Completed SHA-256: {e.completedHash}</p>}{e.signers.map(s=><div key={s.id} className="border-t pt-2"><p>{s.position}. {s.name} · Fields: {s.fields.join(", ")}</p>{s.signerName&&<p>Signed as {s.signerName} · Consent: {date(s.consentAt)}</p>}{s.initials&&<p>Initials: {s.initials}</p>}{s.authenticationMethod&&<p>Access: {s.authenticationMethod}</p>}{s.signedHash&&<p>PDF hash after signing: {s.signedHash}</p>}</div>)}</div></details>
           </article>)}
         </section>
       </>}

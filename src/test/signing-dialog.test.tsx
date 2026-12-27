@@ -27,13 +27,13 @@ it("assigns two independently identified recipients to fields and submits ordere
   fireEvent.click(screen.getByRole("button",{name:"Add signer"}));
   fireEvent.change(screen.getAllByLabelText("Recipient type")[1],{target:{value:"email"}});
   fireEvent.change(screen.getByLabelText("Email address"),{target:{value:"client@example.com"}});
-  const fields=screen.getAllByRole("combobox").slice(-2);
+  const fields=[screen.getByLabelText("Assign Owner signature"),screen.getByLabelText("Assign Client signature")];
   const [owner,client]=Array.from(fields[0].querySelectorAll("option")).slice(1).map(o=>o.value);
   fireEvent.change(fields[0],{target:{value:owner}});fireEvent.change(fields[1],{target:{value:client}});
   fireEvent.click(screen.getByRole("button",{name:"Send to 2 signer(s)"}));
   await waitFor(()=>expect(api).toHaveBeenCalledWith("/document-studio/send",expect.anything()));
   const call=vi.mocked(api).mock.calls.find(([path])=>path==="/document-studio/send")!;
-  expect(JSON.parse(String((call[1]?.body as FormData).get("request")))).toEqual({workspaceId:"workspace",title:"Agreement",ordered:true,signers:[{userId:"owner",fields:["Owner signature"]},{email:"client@example.com",fields:["Client signature"]}]});
+  expect(JSON.parse(String((call[1]?.body as FormData).get("request")))).toEqual({workspaceId:"workspace",title:"Agreement",ordered:true,expirationDays:7,reminderDays:0,notifyNext:true,notifyComplete:true,emailSubject:"",emailMessage:"",signers:[{userId:"owner",fields:["Owner signature"]},{email:"client@example.com",fields:["Client signature"]}]});
   expect(await screen.findByRole("status")).toHaveTextContent("2 link(s) sent");
 });
 it("requires an unsigned signature field",async()=>{
@@ -41,4 +41,23 @@ it("requires an unsigned signature field",async()=>{
   fireEvent.click(screen.getByRole("button",{name:"Send for signature"}));
   expect(screen.getByRole("alert")).toHaveTextContent("Place signature fields");
   expect(screen.getByRole("button",{name:"Send to 1 signer(s)"})).toBeDisabled();
+});
+
+it("saves reusable role-based templates without requiring recipient identities or sending invitations",async()=>{
+  render(<Workspace hasSignature/>);
+  fireEvent.click(screen.getByRole("button",{name:"Send for signature"}));
+  await screen.findByRole("option",{name:/Owner · Business Owner/});
+  fireEvent.change(screen.getByLabelText("Role label (for templates)"),{target:{value:"Client"}});
+  fireEvent.change(screen.getByLabelText("Expires after (days)"),{target:{value:"14"}});
+  fireEvent.change(screen.getByLabelText("Automatic reminders"),{target:{value:"3"}});
+  fireEvent.change(screen.getByLabelText("Email subject"),{target:{value:"Please review"}});
+  fireEvent.click(screen.getByLabelText("Save as reusable signing template"));
+  fireEvent.change(screen.getByPlaceholderText("Template name"),{target:{value:"Service agreement"}});
+  fireEvent.click(screen.getByRole("button",{name:"Save",exact:true}));
+  await waitFor(()=>expect(api).toHaveBeenCalledWith("/document-studio/templates",expect.anything()));
+  const call=vi.mocked(api).mock.calls.find(([path])=>path==="/document-studio/templates")!;
+  const data=JSON.parse(String((call[1]?.body as FormData).get("request")));
+  expect(data).toMatchObject({name:"Service agreement",expirationDays:14,reminderDays:3,emailSubject:"Please review",roles:[{name:"Client",fields:["Owner signature","Client signature"]}]});
+  expect(api).not.toHaveBeenCalledWith("/document-studio/send",expect.anything());
+  expect(await screen.findByRole("status")).toHaveTextContent("Template saved");
 });

@@ -5,14 +5,14 @@ import { exportWorkspacePdf, safeLink, type PdfMark, type MarkKind } from "@/lib
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Download, FileUp, FolderDown, PenLine, Type, SquareCheck, Trash2, ChevronLeft, ChevronRight, MousePointer2,
   X, PanelRight, Pencil, Minus, Highlighter, Image as ImageIcon, Stamp, Link as LinkIcon, StickyNote,
-  Undo2, Redo2, Send, ZoomIn, ZoomOut, Printer, ArrowUp, ArrowDown, FileText } from "lucide-react";
+  Undo2, Redo2, Send, ZoomIn, ZoomOut, Printer, ArrowUp, ArrowDown, FileText, CalendarDays, UserRound, LetterText } from "lucide-react";
 import { useStudioDraft } from "./studio-draft-guard";
 import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy, type PDFPageProxy } from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
-import { clampRect, inspectPdf, type PdfFieldKind, type PdfRect, type PdfStudioField } from "@/lib/pdf-studio";
+import { clampRect, inspectPdf, signingKind, fieldKindLabel, type PdfFieldKind, type PdfRect, type PdfStudioField } from "@/lib/pdf-studio";
 import { PdfSignatureDialog } from "./pdf-signature-dialog";
 
 GlobalWorkerOptions.workerSrc = workerUrl;
@@ -23,6 +23,9 @@ const tools = [
   { id: "text", label: "Text field", icon: Type },
   { id: "checkbox", label: "Checkbox", icon: SquareCheck },
   { id: "signature", label: "Signature field", icon: PenLine },
+  { id: "date", label: "Date signed", icon: CalendarDays },
+  { id: "name", label: "Signer name", icon: UserRound },
+  { id: "initials", label: "Initials", icon: LetterText },
   { id: "label", label: "Add text", icon: Type },
   { id: "draw", label: "Draw", icon: Pencil },
   { id: "line", label: "Line", icon: Minus },
@@ -201,12 +204,12 @@ export function PdfStudio({ initialFile, startWithSignature, onExit }: { initial
     setDirty(true); setMessage("");
   }
   function place(e: ReactPointerEvent<HTMLDivElement>) {
-    if (!view || (tool !== "text" && tool !== "checkbox" && tool !== "signature") || restricted || view.rotation !== 0 || !surface.current) return;
+    if (!view || (tool === "select" || isMark(tool)) || restricted || view.rotation !== 0 || !surface.current) return;
     const [x, y] = pointAt(e, surface.current, view);
-    const size = tool === "checkbox" ? { width: 22, height: 22 } : tool === "signature" ? { width: 190, height: 48 } : { width: 160, height: 28 };
+    const size = tool === "checkbox" ? { width: 22, height: 22 } : tool === "signature" ? { width: 190, height: 48 } : tool === "initials" ? {width:70,height:30}: { width: 160, height: 28 };
     const id = crypto.randomUUID();
     let n = 1, label = "";
-    const prefix = tool === "text" ? "Text" : tool === "checkbox" ? "Checkbox" : "Signature";
+    const prefix = ({text:"Text",checkbox:"Checkbox",signature:"Signature",date:"DateSigned",name:"SignerName",initials:"Initials"}[tool]);
     do { label = prefix + "_" + n++; } while ([...names, ...fields.map(f => f.name)].includes(label));
     const field: PdfStudioField = { id, name: label, kind: tool, page: page - 1, existing: false,
       rect: clampRect({ x: x - size.width / 2, y: y - size.height / 2, ...size }, boxFor(view)),
@@ -462,7 +465,7 @@ export function PdfStudio({ initialFile, startWithSignature, onExit }: { initial
                   onClick={e => { e.stopPropagation(); setSelected(f.id); setSelectedMark(null); setTool("select"); }}>
                   {f.kind === "signature" && typeof f.value === "string" && f.value.startsWith("data:")
                     ? <img alt="Visible signature" src={f.value}/> : f.kind === "checkbox" ? (f.value ? "✓" : "")
-                    : (typeof f.value === "string" && f.value ? f.value : f.kind === "signature" ? "Sign here" : f.name)}
+                    : (typeof f.value === "string" && f.value ? f.value : signingKind(f.kind) ? fieldKindLabel(f.kind) : f.name)}
                 </button>
                 {selected === f.id && !f.existing && !restricted && <button type="button" className="pdf-resize" aria-label="Resize field"
                   onPointerDown={e => startDrag(e, f, true)} onPointerMove={moveDrag}
@@ -497,6 +500,7 @@ export function PdfStudio({ initialFile, startWithSignature, onExit }: { initial
               onChange={e => changeField(current.id, { value: e.target.value })}/></label>}
             {current.kind === "checkbox" && <label><input type="checkbox" checked={current.value === true} disabled={current.readOnly || !!restricted}
               onChange={e => changeField(current.id, { value: e.target.checked })}/> Checked</label>}
+            {signingKind(current.kind)&&current.kind!=="signature"&&<p className="text-xs text-muted-foreground">{fieldKindLabel(current.kind)} will be filled during online signing.</p>}
             {current.kind === "signature" && <Button variant="outline" disabled={current.readOnly || !!restricted} onClick={() => setSignatureOpen(true)}><PenLine size={16}/> Type or draw signature</Button>}
             {current.kind === "signature" && current.value && !current.readOnly && !restricted && <Button variant="outline" onClick={() => changeField(current.id, {value:""})}>Clear signature</Button>}
             {!current.existing && <Button variant="outline" onClick={() => {
@@ -504,7 +508,7 @@ export function PdfStudio({ initialFile, startWithSignature, onExit }: { initial
             }}><Trash2 size={16}/> Remove field</Button>}
           </div>}
           {!activeMark && !current && <div className="pdf-prop-section"><strong>Field tools</strong>
-            <p>Use Text field, Checkbox or Signature to place form fields. Add text creates visible page text.</p></div>}
+            <p>Place signature, date, signer name and initials fields for recipients. Text and Checkbox are regular PDF fields.</p></div>}
           <div className="pdf-prop-section"><strong>Export</strong><p>Exports a new PDF copy. Visible signatures are not certificate-backed digital signatures.</p></div>
         </aside>}
       </div>
@@ -519,7 +523,7 @@ export function PdfStudio({ initialFile, startWithSignature, onExit }: { initial
     {(error || message || busy) && <div className="pdf-work-feedback" aria-live="polite">
       {busy && <p>Processing PDF…</p>}{error && <p role="alert" className="studio-error">{error}</p>}{message && <p>{message}</p>}
     </div>}
-    {SIGNING_SEND_ENABLED && workspaceId && <SendSigningDialog open={sendOpen} onClose={() => setSendOpen(false)} title={name} prepare={prepareSigning} hasSignature={fields.some(f => f.kind === "signature" && !f.value)} workspaceId={workspaceId} signatureFields={fields.filter(f => f.kind === "signature" && !f.value && !f.readOnly).map(f => ({name:f.name.trim(),page:order.indexOf(f.page)+1}))} onSent={()=>setDirty(false)}/>}
+    {SIGNING_SEND_ENABLED && workspaceId && <SendSigningDialog open={sendOpen} onClose={() => setSendOpen(false)} title={name} prepare={prepareSigning} hasSignature={fields.some(f => f.kind === "signature" && !f.value)} workspaceId={workspaceId} signatureFields={fields.filter(f => signingKind(f.kind) && !f.value && !f.readOnly).map(f => ({name:f.name.trim(),page:order.indexOf(f.page)+1,kind:f.kind as import("@/lib/pdf-studio").SigningFieldKind}))} onSent={()=>setDirty(false)}/>}
     <PdfSignatureDialog open={signatureOpen} onClose={() => setSignatureOpen(false)} onApply={image => {
       if (current?.kind === "signature") changeField(current.id, { value: image });
       setSignatureOpen(false);

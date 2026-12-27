@@ -4,7 +4,7 @@ import { SigningPage } from "../routes/sign-document";
 import { signingFetch } from "../lib/signing-client";
 import { getDocument } from "pdfjs-dist";
 vi.mock("../lib/signing-client",()=>({signingFetch:vi.fn()}));
-vi.mock("../components/lf/pdf-signature-dialog",()=>({PdfSignatureDialog:()=>null}));
+vi.mock("../components/lf/pdf-signature-dialog",()=>({PdfSignatureDialog:({open,onApply}:{open:boolean;onApply:(s:string)=>void})=>open?<button onClick={()=>onApply("data:image/png;base64,TEST")}>Apply signature</button>:null}));
 vi.mock("pdfjs-dist/build/pdf.worker.min.mjs?url",()=>({default:"mock-worker.js"}));
 vi.mock("pdfjs-dist",()=>({getDocument:vi.fn(),GlobalWorkerOptions:{}}));
 const info={id:"request",title:"Eleven-page agreement",status:"viewed",canSign:true,canView:true,canDownload:false,pageCount:11,fields:[{name:"Second",page:0,rect:{x:10,y:10,width:20,height:10}}]};
@@ -42,4 +42,21 @@ it("shows a clear error and blocks signatures if rendering fails, then allows re
  await waitFor(()=>expect(renderPage).toHaveBeenCalledTimes(2));
  await act(async()=>complete());
  expect(await screen.findByRole("button",{name:"Sign field Second"})).toBeEnabled();
+});
+
+it("requires initials and submits the signer-entered initials and name with consent",async()=>{
+ const fields=[...info.fields,{name:"Initials",page:0,kind:"initials",rect:info.fields[0].rect},{name:"Date",page:0,kind:"date",rect:info.fields[0].rect},{name:"Name",page:0,kind:"name",rect:info.fields[0].rect}];
+ vi.mocked(signingFetch).mockImplementation(async(_access,suffix)=>{
+   if(suffix==="/complete")throw new Error("Test submission captured");
+   return suffix==="/pdf"?new Response(new Uint8Array([1,2,3])):new Response(JSON.stringify({...info,fields}));
+ });
+ render(<SigningPage/>);await waitFor(()=>expect(renderPage).toHaveBeenCalledTimes(1));await act(async()=>complete());
+ fireEvent.click(await screen.findByRole("button",{name:"Create signature"}));fireEvent.click(screen.getByRole("button",{name:"Apply signature"}));
+ fireEvent.change(screen.getByLabelText("Full name"),{target:{value:"Jane Doe"}});
+ fireEvent.click(screen.getByRole("checkbox",{name:/I have reviewed/}));
+ expect(screen.getByRole("button",{name:"Finish signing"})).toBeDisabled();
+ fireEvent.change(screen.getByLabelText("Initials",{exact:true}),{target:{value:"JD"}});
+ expect(screen.getByRole("button",{name:"Finish signing"})).toBeEnabled();
+ fireEvent.click(screen.getByRole("button",{name:"Finish signing"}));
+ await waitFor(()=>expect(signingFetch).toHaveBeenCalledWith(expect.anything(),"/complete",{name:"Jane Doe",initials:"JD",consent:true,signature:"data:image/png;base64,TEST"}));
 });

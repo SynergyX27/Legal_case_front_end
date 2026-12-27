@@ -36,7 +36,7 @@ it("assigns two independently identified recipients to fields and submits ordere
   fireEvent.click(screen.getByRole("button",{name:"Send to 2 signer(s)"}));
   await waitFor(()=>expect(api).toHaveBeenCalledWith("/document-studio/send",expect.anything()));
   const call=vi.mocked(api).mock.calls.find(([path])=>path==="/document-studio/send")!;
-  expect(JSON.parse(String((call[1]?.body as FormData).get("request")))).toEqual({workspaceId:"workspace",title:"Agreement",caseId:"case2",ordered:true,expirationDays:7,reminderDays:0,notifyNext:true,notifyComplete:true,emailSubject:"",emailMessage:"",signers:[{userId:"owner",fields:["Owner signature"]},{email:"client@example.com",fields:["Client signature"]}]});
+  expect(JSON.parse(String((call[1]?.body as FormData).get("request")))).toEqual({workspaceId:"workspace",title:"Agreement",caseId:"case2",ordered:true,expirationDays:7,reminderDays:0,notifyNext:true,notifyComplete:true,emailSubject:"",emailMessage:"",expirationWarningDays:0,attachCompletedPdf:false,fieldRules:{},signers:[{userId:"owner",fields:["Owner signature"]},{email:"client@example.com",fields:["Client signature"]}]});
   expect(await screen.findByRole("status")).toHaveTextContent("2 link(s) sent");
 });
 it("requires an unsigned signature field",async()=>{

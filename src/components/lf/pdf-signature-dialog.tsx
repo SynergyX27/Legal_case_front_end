@@ -9,8 +9,11 @@ export function PdfSignatureDialog({ open, onClose, onApply }: {
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const drawing = useRef(false);
-  const [mode, setMode] = useState<"type" | "draw">("type");
+  const [mode, setMode] = useState<"type" | "draw" | "upload">("type");
   const [name, setName] = useState("");
+  const [style,setStyle]=useState("classic");
+  const [error,setError]=useState("");
+  const fonts:Record<string,string>={classic:"italic 54px Georgia, serif",modern:"italic 54px Arial, sans-serif",bold:"bold italic 54px Times New Roman, serif"};
   const [ink, setInk] = useState(false);
   function clear() {
     const c = canvas.current;
@@ -26,12 +29,12 @@ export function PdfSignatureDialog({ open, onClose, onApply }: {
     if (mode === "type" && name.trim()) {
       ctx.fillStyle = "#172b45";
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.font = "italic 54px Georgia, serif";
+      ctx.font = fonts[style];
       const width = ctx.measureText(name).width;
-      if (width > c.width - 36) ctx.font = "italic " + Math.floor(54 * (c.width - 36) / width) + "px Georgia, serif";
+      if (width > c.width - 36) ctx.font = fonts[style].replace("54px",Math.floor(54*(c.width-36)/width)+"px");
       ctx.fillText(name, c.width / 2, c.height / 2);
     }
-  }, [open, mode, name]);
+  }, [open, mode, name, style]);
   function point(e: PointerEvent<HTMLCanvasElement>) {
     const b = e.currentTarget.getBoundingClientRect();
     return { x: (e.clientX - b.left) * e.currentTarget.width / b.width, y: (e.clientY - b.top) * e.currentTarget.height / b.height };
@@ -39,12 +42,15 @@ export function PdfSignatureDialog({ open, onClose, onApply }: {
   return <Dialog open={open} onOpenChange={v => { if (!v) onClose(); }}>
     <StudioDialogContent className="sm:max-w-lg">
       <DialogHeader><DialogTitle>Add visible signature</DialogTitle></DialogHeader>
-      <p className="text-sm text-muted-foreground">Type your name or draw your signature. This adds a visible mark to the PDF.</p>
+      <p className="text-sm text-muted-foreground">Type, draw or upload your signature. This adds a visible mark to the PDF.</p>
       <div className="flex gap-2">
         <Button variant={mode === "type" ? "default" : "outline"} onClick={() => { clear(); setMode("type"); }}>Type</Button>
         <Button variant={mode === "draw" ? "default" : "outline"} onClick={() => { clear(); setMode("draw"); }}>Draw</Button>
+        <Button variant={mode==="upload"?"default":"outline"} onClick={()=>{clear();setError("");setMode("upload");}}>Upload</Button>
       </div>
-      {mode === "type" && <Input aria-label="Signature name" placeholder="Enter your name" value={name} maxLength={80} onChange={e => setName(e.target.value)}/>}
+      {mode === "type" && <><Input aria-label="Signature name" placeholder="Enter your name" value={name} maxLength={80} onChange={e => setName(e.target.value)}/><label className="text-sm">Signature style<select className="block w-full rounded-md border bg-background p-2" value={style} onChange={e=>setStyle(e.target.value)}><option value="classic">Classic</option><option value="modern">Modern</option><option value="bold">Bold script</option></select></label></>}
+      {mode==="upload"&&<Input type="file" aria-label="Upload signature image" accept="image/png,image/jpeg" onChange={async e=>{const file=e.target.files?.[0];if(!file)return;clear();setError("");if(!["image/png","image/jpeg"].includes(file.type)||file.size>5*1024*1024){setError("Choose a PNG or JPEG under 5 MB.");return;}try{const bitmap=await createImageBitmap(file);const c=canvas.current;if(!c){bitmap.close();return;}const scale=Math.min(c.width/bitmap.width,c.height/bitmap.height,1);c.getContext("2d")?.drawImage(bitmap,(c.width-bitmap.width*scale)/2,(c.height-bitmap.height*scale)/2,bitmap.width*scale,bitmap.height*scale);bitmap.close();setInk(true);}catch{setError("Unable to read the image.");}}}/>}
+      {error&&<p role="alert" className="text-sm text-red-600">{error}</p>}
       <canvas ref={canvas} width={640} height={200} aria-label="Signature preview or drawing area"
         className="w-full rounded-xl border bg-white" style={{ touchAction: mode === "draw" ? "none" : "auto" }}
         onPointerDown={e => {

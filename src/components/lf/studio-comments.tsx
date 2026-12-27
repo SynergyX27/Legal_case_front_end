@@ -1,0 +1,9 @@
+import {useEffect,useState} from "react";
+import {Button} from "@/components/ui/button";
+export type StudioComment={id:string;authorName:string;authorKind:string;message:string;createdAt:string};
+export function StudioComments({load,post,readOnly=false}:{load:()=>Promise<StudioComment[]>;post:(message:string)=>Promise<StudioComment[]>;readOnly?:boolean}){
+ const [comments,setComments]=useState<StudioComment[]>([]),[text,setText]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState("");
+ useEffect(()=>{let active=true;const refresh=()=>load().then(v=>{if(active)setComments(v);}).catch(e=>{if(active)setError(e.message);});void refresh();const t=setInterval(refresh,15000);return()=>{active=false;clearInterval(t);};},[load]);
+ async function send(){if(!text.trim()||busy)return;setBusy(true);setError("");try{setComments(await post(text.trim()));setText("");}catch(e){setError(e instanceof Error?e.message:"Could not send comment.");}finally{setBusy(false);}}
+ return <div className="space-y-3"><h3 className="text-sm font-semibold">Private questions and comments</h3>{error&&<p className="text-sm text-red-600" role="alert">{error}</p>}<div className="max-h-64 overflow-auto space-y-2">{comments.length?comments.map(c=><div key={c.id} className="rounded-lg border p-3"><div className="flex flex-wrap justify-between gap-1 text-xs text-muted-foreground"><strong>{c.authorName}</strong><span>{new Date(c.createdAt).toLocaleString()}</span></div><p className="mt-1 whitespace-pre-wrap break-words text-sm">{c.message}</p></div>):<p className="text-sm text-muted-foreground">No comments yet.</p>}</div>{!readOnly&&<><textarea value={text} maxLength={2000} onChange={e=>setText(e.target.value)} className="w-full min-h-20 rounded-md border bg-background p-2 text-sm" placeholder="Ask a question about this agreement"/><Button disabled={busy||!text.trim()} onClick={()=>void send()}>Send comment</Button></>}</div>;
+}

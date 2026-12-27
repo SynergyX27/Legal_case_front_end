@@ -26,6 +26,12 @@ const tools = [
   { id: "date", label: "Date signed", icon: CalendarDays },
   { id: "name", label: "Signer name", icon: UserRound },
   { id: "initials", label: "Initials", icon: LetterText },
+  { id: "signerText", label: "Signer text", icon: Type },
+  { id: "signerCheckbox", label: "Signer checkbox", icon: SquareCheck },
+  { id: "dropdown", label: "Dropdown", icon: ChevronRight },
+  { id: "radio", label: "Radio choice", icon: MousePointer2 },
+  { id: "company", label: "Company name", icon: UserRound },
+  { id: "jobTitle", label: "Job title", icon: UserRound },
   { id: "label", label: "Add text", icon: Type },
   { id: "draw", label: "Draw", icon: Pencil },
   { id: "line", label: "Line", icon: Minus },
@@ -209,7 +215,7 @@ export function PdfStudio({ initialFile, startWithSignature, onExit }: { initial
     const size = tool === "checkbox" ? { width: 22, height: 22 } : tool === "signature" ? { width: 190, height: 48 } : tool === "initials" ? {width:70,height:30}: { width: 160, height: 28 };
     const id = crypto.randomUUID();
     let n = 1, label = "";
-    const prefix = ({text:"Text",checkbox:"Checkbox",signature:"Signature",date:"DateSigned",name:"SignerName",initials:"Initials"}[tool]);
+    const prefix = ({text:"Text",checkbox:"Checkbox",signature:"Signature",date:"DateSigned",name:"SignerName",initials:"Initials",signerText:"SignerText",signerCheckbox:"SignerCheckbox",dropdown:"Dropdown",radio:"Radio",company:"Company",jobTitle:"JobTitle"}[tool]);
     do { label = prefix + "_" + n++; } while ([...names, ...fields.map(f => f.name)].includes(label));
     const field: PdfStudioField = { id, name: label, kind: tool, page: page - 1, existing: false,
       rect: clampRect({ x: x - size.width / 2, y: y - size.height / 2, ...size }, boxFor(view)),
@@ -500,7 +506,7 @@ export function PdfStudio({ initialFile, startWithSignature, onExit }: { initial
               onChange={e => changeField(current.id, { value: e.target.value })}/></label>}
             {current.kind === "checkbox" && <label><input type="checkbox" checked={current.value === true} disabled={current.readOnly || !!restricted}
               onChange={e => changeField(current.id, { value: e.target.checked })}/> Checked</label>}
-            {signingKind(current.kind)&&current.kind!=="signature"&&<p className="text-xs text-muted-foreground">{fieldKindLabel(current.kind)} will be filled during online signing.</p>}
+            {signingKind(current.kind)&&current.kind!=="signature"&&<p className="text-xs text-muted-foreground">{fieldKindLabel(current.kind)} will be filled during online signing. Configure choices, required status and automatic population in Send for signature.</p>}
             {current.kind === "signature" && <Button variant="outline" disabled={current.readOnly || !!restricted} onClick={() => setSignatureOpen(true)}><PenLine size={16}/> Type or draw signature</Button>}
             {current.kind === "signature" && current.value && !current.readOnly && !restricted && <Button variant="outline" onClick={() => changeField(current.id, {value:""})}>Clear signature</Button>}
             {!current.existing && <Button variant="outline" onClick={() => {

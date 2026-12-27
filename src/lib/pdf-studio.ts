@@ -3,15 +3,15 @@ import {
   StandardFonts, rgb, type PDFField,
 } from "pdf-lib";
 
-export type SigningFieldKind = "signature" | "date" | "name" | "initials";
+export type SigningFieldKind = "signature" | "date" | "name" | "initials" | "signerText" | "signerCheckbox" | "dropdown" | "radio" | "company" | "jobTitle";
 export type PdfFieldKind = "text" | "checkbox" | SigningFieldKind;
-export const signingKind=(kind:PdfFieldKind):kind is SigningFieldKind=>["signature","date","name","initials"].includes(kind);
-export const fieldKindLabel=(kind:PdfFieldKind)=>({signature:"Signature",date:"Date signed (UTC)",name:"Signer name",initials:"Initials",text:"Text",checkbox:"Checkbox"}[kind]);
+export const signingKind=(kind:PdfFieldKind):kind is SigningFieldKind=>!["text","checkbox"].includes(kind);
+export const fieldKindLabel=(kind:PdfFieldKind)=>({signature:"Signature",date:"Date signed (UTC)",name:"Signer name",initials:"Initials",text:"Text",checkbox:"Checkbox",signerText:"Signer text",signerCheckbox:"Signer checkbox",dropdown:"Dropdown",radio:"Radio choice",company:"Company name",jobTitle:"Job title"}[kind]);
 function extendedKind(field:PDFField):PdfFieldKind|null {
   if(!(field instanceof PDFTextField))return null;
   const tag=field.acroField.dict.get(PDFName.of("RelmmSigningKind"));
   const v=tag instanceof PDFName?tag.asString().slice(1):"";
-  return v==="date"||v==="name"||v==="initials"?v:null;
+  return ["date","name","initials","signerText","signerCheckbox","dropdown","radio","company","jobTitle"].includes(v)?v as SigningFieldKind:null;
 }
 export type PdfRect = { x: number; y: number; width: number; height: number };
 export type PdfStudioField = {
@@ -101,7 +101,7 @@ export async function exportEditedPdf(bytes: Uint8Array, fields: PdfStudioField[
     if (f.existing) handled.add(f.name);
     const original = f.existing ? inspection.fields.find(x => x.name === f.name) : undefined;
     if (f.existing && (!original || original.readOnly || original.value === f.value)) continue;
-    if (f.kind === "date" || f.kind === "name" || f.kind === "initials") {
+    if (signingKind(f.kind)&&f.kind!=="signature") {
       if(!f.existing){
         const placeholder=form.createTextField(f.name.trim());
         placeholder.addToPage(page,{...f.rect,font,borderColor:rgb(.45,.55,.65),borderWidth:1,backgroundColor:rgb(1,1,1)});

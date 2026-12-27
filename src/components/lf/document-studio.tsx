@@ -102,7 +102,7 @@ export function DocumentStudio({workspaceName,onBack,initialFile,initialDesign}:
   const saveStudioDocument=useSaveStudioDocument();
   const me = useMe();
   const [kind, setKind] = useState<StudioKind>("word");
-  const [mode, setMode] = useState<"office" | "pdf" | "author" | "canvas">(() => initialDesign ? "canvas" : initialFile?.name.toLowerCase().endsWith(".docx") ? "office" : initialFile ? "pdf" : new URLSearchParams(window.location.search).has("pdf") ? "pdf" : "canvas");
+  const [mode, setMode] = useState<"office" | "pdf" | "author" | "canvas">(() => initialDesign ? "canvas" : initialFile?.name.toLowerCase().endsWith(".docx") ? "office" : "pdf");
   const [createdPdf, setCreatedPdf] = useState<File | null>(initialFile?.name.toLowerCase().endsWith(".pdf")?initialFile:null);
   const [signaturePlacement, setSignaturePlacement] = useState(false);
   const pdfInput = useRef<HTMLInputElement>(null);
@@ -306,7 +306,7 @@ export function DocumentStudio({workspaceName,onBack,initialFile,initialDesign}:
       </div>
       <nav className="studio-full-tabs" aria-label="Document type">
         <button type="button" aria-pressed={pdfMode} disabled={busy} onClick={() => {
-          if (!pdfMode) setMode(createdPdf || new URLSearchParams(window.location.search).has("pdf") ? "pdf" : "canvas");
+          if (!pdfMode) setMode("pdf");
         }}><FilePenLine size={18}/> PDF</button>
         {choices.map(({ id, label, icon: Icon }) => <button type="button" key={id}
           disabled={busy} aria-pressed={mode === "office" && kind === id} onClick={() => changeKind(id)}>
@@ -316,8 +316,8 @@ export function DocumentStudio({workspaceName,onBack,initialFile,initialDesign}:
     </header>
     {pdfMode && <div className="studio-pdf-navigation">
       <div className="studio-pdf-subtabs" aria-label="PDF workspace">
+        <button aria-pressed={mode === "pdf"} onClick={() => setMode("pdf")}>Upload PDF</button>
         <button aria-pressed={mode === "canvas"} onClick={() => setMode("canvas")}>Design canvas</button>
-        <button aria-pressed={mode === "pdf"} onClick={() => setMode("pdf")}>PDF document</button>
         <button aria-pressed={mode === "author"} onClick={() => setMode("author")}>Templates</button>
       </div>
       <button className="studio-open-pdf" onClick={() => pdfInput.current?.click()}><FileUp size={16}/> Open PDF</button>

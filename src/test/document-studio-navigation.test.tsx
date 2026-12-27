@@ -1,0 +1,26 @@
+import {render,screen,within,fireEvent} from "@testing-library/react";
+import {it,expect,vi} from "vitest";
+import {DocumentStudio} from "@/components/lf/document-studio";
+vi.mock("@/lib/store",()=>({useMe:()=>({role:"owner",status:"Active"})}));
+vi.mock("@/lib/microsoft-studio",()=>({microsoftConfigured:false,createMicrosoftCopy:vi.fn(),prepareMicrosoft:vi.fn()}));
+vi.mock("@/components/lf/studio-draft-guard",()=>({StudioDraftGuard:({children}:{children:React.ReactNode})=>children}));
+vi.mock("@/components/lf/pdf-studio",()=>({PdfStudio:()=> <div>PDF upload editor</div>}));
+vi.mock("@/components/lf/pdf-canvas-designer",()=>({PdfCanvasDesigner:()=> <div>Canvas editor</div>}));
+vi.mock("@/components/lf/pdf-author",()=>({PdfAuthor:()=> <div>Template editor</div>}));
+vi.mock("@/components/lf/word-ribbon-studio",()=>({WordRibbonStudio:()=> <div>Word editor</div>}));
+vi.mock("@/components/lf/excel-workspace",()=>({ExcelWorkspace:()=> <div>Excel editor</div>}));
+it("opens Upload PDF first, then design canvas and templates while preserving office navigation",()=>{
+ render(<DocumentStudio workspaceName="Workspace" onBack={()=>{}}/>);
+ const tabs=within(screen.getByLabelText("PDF workspace"));
+ expect(tabs.getAllByRole("button").map(b=>b.textContent)).toEqual(["Upload PDF","Design canvas","Templates"]);
+ expect(tabs.getByRole("button",{name:"Upload PDF"})).toHaveAttribute("aria-pressed","true");
+ expect(screen.getByText("PDF upload editor")).toBeVisible();
+ fireEvent.click(tabs.getByRole("button",{name:"Design canvas"}));
+ expect(screen.getByText("Canvas editor")).toBeVisible();
+ fireEvent.click(tabs.getByRole("button",{name:"Templates"}));
+ expect(screen.getByText("Template editor")).toBeVisible();
+ fireEvent.click(within(screen.getByLabelText("Document type")).getByRole("button",{name:"Word"}));
+ expect(screen.getByText("Word editor")).toBeVisible();
+ fireEvent.click(within(screen.getByLabelText("Document type")).getByRole("button",{name:"PDF"}));
+ expect(screen.getByText("PDF upload editor")).toBeVisible();
+});

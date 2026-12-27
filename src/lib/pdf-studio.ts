@@ -1,7 +1,14 @@
 import {
-  PDFDocument, PDFName, PDFDict, PDFTextField, PDFCheckBox, PDFSignature,
+  PDFDocument, PDFName, PDFDict, PDFTextField, PDFCheckBox, PDFSignature, PDFHexString, PDFString,
   StandardFonts, rgb, type PDFField,
 } from "pdf-lib";
+
+import {customField,cleanFieldRule,fieldRuleError,ruleFromJson,type StudioFieldRule} from "./studio-field-rules";
+const RULE_KEY=PDFName.of("RelmmSigningRule");
+function readRule(field:PDFField,kind:PdfFieldKind){
+ if(!customField(kind))return;
+ try {const raw=field.acroField.dict.lookup(RULE_KEY);if(raw instanceof PDFHexString||raw instanceof PDFString)return ruleFromJson(kind,JSON.parse(raw.decodeText()));}catch{}
+}
 
 export type SigningFieldKind = "signature" | "date" | "name" | "initials" | "signerText" | "signerCheckbox" | "dropdown" | "radio" | "company" | "jobTitle";
 export type PdfFieldKind = "text" | "checkbox" | SigningFieldKind;
@@ -23,6 +30,7 @@ export type PdfStudioField = {
   value: string | boolean;
   existing: boolean;
   readOnly?: boolean;
+  rule?: StudioFieldRule;
 };
 export type PdfInspection = { fields: PdfStudioField[]; names: string[]; restricted?: string };
 
@@ -56,7 +64,7 @@ export async function inspectPdf(bytes: Uint8Array): Promise<PdfInspection> {
       fields.push({
         id: "existing:" + field.getName() + ":" + index, name: field.getName(), kind, page, rect,
         value: field instanceof PDFTextField ? field.getText() ?? "" : field instanceof PDFCheckBox ? field.isChecked() : "",
-        existing: true, readOnly: field.isReadOnly(),
+        existing: true, readOnly: field.isReadOnly(), ...(customField(kind)?{rule:readRule(field,kind)}:{}),
       });
     });
   }
@@ -77,7 +85,7 @@ export function validatePdfFields(fields: PdfStudioField[], originalNames: strin
   const used = new Set(originalNames);
   for (const f of fields.filter(f => !f.existing)) {
     const name = f.name.trim();
-    if (!name || /[.\x00-\x1f]/.test(name)) throw new Error("New field names must be nonempty and cannot contain periods or control characters.");
+    if (!name || name.length>150 || /[.\x00-\x1f]/.test(name)) throw new Error("New field names must be 1–150 characters and cannot contain periods or control characters.");
     if (used.has(name)) throw new Error("Field names must be unique: " + name);
     used.add(name);
   }
@@ -100,18 +108,29 @@ export async function exportEditedPdf(bytes: Uint8Array, fields: PdfStudioField[
     let field: PDFField | undefined = f.existing ? form.getField(f.name) : undefined;
     if (f.existing) handled.add(f.name);
     const original = f.existing ? inspection.fields.find(x => x.name === f.name) : undefined;
-    if (f.existing && (!original || original.readOnly || original.value === f.value)) continue;
+    if (f.existing && (!original || original.readOnly)) continue;
+    // Rules are editable even when an existing widget value remains empty.
+    if (f.existing && original?.value === f.value && !customField(f.kind)) continue;
     if (signingKind(f.kind)&&f.kind!=="signature") {
+      let placeholder=field instanceof PDFTextField?field:undefined;
       if(!f.existing){
-        const placeholder=form.createTextField(f.name.trim());
+        placeholder=form.createTextField(f.name.trim());
         placeholder.addToPage(page,{...f.rect,font,borderColor:rgb(.45,.55,.65),borderWidth:1,backgroundColor:rgb(1,1,1)});
         placeholder.acroField.dict.set(PDFName.of("RelmmSigningKind"),PDFName.of(f.kind));
+      }
+      if(placeholder&&customField(f.kind)){
+        const issue=fieldRuleError(f.kind,f.rule,false);if(issue)throw new Error(f.name+": "+issue);
+        placeholder.acroField.dict.set(RULE_KEY,PDFHexString.fromText(JSON.stringify(cleanFieldRule(f.kind,f.rule))));
       }
       continue;
     }
     if (f.kind === "signature") {
       if (typeof f.value === "string" && f.value.startsWith("data:image/png;base64,")) {
-        if (field) form.removeField(field);
+        if (field) {
+          const dictionaries=new Set([field.acroField.dict,...field.acroField.getWidgets().map(w=>w.dict)]);
+          for(const p of pages){const annots=p.node.Annots();if(annots) for(let i=annots.size()-1;i>=0;i--){const ref=annots.get(i);if(ref===field.ref||dictionaries.has(doc.context.lookup(ref) as PDFDict))annots.remove(i);}}
+          form.acroForm.removeField(field.acroField);
+        }
         const image = await doc.embedPng(f.value);
         // Signatures are visible marks, not certificate-backed digital signatures.
         const widgets = f.existing ? fields.filter(x => x.existing && x.name === f.name) : [f];

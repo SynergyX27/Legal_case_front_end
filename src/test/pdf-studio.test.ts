@@ -57,3 +57,44 @@ describe("PDF studio", () => {
     await expect(exportEditedPdf(bytes, [], [])).rejects.toThrow("digital signature");
   });
 });
+
+it("preserves field configuration after PDF save, reopen, and edit of an existing widget",async()=>{
+ const source=await PDFDocument.create();source.addPage([600,800]);
+ const bytes=await source.save();
+ const specs=[
+  field({name:"Service",kind:"dropdown",value:"",rule:{label:"Service selection",required:true,options:[" Lawn ","Repairs"]}}),
+  field({name:"Level",kind:"radio",value:"",rule:{required:false,options:["Basic","Premium"]}}),
+  field({name:"Extras",kind:"signerCheckbox",value:"",rule:{label:"Choose extras",required:true,options:["A","B","C"]}}),
+  field({name:"Accept",kind:"signerCheckbox",value:"",rule:{label:"Accept terms",required:false}}),
+  field({name:"Company",kind:"company",value:"",rule:{required:true,source:"client.company"}}),
+  field({name:"Job",kind:"jobTitle",value:"",rule:{required:true,source:"signer.title"}}),
+  field({name:"Notes",kind:"signerText",value:"",rule:{required:false}}),
+ ];
+ const exported=await exportEditedPdf(bytes,specs,[]);
+ const first=await inspectPdf(exported);
+ expect(first.fields.find(f=>f.name==="Service")?.rule).toEqual({required:true,label:"Service selection",options:["Lawn","Repairs"]});
+ expect(first.fields.find(f=>f.name==="Extras")?.rule?.options).toEqual(["A","B","C"]);
+ expect(first.fields.find(f=>f.name==="Accept")?.rule).toEqual({required:false,label:"Accept terms"});
+ expect(first.fields.find(f=>f.name==="Company")?.rule?.source).toBe("client.company");
+ expect(first.fields.find(f=>f.name==="Job")?.rule?.source).toBe("signer.title");
+ expect(first.fields.find(f=>f.name==="Notes")?.rule?.required).toBe(false);
+ const revised=first.fields.map(f=>f.name==="Service"?{...f,rule:{required:false,options:["New","Other"]}}:f);
+ const reopened=await inspectPdf(await exportEditedPdf(exported,revised,first.names));
+ expect(reopened.fields.find(f=>f.name==="Service")?.rule).toEqual({required:false,options:["New","Other"]});
+ expect(reopened.fields.find(f=>f.name==="Level")?.rule?.options).toEqual(["Basic","Premium"]);
+});
+it("retains incomplete choice fields as drafts but rejects duplicate options",async()=>{
+ const pdf=await PDFDocument.create();pdf.addPage([600,800]);const bytes=await pdf.save();
+ const values=[field({name:"Choice",kind:"radio",value:"",rule:{required:true,options:["",""]}})];
+ expect((await inspectPdf(await exportEditedPdf(bytes,values,[]))).fields[0].rule?.required).toBe(true);
+ await expect(exportEditedPdf(bytes,[{...values[0],rule:{required:true,options:["Same","Same"]}}],[])).rejects.toThrow("different");
+});
+it("replaces an existing unsigned signature widget with a local visible signature without leaving dangling annotations",async()=>{
+ const doc=await PDFDocument.create();doc.addPage([600,800]);
+ const initial=await exportEditedPdf(await doc.save(),[field({name:"Signature",kind:"signature",value:""})],[]);
+ const info=await inspectPdf(initial);
+ const signed=await exportEditedPdf(initial,info.fields.map(f=>({...f,value:"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN4gAAAAASUVORK5CYII="})),info.names);
+ const result=await PDFDocument.load(signed);
+ expect(result.getForm().getFields()).toHaveLength(0);
+ expect(result.getPages().every(p=>(p.node.Annots()?.asArray()||[]).every(a=>result.context.lookup(a)))).toBe(true);
+});

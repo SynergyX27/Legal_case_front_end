@@ -36,7 +36,7 @@
 .pdf-formatbar label { display: flex; align-items: center; gap: 6px; }
 .pdf-formatbar input[type="color"] { width: 27px; height: 24px; padding: 1px; border: 1px solid var(--pdf-border); border-radius: 4px; }
 .pdf-formatbar input[type="number"] { width: 48px; border: 1px solid var(--pdf-border); border-radius: 4px; padding: 2px 4px; }
-.pdf-work-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 156px minmax(0, 1fr) 255px; }
+.pdf-work-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 156px minmax(0, 1fr) 326px; }
 .pdf-work-body.no-inspector { grid-template-columns: 156px minmax(0, 1fr); }
 .pdf-thumbnails, .pdf-properties { overflow-y: auto; background: white; min-height: 0; }
 .pdf-thumbnails { border-right: 1px solid var(--pdf-border); padding: 12px 8px; }
@@ -66,7 +66,7 @@
 .pdf-work-feedback { background: white; padding: 6px 18px; font-size: 13px; border-top: 1px solid var(--pdf-border); }
 .pdf-studio-modern .pdf-dropzone { margin: auto; width: min(620px, 94%); }
 @media (max-width: 850px) {
-  .pdf-work-body { grid-template-columns: 90px minmax(0,1fr) 190px; }
+  .pdf-work-body { grid-template-columns: 90px minmax(0,1fr) 275px; }
   .pdf-work-body.no-inspector { grid-template-columns: 90px minmax(0,1fr); }
   .pdf-properties { padding: 10px; }
   .pdf-ribbon { padding: 4px; gap: 1px; }
@@ -76,7 +76,7 @@
   .pdf-work-header { padding: 6px; gap: 4px; flex-wrap: wrap; }
   .pdf-work-actions { gap: 4px; }
   .pdf-work-body, .pdf-work-body.no-inspector { grid-template-columns: 65px minmax(0,1fr); position: relative; }
-  .pdf-properties { position: absolute; right: 0; top: 0; bottom: 0; width: min(230px, 75%); z-index: 4; box-shadow: -3px 0 12px #0002; }
+  .pdf-properties { position: absolute; right: 0; top: 0; bottom: 0; width: min(326px, 85%); z-index: 4; box-shadow: -3px 0 12px #0002; }
   .pdf-work-canvas { padding: 12px 8px; }
   .pdf-formatbar { padding: 4px 8px; gap: 8px; }
   .pdf-formatbar > span { display: none; }
@@ -86,3 +86,9 @@
   .pdf-work-header, .pdf-ribbon, .pdf-formatbar, .pdf-thumbnails, .pdf-properties, .pdf-work-footer { display: none !important; }
 }
 .studio-pdf-pane > .pdf-studio-modern { height: 100%; }
+
+.pdf-properties .studio-field-options label {margin-bottom:0;}
+.pdf-properties .studio-field-options button:disabled{opacity:.4;cursor:not-allowed;}
+
+.pdf-field-summary{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1;min-width:0;overflow:hidden;text-overflow:ellipsis;}
+.pdf-field-summary small{font-size:.76em;opacity:.85;}

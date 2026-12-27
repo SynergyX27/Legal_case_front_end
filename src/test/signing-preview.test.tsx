@@ -60,3 +60,27 @@ it("requires initials and submits the signer-entered initials and name with cons
  fireEvent.click(screen.getByRole("button",{name:"Finish signing"}));
  await waitFor(()=>expect(signingFetch).toHaveBeenCalledWith(expect.anything(),"/complete",{name:"Jane Doe",initials:"JD",consent:true,signature:"data:image/png;base64,TEST"}));
 });
+
+it("allows multiple checkbox selections and preserves dropdown and radio choices in completion",async()=>{
+ const rect=info.fields[0].rect,fields=[...info.fields,
+  {name:"Extras",page:0,kind:"signerCheckbox",rect,rule:{required:true,label:"Select services",options:["Windows","Floors","Walls"]}},
+  {name:"Service",page:0,kind:"dropdown",rect,rule:{required:true,label:"Service level",options:["Basic","Premium"]}},
+  {name:"Plan",page:0,kind:"radio",rect,rule:{required:true,options:["Monthly","Weekly"]}},
+ ];
+ vi.mocked(signingFetch).mockImplementation(async(_access,suffix)=>{
+  if(suffix==="/complete")throw new Error("Test submission captured");
+  return suffix==="/pdf"?new Response(new Uint8Array([1,2,3])):new Response(JSON.stringify({...info,fields}));
+ });
+ render(<SigningPage/>);await waitFor(()=>expect(renderPage).toHaveBeenCalledTimes(1));await act(async()=>complete());
+ fireEvent.click(screen.getByRole("button",{name:"Create signature"}));fireEvent.click(screen.getByRole("button",{name:"Apply signature"}));
+ fireEvent.change(screen.getByLabelText("Full name"),{target:{value:"Jane Doe"}});
+ fireEvent.change(screen.getByLabelText("Service level"),{target:{value:"Premium"}});
+ fireEvent.click(screen.getByRole("radio",{name:"Weekly"}));
+ fireEvent.click(screen.getByRole("checkbox",{name:/I have reviewed/}));
+ expect(screen.getByRole("button",{name:"Finish signing"})).toBeDisabled();
+ fireEvent.click(screen.getByRole("checkbox",{name:"Windows"}));fireEvent.click(screen.getByRole("checkbox",{name:"Floors"}));
+ expect(screen.getByRole("checkbox",{name:"Windows"})).toBeChecked();
+ expect(screen.getByRole("checkbox",{name:"Floors"})).toBeChecked();
+ fireEvent.click(screen.getByRole("button",{name:"Finish signing"}));
+ await waitFor(()=>expect(signingFetch).toHaveBeenCalledWith(expect.anything(),"/complete",expect.objectContaining({values:{Extras:["Windows","Floors"],Service:"Premium",Plan:"Weekly"}})));
+});

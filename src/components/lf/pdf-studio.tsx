@@ -13,6 +13,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { clampRect, inspectPdf, signingKind, fieldKindLabel, type PdfFieldKind, type PdfRect, type PdfStudioField } from "@/lib/pdf-studio";
+import {StudioFieldProperties} from "./studio-field-properties";
+import {customField,defaultFieldRule,choiceField,type StudioFieldRules} from "@/lib/studio-field-rules";
 import { PdfSignatureDialog } from "./pdf-signature-dialog";
 
 GlobalWorkerOptions.workerSrc = workerUrl;
@@ -107,7 +109,8 @@ export function PdfStudio({ initialFile, startWithSignature, onExit }: { initial
   const [message, setMessage] = useState("");
   const [zoom, setZoom] = useState(100);
   const [marks, setMarks] = useState<PdfMark[]>([]);
-  const [redo, setRedo] = useState<PdfMark[]>([]);
+  type Snapshot={fields:PdfStudioField[];marks:PdfMark[];order:number[]};
+  const [history,setHistory]=useState<Snapshot[]>([]),[redo,setRedo]=useState<Snapshot[]>([]);
   const [selectedMark, setSelectedMark] = useState<string | null>(null);
   const [order, setOrder] = useState<number[]>([]);
   const [inspector, setInspector] = useState(true);
@@ -149,7 +152,7 @@ export function PdfStudio({ initialFile, startWithSignature, onExit }: { initial
       if (id !== loadId.current) { await loaded.destroy(); return; }
       setBytes(data); setDoc(loaded); setName(file.name.replace(/\.pdf$/i, "") + " - edited");
       setFields(info.fields); setNames(info.names); setRestricted(info.restricted || "");
-      setMarks([]); setRedo([]); setSelectedMark(null); setOrder(Array.from({ length: loaded.numPages }, (_, i) => i));
+      setMarks([]); setHistory([]); setRedo([]); setSelectedMark(null); setOrder(Array.from({ length: loaded.numPages }, (_, i) => i));
       setPage(1); setView(null); setSelected(null); setTool(signatureMode ? "signature" : "select"); setDirty(false); setReady(false); setZoom(100);
       dirtyRef.current = false;
       setMessage(signatureMode ? "Click the page to place a signature field." : "PDF opened. The original file remains unchanged.");
@@ -201,10 +204,15 @@ export function PdfStudio({ initialFile, startWithSignature, onExit }: { initial
     return () => { cancelled = true; rendering?.cancel(); };
   }, [doc, page]);
 
-  function changeField(id: string, patch: Partial<PdfStudioField>) {
+  function checkpoint(){setHistory(h=>[...h.slice(-99),{fields,marks,order}]);setRedo([]);}
+  function restoreSnapshot(snapshot:Snapshot){setFields(snapshot.fields);setMarks(snapshot.marks);setOrder(snapshot.order);setSelected(null);setSelectedMark(null);setDirty(true);setMessage("");}
+  function undoEdit(){const snapshot=history.at(-1);if(!snapshot)return;setRedo(h=>[...h,{fields,marks,order}]);setHistory(h=>h.slice(0,-1));restoreSnapshot(snapshot);}
+  function redoEdit(){const snapshot=redo.at(-1);if(!snapshot)return;setHistory(h=>[...h,{fields,marks,order}]);setRedo(h=>h.slice(0,-1));restoreSnapshot(snapshot);}
+  function changeField(id: string, patch: Partial<PdfStudioField>,record=true) {
+    if(record)checkpoint();
     setFields(old => {
       const field = old.find(f => f.id === id);
-      return old.map(f => f.id === id || (field?.existing && f.existing && f.name === field.name && "value" in patch)
+      return old.map(f => f.id === id || (field?.existing && f.existing && f.name === field.name && ("value" in patch||"rule" in patch))
         ? { ...f, ...patch } : f);
     });
     setDirty(true); setMessage("");
@@ -212,21 +220,22 @@ export function PdfStudio({ initialFile, startWithSignature, onExit }: { initial
   function place(e: ReactPointerEvent<HTMLDivElement>) {
     if (!view || (tool === "select" || isMark(tool)) || restricted || view.rotation !== 0 || !surface.current) return;
     const [x, y] = pointAt(e, surface.current, view);
-    const size = tool === "checkbox" ? { width: 22, height: 22 } : tool === "signature" ? { width: 190, height: 48 } : tool === "initials" ? {width:70,height:30}: { width: 160, height: 28 };
+    const size = tool === "checkbox" ? { width: 22, height: 22 } : tool === "signature" ? { width: 190, height: 48 } : tool === "initials" ? {width:70,height:30}: tool==="radio"||tool==="signerCheckbox"?{width:160,height:44}:{ width: 160, height: 28 };
     const id = crypto.randomUUID();
     let n = 1, label = "";
     const prefix = ({text:"Text",checkbox:"Checkbox",signature:"Signature",date:"DateSigned",name:"SignerName",initials:"Initials",signerText:"SignerText",signerCheckbox:"SignerCheckbox",dropdown:"Dropdown",radio:"Radio",company:"Company",jobTitle:"JobTitle"}[tool]);
     do { label = prefix + "_" + n++; } while ([...names, ...fields.map(f => f.name)].includes(label));
     const field: PdfStudioField = { id, name: label, kind: tool, page: page - 1, existing: false,
       rect: clampRect({ x: x - size.width / 2, y: y - size.height / 2, ...size }, boxFor(view)),
-      value: tool === "checkbox" ? false : "" };
-    setFields(old => [...old, field]); setSelected(id); setTool("select"); setDirty(true); setMessage("");
+      value: tool === "checkbox" ? false : "",...(customField(tool)?{rule:defaultFieldRule(tool)}:{}) };
+    checkpoint();
+    setFields(old => [...old, field]); setInspector(true); setSelected(id); setTool("select"); setDirty(true); setMessage("");
   }
   function startDrag(e: ReactPointerEvent<HTMLButtonElement>, f: PdfStudioField, resize = false) {
     e.stopPropagation(); setSelected(f.id); setTool("select");
     if (!view || !surface.current || f.existing || restricted || view.rotation !== 0) return;
     const [x, y] = pointAt(e, surface.current, view);
-    drag.current = { id: f.id, x, y, rect: f.rect, resize };
+    checkpoint(); drag.current = { id: f.id, x, y, rect: f.rect, resize };
     e.currentTarget.setPointerCapture(e.pointerId);
   }
   function moveDrag(e: ReactPointerEvent<HTMLButtonElement>) {
@@ -239,7 +248,7 @@ export function PdfStudio({ initialFile, startWithSignature, onExit }: { initial
       const height = Math.min(top - box.y, Math.max(12, d.rect.height - (y - d.y)));
       rect = { x: d.rect.x, y: top - height, width, height };
     } else rect = clampRect({ ...d.rect, x: d.rect.x + x - d.x, y: d.rect.y + y - d.y }, box);
-    changeField(d.id, { rect });
+    changeField(d.id, { rect },false);
   }
   async function output(save: boolean) {
     if (!bytes || busy || restricted || !name.trim()) return;
@@ -260,25 +269,27 @@ export function PdfStudio({ initialFile, startWithSignature, onExit }: { initial
     finally { setBusy(false); }
   }
 
-  async function prepareSigning(): Promise<File> {
+  async function prepareSigning(rules?:StudioFieldRules): Promise<File> {
     if (!bytes || restricted || !name.trim()) throw new Error("Open an editable PDF first.");
     if (!fields.some(f => f.kind === "signature" && !f.value)) throw new Error("Place at least one signature field first.");
-    const data = await exportWorkspacePdf(bytes, fields, names, marks, order);
+    const configured=fields.map(f=>customField(f.kind)&&rules&&Object.hasOwn(rules,f.name.trim())?{...f,rule:rules[f.name.trim()]}:f);
+    const data = await exportWorkspacePdf(bytes, configured, names, marks, order);
     return new File([new Uint8Array(data)], name.trim().replace(/\.pdf$/i, "").replace(/[\\/:*?"<>|]/g, "_") + ".pdf", {type:"application/pdf"});
   }
 
   function addMark(mark: PdfMark) {
-    setMarks(old => [...old, mark]); setRedo([]); setSelectedMark(mark.id);
+    checkpoint();setMarks(old => [...old, mark]); setSelectedMark(mark.id);setSelected(null);setInspector(true);
     setDirty(true); setMessage(""); setTool("select");
   }
   function updateMark(patch: Partial<PdfMark>) {
-    setMarks(old => old.map(m => m.id === selectedMark ? { ...m, ...patch } : m));
+    checkpoint();setMarks(old => old.map(m => m.id === selectedMark ? { ...m, ...patch } : m));
     setDirty(true); setMessage("");
   }
   function chooseTool(next: Tool) {
     setTool(next); setSelected(null); setSelectedMark(null); setError(""); setManage(false);
     if (next !== "select") setInspector(true);
-    if (next === "image") imageInput.current?.click();
+    if (next === "image"){setImageData("");imageInput.current?.click();}
+    if (next === "highlight") setColor("#ffdf42");
     if (next === "stamp") setValue("APPROVED");
     else if (next === "link") setValue("https://");
     else setValue("");
@@ -313,13 +324,13 @@ export function PdfStudio({ initialFile, startWithSignature, onExit }: { initial
     const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
     const rect = { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(1, Math.max(...xs)-Math.min(...xs)), height: Math.max(1, Math.max(...ys)-Math.min(...ys)) };
     stroke.current = { ...d, points: pts, rect };
-    setPreview({ id: "preview", page: page-1, kind: d.kind, rect, points: pts, color: tool === "highlight" ? "#ffdf42" : color, size: fontSize, value: "" });
+    setPreview({ id: "preview", page: page-1, kind: d.kind, rect, points: pts, color, size: fontSize, value: "" });
   }
   function finishStroke() {
     const d = stroke.current;
     if (d && d.points.length > 1) {
       addMark({ id: crypto.randomUUID(), page: page-1, kind: d.kind, rect: d.rect,
-        points: d.points, color: d.kind === "highlight" ? "#ffdf42" : color, size: fontSize, value: "" });
+        points: d.points, color, size: fontSize, value: "" });
     }
     stroke.current = null; setPreview(null);
   }
@@ -341,7 +352,7 @@ export function PdfStudio({ initialFile, startWithSignature, onExit }: { initial
     const dest = index + direction;
     if (dest < 0 || dest >= order.length) return;
     const next = [...order]; [next[index], next[dest]] = [next[dest], next[index]];
-    setOrder(next); setDirty(true);
+    checkpoint();setOrder(next); setDirty(true);
   }
   function renderMark(m: PdfMark, isPreview = false) {
     if (!view) return null;
@@ -354,7 +365,7 @@ export function PdfStudio({ initialFile, startWithSignature, onExit }: { initial
         e.stopPropagation();
         if (isPreview || tool !== "select" || restricted || !surface.current || view.rotation !== 0) return;
         const [x,y] = pointAt(e, surface.current, view);
-        markDrag.current = { mark: m, x, y };
+        checkpoint();markDrag.current = { mark: m, x, y };
         e.currentTarget.setPointerCapture(e.pointerId);
         setSelectedMark(m.id); setSelected(null); setInspector(true); setColor(m.color); setFontSize(m.size);
       }}
@@ -417,12 +428,8 @@ export function PdfStudio({ initialFile, startWithSignature, onExit }: { initial
     </div> : <>
       <div className="pdf-ribbon" role="toolbar" aria-label="PDF editing tools">
         <div className="pdf-ribbon-group">
-          <button title="Undo last annotation" disabled={!marks.length || !!restricted} onClick={() => {
-            const last = marks[marks.length-1]; setMarks(old => old.slice(0,-1)); setRedo(old => [...old,last]); setSelectedMark(null); setDirty(true);
-          }}><Undo2/><span>Undo</span></button>
-          <button title="Redo annotation" disabled={!redo.length || !!restricted} onClick={() => {
-            const last = redo[redo.length-1]; setMarks(old => [...old,last]); setRedo(old => old.slice(0,-1)); setDirty(true);
-          }}><Redo2/><span>Redo</span></button>
+          <button title="Undo last edit" disabled={!history.length || !!restricted} onClick={undoEdit}><Undo2/><span>Undo</span></button>
+          <button title="Redo edit" disabled={!redo.length || !!restricted} onClick={redoEdit}><Redo2/><span>Redo</span></button>
         </div>
         {tools.map(({ id, label, icon: Icon }) => <button key={id} className={tool === id ? "active" : ""}
           disabled={!!restricted || !ready || (id !== "select" && view?.rotation !== 0)}
@@ -468,10 +475,10 @@ export function PdfStudio({ initialFile, startWithSignature, onExit }: { initial
                 <button type="button" className="pdf-field-face" title={f.name}
                   onPointerDown={e => { if (tool === "select") { startDrag(e,f); setSelectedMark(null); setInspector(true); } }}
                   onPointerMove={moveDrag} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
-                  onClick={e => { e.stopPropagation(); setSelected(f.id); setSelectedMark(null); setTool("select"); }}>
+                  onClick={e => { e.stopPropagation(); setSelected(f.id); setSelectedMark(null); setTool("select");setInspector(true); }}>
                   {f.kind === "signature" && typeof f.value === "string" && f.value.startsWith("data:")
                     ? <img alt="Visible signature" src={f.value}/> : f.kind === "checkbox" ? (f.value ? "✓" : "")
-                    : (typeof f.value === "string" && f.value ? f.value : signingKind(f.kind) ? fieldKindLabel(f.kind) : f.name)}
+                    : (typeof f.value === "string" && f.value ? f.value : signingKind(f.kind) ? <span className="pdf-field-summary">{f.rule?.label?.trim()||fieldKindLabel(f.kind)}{(choiceField(f.kind)||f.kind==="signerCheckbox")&&!!f.rule?.options?.filter(v=>v.trim()).length&&<small>{f.rule.options.filter(v=>v.trim()).length} options{f.kind==="dropdown"?" ▾":""}</small>}</span> : f.name)}
                 </button>
                 {selected === f.id && !f.existing && !restricted && <button type="button" className="pdf-resize" aria-label="Resize field"
                   onPointerDown={e => startDrag(e, f, true)} onPointerMove={moveDrag}
@@ -493,28 +500,36 @@ export function PdfStudio({ initialFile, startWithSignature, onExit }: { initial
           </div>}
           {activeMark && <div className="pdf-prop-section"><strong>Selected annotation</strong>
             {["label","stamp","link","note"].includes(activeMark.kind) && <label>Content<textarea value={activeMark.value} onChange={e => updateMark({value:e.target.value})}/></label>}
+            {activeMark.kind==="image"&&<label>Replace image<Input type="file" accept="image/png,image/jpeg" onChange={e=>{const f=e.target.files?.[0];if(!f)return;if(!["image/png","image/jpeg"].includes(f.type)||f.size>5*1024*1024){setError("Choose a PNG or JPEG under 5 MB.");return;}const id=activeMark.id,reader=new FileReader();reader.onload=()=>{checkpoint();setMarks(old=>old.map(m=>m.id===id?{...m,value:String(reader.result)}:m));setDirty(true);};reader.readAsDataURL(f);}}/></label>}
             <label>Width (pt)<Input type="number" min={12} value={Math.round(activeMark.rect.width)} disabled={["draw","line","highlight"].includes(activeMark.kind)}
               onChange={e => { if (view) updateMark({rect:clampRect({...activeMark.rect,width:Number(e.target.value)||12},boxFor(view))}); }}/></label>
             <label>Height (pt)<Input type="number" min={12} value={Math.round(activeMark.rect.height)} disabled={["draw","line","highlight"].includes(activeMark.kind)}
               onChange={e => { if (view) updateMark({rect:clampRect({...activeMark.rect,height:Number(e.target.value)||12},boxFor(view))}); }}/></label>
-            <Button variant="outline" onClick={() => { setMarks(old => old.filter(m=>m.id!==selectedMark)); setSelectedMark(null); setDirty(true); }}><Trash2 size={16}/> Remove annotation</Button>
+            <Button variant="outline" onClick={() => { checkpoint();setMarks(old => old.filter(m=>m.id!==selectedMark)); setSelectedMark(null); setDirty(true); }}><Trash2 size={16}/> Remove annotation</Button>
           </div>}
           {current && <div className="pdf-prop-section"><strong>Selected field</strong>
             <label>Field name<Input value={current.name} disabled={current.existing || !!restricted}
               onChange={e => changeField(current.id, { name: e.target.value })}/></label>
             {current.kind === "text" && <label>Text value<Input value={String(current.value)} disabled={current.readOnly || !!restricted}
               onChange={e => changeField(current.id, { value: e.target.value })}/></label>}
-            {current.kind === "checkbox" && <label><input type="checkbox" checked={current.value === true} disabled={current.readOnly || !!restricted}
-              onChange={e => changeField(current.id, { value: e.target.checked })}/> Checked</label>}
-            {signingKind(current.kind)&&current.kind!=="signature"&&<p className="text-xs text-muted-foreground">{fieldKindLabel(current.kind)} will be filled during online signing. Configure choices, required status and automatic population in Send for signature.</p>}
-            {current.kind === "signature" && <Button variant="outline" disabled={current.readOnly || !!restricted} onClick={() => setSignatureOpen(true)}><PenLine size={16}/> Type or draw signature</Button>}
+            {current.kind === "checkbox" && <><label><input type="checkbox" checked={current.value === true} disabled={current.readOnly || !!restricted}
+              onChange={e => changeField(current.id, { value: e.target.checked })}/> Checked</label><p>Regular PDF checkbox (checked or unchecked). For choices that recipients select while signing, use Signer checkbox.</p></>}
+            <p className="text-xs text-muted-foreground">{fieldKindLabel(current.kind)}{current.existing?" · Existing PDF field":""}</p>
+            {!current.existing&&view&&<div className="grid grid-cols-2 gap-2">
+              <label>Width (pt)<Input type="number" min={12} value={Math.round(current.rect.width)} disabled={!!restricted} onChange={e=>changeField(current.id,{rect:clampRect({...current.rect,width:Number(e.target.value)||12},boxFor(view))})}/></label>
+              <label>Height (pt)<Input type="number" min={12} value={Math.round(current.rect.height)} disabled={!!restricted} onChange={e=>changeField(current.id,{rect:clampRect({...current.rect,height:Number(e.target.value)||12},boxFor(view))})}/></label>
+            </div>}
+            {customField(current.kind)&&<><StudioFieldProperties kind={current.kind} rule={current.rule} disabled={current.readOnly||!!restricted} onChange={rule=>changeField(current.id,{rule})}/>
+              {(current.rule?.options||[]).some(v=>v.trim())&&<div className="rounded-md border p-2 space-y-1"><strong className="text-xs">Recipient preview</strong>{current.kind==="dropdown"?<select aria-label="Dropdown preview" className="w-full rounded border bg-background p-1" disabled><option>Select an option</option>{current.rule?.options?.filter(v=>v.trim()).map((v,i)=><option key={i}>{v}</option>)}</select>:current.rule?.options?.filter(v=>v.trim()).map((v,i)=><div key={i} className="flex gap-2 items-center text-xs"><input disabled type={current.kind==="radio"?"radio":"checkbox"}/>{v}</div>)}</div>}</>}
+            {signingKind(current.kind)&&current.kind!=="signature"&&!customField(current.kind)&&<p className="text-xs text-muted-foreground">Automatically filled during online signing. Required when assigned to a recipient.</p>}
+            {current.kind === "signature" && <Button variant="outline" disabled={current.readOnly || !!restricted} onClick={() => setSignatureOpen(true)}><PenLine size={16}/> Type, draw or upload</Button>}
             {current.kind === "signature" && current.value && !current.readOnly && !restricted && <Button variant="outline" onClick={() => changeField(current.id, {value:""})}>Clear signature</Button>}
             {!current.existing && <Button variant="outline" onClick={() => {
-              setFields(old => old.filter(f => f.id !== current.id)); setSelected(null); setDirty(true);
+              checkpoint();setFields(old => old.filter(f => f.id !== current.id)); setSelected(null); setDirty(true);
             }}><Trash2 size={16}/> Remove field</Button>}
           </div>}
           {!activeMark && !current && <div className="pdf-prop-section"><strong>Field tools</strong>
-            <p>Place signature, date, signer name and initials fields for recipients. Text and Checkbox are regular PDF fields.</p></div>}
+            <p>Choose a tool, then click the document. Select any placed field to edit its options here. Text field and Checkbox are regular PDF form fields; Signer checkbox supports confirmations and multiple choices.</p></div>}
           <div className="pdf-prop-section"><strong>Export</strong><p>Exports a new PDF copy. Visible signatures are not certificate-backed digital signatures.</p></div>
         </aside>}
       </div>
@@ -529,7 +544,7 @@ export function PdfStudio({ initialFile, startWithSignature, onExit }: { initial
     {(error || message || busy) && <div className="pdf-work-feedback" aria-live="polite">
       {busy && <p>Processing PDF…</p>}{error && <p role="alert" className="studio-error">{error}</p>}{message && <p>{message}</p>}
     </div>}
-    {SIGNING_SEND_ENABLED && workspaceId && <SendSigningDialog open={sendOpen} onClose={() => setSendOpen(false)} title={name} prepare={prepareSigning} hasSignature={fields.some(f => f.kind === "signature" && !f.value)} workspaceId={workspaceId} signatureFields={fields.filter(f => signingKind(f.kind) && !f.value && !f.readOnly).map(f => ({name:f.name.trim(),page:order.indexOf(f.page)+1,kind:f.kind as import("@/lib/pdf-studio").SigningFieldKind}))} onSent={()=>setDirty(false)}/>}
+    {SIGNING_SEND_ENABLED && workspaceId && <SendSigningDialog open={sendOpen} onClose={() => setSendOpen(false)} title={name} prepare={prepareSigning} hasSignature={fields.some(f => f.kind === "signature" && !f.value)} workspaceId={workspaceId} signatureFields={fields.filter(f => signingKind(f.kind) && !f.value && !f.readOnly).map(f => ({name:f.name.trim(),page:order.indexOf(f.page)+1,kind:f.kind as import("@/lib/pdf-studio").SigningFieldKind,rule:f.rule}))} onSent={rules=>{if(rules)setFields(old=>old.map(f=>Object.hasOwn(rules,f.name.trim())?{...f,rule:rules[f.name.trim()]}:f));setDirty(false);}}/>}
     <PdfSignatureDialog open={signatureOpen} onClose={() => setSignatureOpen(false)} onApply={image => {
       if (current?.kind === "signature") changeField(current.id, { value: image });
       setSignatureOpen(false);

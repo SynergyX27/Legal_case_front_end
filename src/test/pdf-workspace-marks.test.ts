@@ -26,3 +26,24 @@ describe("PDF workspace export", () => {
     expect(safeLink("https://example.com")).toBe("https://example.com/");
   });
 });
+
+it("exports every annotation tool, page order, and a placed signing field without damaged widgets",async()=>{
+ const doc=await PDFDocument.create();doc.addPage([600,800]);doc.addPage([500,700]);
+ const bytes=await doc.save(), rect={x:40,y:100,width:220,height:50};
+ const image="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN4gAAAAASUVORK5CYII=";
+ const marks:PdfMark[]=[
+ {id:"text",kind:"label",page:0,rect,color:"#123456",size:12,value:"Added text"},
+ {id:"draw",kind:"draw",page:0,rect,color:"#123456",size:8,value:"",points:[{x:50,y:130},{x:90,y:140},{x:100,y:120}]},
+ {id:"line",kind:"line",page:0,rect,color:"#123456",size:8,value:"",points:[{x:50,y:130},{x:90,y:140}]},
+ {id:"highlight",kind:"highlight",page:1,rect,color:"#ffdf42",size:12,value:""},
+ {id:"image",kind:"image",page:1,rect,color:"#123456",size:12,value:image},
+ {id:"stamp",kind:"stamp",page:1,rect,color:"#123456",size:12,value:"APPROVED"},
+ {id:"link",kind:"link",page:1,rect,color:"#123456",size:12,value:"https://example.com"},
+ {id:"note",kind:"note",page:1,rect,color:"#123456",size:12,value:"Remember to sign"},
+ ];
+ const data=await exportWorkspacePdf(bytes,[{id:"sig",name:"Sig",kind:"signature",page:0,rect,value:"",existing:false}],[],marks,[1,0]);
+ const result=await PDFDocument.load(data);
+ expect(result.getPage(0).getWidth()).toBe(500);
+ expect(result.getForm().getSignature("Sig")).toBeTruthy();
+ expect(result.getPages().every(p=>(p.node.Annots()?.asArray()||[]).every(a=>result.context.lookup(a)))).toBe(true);
+});

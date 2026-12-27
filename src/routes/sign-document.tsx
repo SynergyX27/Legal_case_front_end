@@ -5,6 +5,7 @@ import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { PdfSignatureDialog } from "@/components/lf/pdf-signature-dialog";
 import { signingFetch, type SigningAccess, type SigningInfo } from "@/lib/signing-client";
 import { Button } from "@/components/ui/button";
+import {fieldDisplayName,hasFieldValue,multiCheckbox,type StudioFieldValue} from "@/lib/studio-field-rules";
 import {customField} from "@/lib/studio-workspaces";
 import {StudioComments,type StudioComment} from "@/components/lf/studio-comments";
 import { Input } from "@/components/ui/input";
@@ -19,7 +20,7 @@ export function SigningPage() {
     const multi=new URLSearchParams(window.location.search).get("multi")==="1";
     return /^[a-f0-9]{64}$/.test(token)?{token,multi}:id && /^[a-f0-9-]{36}$/i.test(id)?{id,multi}:null;
   });
-  const [values,setValues]=useState<Record<string,string|boolean>>({});
+  const [values,setValues]=useState<Record<string,StudioFieldValue>>({});
   const [refresh,setRefresh]=useState(0),[draftNotice,setDraftNotice]=useState(""),[commentsOpen,setCommentsOpen]=useState(false);
   const restored=useRef(false), fieldRefs=useRef<Record<string,HTMLElement|null>>({});
   const [info,setInfo]=useState<SigningInfo|null>(null), [doc,setDoc]=useState<PDFDocumentProxy|null>(null);
@@ -37,8 +38,8 @@ export function SigningPage() {
   const loadComments=useCallback(async()=>{if(!access)return [];return (await (await signingFetch(access,"/comments")).json()).comments as StudioComment[];},[access]);
   const postComment=useCallback(async(message:string)=>{if(!access)return [];return (await (await signingFetch(access,"/comments",{message})).json()).comments as StudioComment[];},[access]);
   const allCustom=Array.from(new Map((info?.fields||[]).filter(f=>customField(f.kind)).map(f=>[f.name,f])).values());
-  const valueFor=(f:typeof allCustom[number])=>f.prefill??values[f.name]??(f.kind==="signerCheckbox"?false:"");
-  const missing=allCustom.filter(f=>f.rule?.required!==false&&(f.kind==="signerCheckbox"?valueFor(f)!==true:!String(valueFor(f)).trim()));
+  const valueFor=(f:typeof allCustom[number])=>f.prefill??values[f.name]??(multiCheckbox(f.kind,f.rule)?[]:f.kind==="signerCheckbox"?false:"");
+  const missing=allCustom.filter(f=>f.rule?.required!==false&&!hasFieldValue(f.kind,f.rule,valueFor(f)));
   const nextField=()=>{const field=(info?.fields||[]).find(f=>(f.kind??"signature")==="signature"&&!hasMark||f.kind==="name"&&!name.trim()||f.kind==="initials"&&!initials.trim()||missing.some(v=>v.name===f.name));if(!field)return;setPage(field.page+1);if((field.kind??"signature")==="signature")setDialog(true);else if(field.kind==="name")nameInput.current?.focus();else if(field.kind==="initials")initialsInput.current?.focus();else fieldRefs.current[field.name]?.focus();};
   useEffect(()=>{
     let cancelled=false; let loaded:PDFDocumentProxy|undefined;
@@ -142,7 +143,7 @@ export function SigningPage() {
               className="absolute flex items-center justify-center overflow-hidden border-2 border-teal-600 bg-teal-50/90 text-xs font-semibold text-teal-900"
               style={{left:Math.min(x1,x2)/view.width*100+"%",top:Math.min(y1,y2)/view.height*100+"%",
                 width:Math.abs(x2-x1)/view.width*100+"%",height:Math.abs(y2-y1)/view.height*100+"%"}}>
-              {kind==="date"?"Date signed (UTC)":kind==="name"?name||"Signer name":kind==="initials"?initials||"Enter initials":customField(kind)?String(valueFor(f)||f.name):signature?<img src={signature} alt="Signature preview" className="max-h-full max-w-full"/>:typedSignature||"Click to sign"}
+              {kind==="date"?"Date signed (UTC)":kind==="name"?name||"Signer name":kind==="initials"?initials||"Enter initials":customField(kind)?(hasFieldValue(f.kind,f.rule,valueFor(f))?(Array.isArray(valueFor(f))?(valueFor(f) as string[]).join(", "):f.kind==="signerCheckbox"?"Yes":String(valueFor(f))):fieldDisplayName(f)):signature?<img src={signature} alt="Signature preview" className="max-h-full max-w-full"/>:typedSignature||"Click to sign"}
             </button>;
           })}
         </div>
@@ -154,11 +155,11 @@ export function SigningPage() {
         <Button variant="outline" disabled={!view || !!renderError} onClick={()=>setDialog(true)}>{hasMark?"Change signature":"Create signature"}</Button>
         <label className="grid gap-1 text-sm">Full name<Input ref={nameInput} value={name} maxLength={120} onChange={e=>setName(e.target.value)}/></label>
         {needsInitials&&<label className="grid gap-1 text-sm">Initials<Input ref={initialsInput} required maxLength={12} value={initials} onChange={e=>setInitials(e.target.value)} placeholder="e.g. JD"/></label>}
-        {allCustom.map(f=><div key={f.name} className="space-y-1 rounded-md border p-3 text-sm"><label className="font-medium">{f.name} {f.rule?.required===false?"(optional)":"*"}</label>
-          {f.kind==="signerCheckbox"?<label className="flex gap-2 items-center"><input ref={el=>{fieldRefs.current[f.name]=el;}} type="checkbox" checked={valueFor(f)===true} onChange={e=>setValues(v=>({...v,[f.name]:e.target.checked}))}/> Confirm</label>:
-          f.kind==="dropdown"?<select ref={el=>{fieldRefs.current[f.name]=el;}} aria-label={f.name} className="block w-full rounded-md border p-2" value={String(valueFor(f))} onChange={e=>setValues(v=>({...v,[f.name]:e.target.value}))}><option value="">Choose</option>{f.rule?.options?.map(o=><option key={o}>{o}</option>)}</select>:
+        {allCustom.map(f=><div key={f.name} className="space-y-1 rounded-md border p-3 text-sm"><label className="font-medium">{fieldDisplayName(f)} {f.rule?.required===false?"(optional)":"*"}</label>
+          {multiCheckbox(f.kind,f.rule)?<div className="space-y-2">{f.rule?.options?.map((o,i)=><label key={o} className="flex gap-2 items-center"><input ref={i===0?el=>{fieldRefs.current[f.name]=el;}:undefined} type="checkbox" checked={Array.isArray(valueFor(f))&&(valueFor(f) as string[]).includes(o)} onChange={e=>{const prior=Array.isArray(valueFor(f))?valueFor(f) as string[]:[];setValues(v=>({...v,[f.name]:e.target.checked?[...prior,o]:prior.filter(v=>v!==o)}));}}/>{o}</label>)}</div>:f.kind==="signerCheckbox"?<label className="flex gap-2 items-center"><input ref={el=>{fieldRefs.current[f.name]=el;}} type="checkbox" checked={valueFor(f)===true} onChange={e=>setValues(v=>({...v,[f.name]:e.target.checked}))}/> {f.rule?.label||"Confirm"}</label>:
+          f.kind==="dropdown"?<select ref={el=>{fieldRefs.current[f.name]=el;}} aria-label={fieldDisplayName(f)} className="block w-full rounded-md border p-2" value={String(valueFor(f))} onChange={e=>setValues(v=>({...v,[f.name]:e.target.value}))}><option value="">Choose</option>{f.rule?.options?.map(o=><option key={o}>{o}</option>)}</select>:
           f.kind==="radio"?<div>{f.rule?.options?.map((o,i)=><label key={o} className="flex gap-2 py-1"><input ref={i===0?el=>{fieldRefs.current[f.name]=el;}:undefined} name={f.name} type="radio" checked={valueFor(f)===o} onChange={()=>setValues(v=>({...v,[f.name]:o}))}/>{o}</label>)}{f.rule?.required===false&&<Button variant="ghost" size="sm" onClick={()=>setValues(v=>({...v,[f.name]:""}))}>Clear choice</Button>}</div>:
-          <Input aria-label={f.name} ref={el=>{fieldRefs.current[f.name]=el;}} value={String(valueFor(f))} readOnly={f.prefill!==undefined} maxLength={300} onChange={e=>setValues(v=>({...v,[f.name]:e.target.value}))}/>}
+          <Input aria-label={fieldDisplayName(f)} ref={el=>{fieldRefs.current[f.name]=el;}} value={String(valueFor(f))} readOnly={f.prefill!==undefined} maxLength={300} onChange={e=>setValues(v=>({...v,[f.name]:e.target.value}))}/>}
         </div>)}
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>
           I have reviewed this document and consent to sign it electronically.</label>

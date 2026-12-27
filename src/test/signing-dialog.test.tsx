@@ -82,3 +82,25 @@ it("resets the case for a new send and supports standalone agreements",async()=>
   const call=vi.mocked(api).mock.calls.find(([path])=>path==="/document-studio/send")!;
   expect(JSON.parse(String((call[1]?.body as FormData).get("request"))).caseId).toBeNull();
 });
+
+it("inherits configured options, required status and field sources from the PDF editor",async()=>{
+ const prepare=vi.fn(async()=>new File(["pdf"],"Agreement.pdf",{type:"application/pdf"}));
+ render(<SendSigningDialog open onClose={()=>{}} title="Choice agreement" workspaceId="workspace" hasSignature prepare={prepare}
+  signatureFields={[
+   {name:"Signature",page:1,kind:"signature"},
+   {name:"Service",page:1,kind:"dropdown",rule:{required:true,label:"Service type",options:["Lawn","Cleanup"]}},
+   {name:"Extras",page:1,kind:"signerCheckbox",rule:{required:false,options:["Windows","Floors"]}},
+   {name:"Company",page:1,kind:"company",rule:{required:true,source:"client.company"}}
+  ]}/>);
+ await screen.findByRole("option",{name:/Owner · Business Owner/});
+ expect(screen.getAllByLabelText("Option 1").map(v=>(v as HTMLInputElement).value)).toEqual(["Lawn","Windows"]);
+ expect(screen.getByLabelText("Checkbox type")).toHaveValue("multiple");
+ expect(screen.getByLabelText("Automatically populate from")).toHaveValue("client.company");
+ fireEvent.change(screen.getByLabelText("Select account"),{target:{value:"owner"}});
+ fireEvent.click(screen.getByRole("button",{name:"Send to 1 signer(s)"}));
+ await waitFor(()=>expect(api).toHaveBeenCalledWith("/document-studio/send",expect.anything()));
+ const call=vi.mocked(api).mock.calls.find(([path])=>path==="/document-studio/send")!;
+ const data=JSON.parse(String((call[1]?.body as FormData).get("request")));
+ expect(data.fieldRules).toEqual({Service:{required:true,label:"Service type",options:["Lawn","Cleanup"]},Extras:{required:false,options:["Windows","Floors"]},Company:{required:true,source:"client.company"}});
+ expect(prepare).toHaveBeenCalledWith(data.fieldRules);
+});

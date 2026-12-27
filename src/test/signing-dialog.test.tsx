@@ -6,7 +6,7 @@ import { api } from "../lib/api";
 vi.mock("../lib/api",()=>({api:vi.fn()}));
 beforeEach(()=>{
   vi.mocked(api).mockReset().mockImplementation(async path=>path.endsWith("/options")?
-    {users:[{id:"owner",name:"Business Owner",email:"owner@example.com",role:"owner"}],clients:[],cases:[]}:
+    {users:[{id:"owner",name:"Business Owner",email:"owner@example.com",role:"owner"}],clients:[{id:"c",name:"Example Client"}],cases:[{id:"case1",number:"CASE-001",clientId:"c"},{id:"case2",number:"CASE-002",clientId:"c"}]}:
     {id:"request",sent:2,failed:0});
 });
 function Workspace({hasSignature}:{hasSignature:boolean}){
@@ -23,6 +23,9 @@ it("assigns two independently identified recipients to fields and submits ordere
   fireEvent.click(screen.getByRole("button",{name:"Send for signature"}));
   expect(screen.getByRole("dialog").className).toContain("studio-dialog-content");
   await screen.findByRole("option",{name:/Owner · Business Owner/});
+  fireEvent.change(screen.getByLabelText("Find case"),{target:{value:"CASE-002"}});
+  expect(screen.queryByRole("option",{name:/CASE-001/})).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Related case (optional)"),{target:{value:"case2"}});
   fireEvent.change(screen.getByLabelText("Select account"),{target:{value:"owner"}});
   fireEvent.click(screen.getByRole("button",{name:"Add signer"}));
   fireEvent.change(screen.getAllByLabelText("Recipient type")[1],{target:{value:"email"}});
@@ -33,7 +36,7 @@ it("assigns two independently identified recipients to fields and submits ordere
   fireEvent.click(screen.getByRole("button",{name:"Send to 2 signer(s)"}));
   await waitFor(()=>expect(api).toHaveBeenCalledWith("/document-studio/send",expect.anything()));
   const call=vi.mocked(api).mock.calls.find(([path])=>path==="/document-studio/send")!;
-  expect(JSON.parse(String((call[1]?.body as FormData).get("request")))).toEqual({workspaceId:"workspace",title:"Agreement",ordered:true,expirationDays:7,reminderDays:0,notifyNext:true,notifyComplete:true,emailSubject:"",emailMessage:"",signers:[{userId:"owner",fields:["Owner signature"]},{email:"client@example.com",fields:["Client signature"]}]});
+  expect(JSON.parse(String((call[1]?.body as FormData).get("request")))).toEqual({workspaceId:"workspace",title:"Agreement",caseId:"case2",ordered:true,expirationDays:7,reminderDays:0,notifyNext:true,notifyComplete:true,emailSubject:"",emailMessage:"",signers:[{userId:"owner",fields:["Owner signature"]},{email:"client@example.com",fields:["Client signature"]}]});
   expect(await screen.findByRole("status")).toHaveTextContent("2 link(s) sent");
 });
 it("requires an unsigned signature field",async()=>{
@@ -47,6 +50,7 @@ it("saves reusable role-based templates without requiring recipient identities o
   render(<Workspace hasSignature/>);
   fireEvent.click(screen.getByRole("button",{name:"Send for signature"}));
   await screen.findByRole("option",{name:/Owner · Business Owner/});
+  fireEvent.change(screen.getByLabelText("Related case (optional)"),{target:{value:"case1"}});
   fireEvent.change(screen.getByLabelText("Role label (for templates)"),{target:{value:"Client"}});
   fireEvent.change(screen.getByLabelText("Expires after (days)"),{target:{value:"14"}});
   fireEvent.change(screen.getByLabelText("Automatic reminders"),{target:{value:"3"}});
@@ -58,6 +62,23 @@ it("saves reusable role-based templates without requiring recipient identities o
   const call=vi.mocked(api).mock.calls.find(([path])=>path==="/document-studio/templates")!;
   const data=JSON.parse(String((call[1]?.body as FormData).get("request")));
   expect(data).toMatchObject({name:"Service agreement",expirationDays:14,reminderDays:3,emailSubject:"Please review",roles:[{name:"Client",fields:["Owner signature","Client signature"]}]});
+  expect(data).not.toHaveProperty("caseId");
   expect(api).not.toHaveBeenCalledWith("/document-studio/send",expect.anything());
   expect(await screen.findByRole("status")).toHaveTextContent("Template saved");
+});
+
+it("resets the case for a new send and supports standalone agreements",async()=>{
+  render(<Workspace hasSignature/>);
+  fireEvent.click(screen.getByRole("button",{name:"Send for signature"}));
+  await screen.findByRole("option",{name:/CASE-001/});
+  fireEvent.change(screen.getByLabelText("Related case (optional)"),{target:{value:"case1"}});
+  fireEvent.click(screen.getByRole("button",{name:/^Close$/}));
+  fireEvent.click(screen.getByRole("button",{name:"Send for signature"}));
+  await screen.findByRole("option",{name:/CASE-002/});
+  expect(screen.getByLabelText("Related case (optional)")).toHaveValue("");
+  fireEvent.change(screen.getByLabelText("Select account"),{target:{value:"owner"}});
+  fireEvent.click(screen.getByRole("button",{name:"Send to 1 signer(s)"}));
+  await waitFor(()=>expect(api).toHaveBeenCalledWith("/document-studio/send",expect.anything()));
+  const call=vi.mocked(api).mock.calls.find(([path])=>path==="/document-studio/send")!;
+  expect(JSON.parse(String((call[1]?.body as FormData).get("request"))).caseId).toBeNull();
 });

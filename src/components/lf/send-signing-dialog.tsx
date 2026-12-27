@@ -3,7 +3,7 @@ import { useEffect,useState } from "react";
 import { Dialog,DialogHeader,DialogTitle,DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ArrowDown,ArrowUp,Plus,Trash2,Users,Save,Mail,FileSignature } from "lucide-react";
+import { ArrowDown,ArrowUp,Plus,Trash2,Users,Save,Mail,FileSignature,BriefcaseBusiness } from "lucide-react";
 import { api } from "@/lib/api";
 import { studioBase,defaultStudioSettings,type StudioOptions,type StudioField,type StudioSettings,type StudioTemplateDetail } from "@/lib/studio-workspaces";
 import { fieldKindLabel } from "@/lib/pdf-studio";
@@ -15,6 +15,8 @@ export function SendSigningDialog({open,onClose,title,prepare,hasSignature,works
   const [recipients,setRecipients]=useState<Recipient[]>(()=>[newRecipient("Signer 1")]);
   const [assignment,setAssignment]=useState<Record<string,string>>({});
   const [settings,setSettings]=useState<StudioSettings>(defaultStudioSettings),[users,setUsers]=useState<StudioOptions["users"]>([]);
+  const [cases,setCases]=useState<(StudioOptions["cases"][number]&{clientName?:string})[]>([]);
+  const [caseId,setCaseId]=useState(""),[caseSearch,setCaseSearch]=useState("");
   const [busy,setBusy]=useState(false),[loading,setLoading]=useState(false),[notice,setNotice]=useState(""),[sent,setSent]=useState(false);
   const [templateName,setTemplateName]=useState(""),[savingTemplate,setSavingTemplate]=useState(false),[templateSaved,setTemplateSaved]=useState(false),[error,setError]=useState(false);
   const fields=Array.from(new Map(signatureFields.map(f=>[f.name,f])).values());
@@ -25,23 +27,31 @@ export function SendSigningDialog({open,onClose,title,prepare,hasSignature,works
     setRecipients(people);setAssignment(Object.fromEntries(roles.flatMap((r,i)=>r.fields.map(f=>[f,people[i].key]))));
     setSettings({...defaultStudioSettings,...template?.settings});setSent(false);setNotice("");setError(false);setLoading(true);
     setTemplateName("");setSavingTemplate(false);setTemplateSaved(false);
-    api<StudioOptions>(studioBase+"/options").then(r=>{if(current)setUsers(r.users);}).catch(e=>{if(current){setNotice(e.message);setError(true);}}).finally(()=>{if(current)setLoading(false);});
+    setCaseId("");setCaseSearch("");setCases([]);setUsers([]);
+    api<StudioOptions>(studioBase+"/options").then(r=>{if(current){
+      setUsers(r.users);
+      const clients=new Map(r.clients.map(c=>[c.id,c.name]));
+      setCases(r.cases.map(c=>({...c,clientName:clients.get(c.clientId)})));
+    }}).catch(e=>{if(current){setNotice(e.message);setError(true);}}).finally(()=>{if(current)setLoading(false);});
     return ()=>{current=false;};
   },[open,template]);
+  const selectedCase=cases.find(c=>c.id===caseId);
+  const caseMatches=cases.filter(c=>c.id!==caseId&&[c.number,c.clientName].some(v=>v?.toLowerCase().includes(caseSearch.trim().toLowerCase())));
+  const visibleCases=[...(selectedCase?[selectedCase]:[]),...caseMatches].slice(0,200);
   const assigned=(f:StudioField)=>assignment[f.name]||(recipients.length===1?recipients[0].key:"");
   const patch=(v:Partial<StudioSettings>)=>{setSettings(s=>({...s,...v}));setTemplateSaved(false);};
   function update(k:string,v:Partial<Recipient>){setRecipients(prev=>prev.map(r=>r.key===k?{...r,...v}:r));if(v.role!==undefined)setTemplateSaved(false);}
   function move(i:number,offset:number){setRecipients(old=>{const next=[...old];[next[i],next[i+offset]]=[next[i+offset],next[i]];return next;});setTemplateSaved(false);}
   const fieldsValid=hasSignature&&fields.length>0&&fields.every(f=>recipients.some(r=>r.key===assigned(f)))&&recipients.every(r=>fields.some(f=>assigned(f)===r.key&&(f.kind??"signature")==="signature"));
   const settingsValid=Number.isInteger(settings.expirationDays)&&settings.expirationDays>=1&&settings.expirationDays<=90&&Number.isInteger(settings.reminderDays)&&settings.reminderDays>=0&&settings.reminderDays<=30;
-  const valid=fieldsValid&&settingsValid&&recipients.every(r=>r.type==="account"?!!r.userId:/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r.email.trim()));
+  const valid=!loading&&(!caseId||!!selectedCase)&&fieldsValid&&settingsValid&&recipients.every(r=>r.type==="account"?!!r.userId:/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r.email.trim()));
   const rolesValid=recipients.every(r=>r.role.trim())&&new Set(recipients.map(r=>r.role.trim().toLowerCase())).size===recipients.length;
   async function send(e:React.FormEvent){
     e.preventDefault();if(!valid||busy||sent)return;
     setBusy(true);setNotice("");setError(false);
     try{
       const file=await prepare();const form=new FormData();form.append("file",file);
-      form.append("request",JSON.stringify({workspaceId,title:title.trim(),...settings,signers:recipients.map(r=>({
+      form.append("request",JSON.stringify({workspaceId,title:title.trim(),caseId:caseId||null,...settings,signers:recipients.map(r=>({
         ...(r.type==="account"?{userId:r.userId}:{email:r.email.trim(),...(r.name.trim()?{name:r.name.trim()}:{})}),fields:fields.filter(f=>assigned(f)===r.key).map(f=>f.name)
       }))}));
       const result=await api<{id:string;sent:number;failed:number}>(studioBase+"/send",{method:"POST",body:form});
@@ -66,6 +76,13 @@ export function SendSigningDialog({open,onClose,title,prepare,hasSignature,works
       <DialogHeader><DialogTitle>{template?"Send from template":"Send for signatures"}</DialogTitle></DialogHeader>
       <form onSubmit={e=>void send(e)} className="space-y-5">
         <div className="rounded-xl bg-muted/40 p-3"><div className="text-xs text-muted-foreground">Document</div><div className="font-medium">{title}</div>{template&&<p className="text-xs text-muted-foreground mt-1">Template: {template.name}</p>}</div>
+        <fieldset disabled={busy||sent||loading} className="space-y-3 rounded-xl border p-4">
+          <h3 className="flex items-center gap-2 font-semibold"><BriefcaseBusiness size={17}/> Agreement details</h3>
+          <label className="grid gap-1 text-sm font-medium">Find case<Input placeholder="Search case number or client" value={caseSearch} onChange={e=>setCaseSearch(e.target.value)}/></label>
+          <label className="grid gap-1 text-sm font-medium">Related case (optional)<select className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={caseId} onChange={e=>setCaseId(e.target.value)}><option value="">{loading?"Loading cases…":"No case (standalone agreement)"}</option>{visibleCases.map(c=><option key={c.id} value={c.id}>{c.number}{c.clientName?" · "+c.clientName:""}</option>)}</select></label>
+          {caseSearch.trim()&&!caseMatches.length&&!selectedCase&&<p className="text-xs text-muted-foreground">No matching accessible cases.</p>}
+          <p className="text-xs text-muted-foreground">{caseId?"The completed agreement will be filed in this case’s Agreements folder.":"Standalone agreements will not be linked to a case."} Assigned users can access the final agreement from their profiles.</p>
+        </fieldset>
         <fieldset disabled={busy||sent} className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="flex items-center gap-2 font-semibold"><Users size={18}/> Signers</h3><Button type="button" variant="outline" size="sm" disabled={recipients.length>=10} onClick={()=>{setRecipients(old=>[...old,newRecipient("Signer "+(old.length+1))]);setTemplateSaved(false);}}><Plus size={16}/> Add signer</Button>
@@ -107,7 +124,7 @@ export function SendSigningDialog({open,onClose,title,prepare,hasSignature,works
         </fieldset>
         {!sent&&<fieldset disabled={busy} className="space-y-2 rounded-xl border p-3">
           <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={savingTemplate} onChange={e=>setSavingTemplate(e.target.checked)}/> Save as reusable signing template</label>
-          {savingTemplate&&<><p className="text-xs text-muted-foreground">Stores the PDF, role labels, field assignments and settings for all authorized Studio users. Recipient accounts and email addresses are not stored in the template. Use a blank document with no private client information.</p><div className="flex gap-2"><Input value={templateName} placeholder="Template name" maxLength={150} onChange={e=>{setTemplateName(e.target.value);setTemplateSaved(false);}}/><Button type="button" variant="outline" disabled={!fieldsValid||!rolesValid||!settingsValid||!templateName.trim()||templateSaved} onClick={()=>void saveTemplate()}><Save size={16}/> {templateSaved?"Saved":"Save"}</Button></div></>}
+          {savingTemplate&&<><p className="text-xs text-muted-foreground">Stores the PDF, role labels, field assignments and settings for all authorized Studio users. The related case, recipient accounts and email addresses are not stored in the template. Use a blank document with no private client information.</p><div className="flex gap-2"><Input value={templateName} placeholder="Template name" maxLength={150} onChange={e=>{setTemplateName(e.target.value);setTemplateSaved(false);}}/><Button type="button" variant="outline" disabled={!fieldsValid||!rolesValid||!settingsValid||!templateName.trim()||templateSaved} onClick={()=>void saveTemplate()}><Save size={16}/> {templateSaved?"Saved":"Save"}</Button></div></>}
         </fieldset>}
         <p className="text-xs text-muted-foreground">Private links authorize assigned fields only. These are electronic signature marks with consent and an audit record, not certificate-backed digital signatures.</p>
         {notice&&<p role={error?"alert":"status"} className={"rounded-lg p-3 text-sm "+(error?"bg-amber-50 text-amber-800":"bg-emerald-50 text-emerald-800")}>{notice}</p>}

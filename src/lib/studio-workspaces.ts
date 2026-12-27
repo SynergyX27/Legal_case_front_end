@@ -1,6 +1,6 @@
 import { api } from "./api";
 
-export type Workspace = {id:string;name:string;clientId:string|null;caseId:string|null;clientName?:string;caseNumber?:string;createdAt:string;updatedAt:string;fileCount:number;pendingCount:number};
+export type Workspace = {id:string;name:string;createdAt:string;updatedAt:string;fileCount:number;pendingCount:number};
 export type StudioFile={id:string;name:string;mime:string;createdAt:string;bytes:number};
 export type StudioField={name:string;page:number;kind?:"signature"|"date"|"name"|"initials"};
 export type StudioSettings={ordered:boolean;expirationDays:number;reminderDays:number;notifyNext:boolean;notifyComplete:boolean;emailSubject:string;emailMessage:string};
@@ -9,7 +9,7 @@ export type StudioTemplate={id:string;name:string;title:string;roles:{name:strin
 export type StudioTemplateDetail=StudioTemplate&{fields:StudioField[]};
 export type StudioEvent={kind:string;label:string;at:string;signer?:string;signerId?:string;detail?:string};
 export type StudioSigner={id:string;name:string;email:string;position:number;status:string;delivery:string;fields:string[];signedAt?:string;viewedAt?:string;consentAt?:string;signerName?:string;signedHash?:string;initials?:string;authenticationMethod?:string;nextReminderAt?:string};
-export type Envelope={id:string;title:string;status:string;ordered:boolean;expiresAt:string;createdAt:string;completedAt?:string;sourceHash:string;completedHash?:string;signers:StudioSigner[];events?:StudioEvent[];reminderDays?:number;notifyNext?:boolean;notifyComplete?:boolean};
+export type Envelope={id:string;title:string;caseId:string|null;caseNumber:string|null;caseLinked:boolean;status:string;ordered:boolean;expiresAt:string;createdAt:string;completedAt?:string;sourceHash:string;completedHash?:string;signers:StudioSigner[];events?:StudioEvent[];reminderDays?:number;notifyNext?:boolean;notifyComplete?:boolean};
 export type StudioDetail={workspace:Workspace;files:StudioFile[];envelopes:Envelope[]};
 export type StudioOptions={clients:{id:string;name:string}[];cases:{id:string;number:string;clientId:string}[];users:{id:string;name:string;email:string;role:string;roleProfile?:string}[]};
 export const studioBase="/document-studio";

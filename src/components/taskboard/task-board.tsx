@@ -1,3 +1,5 @@
+import {OnsiteDutiesPanel} from "./onsite-duties";
+import {onsiteGroups,onsiteDefinitions,onsiteOverrides,pendingOnsite,type OnsiteDuties,type OnsiteProgress} from "@/lib/onsite-duties";
 import {ProfileAgreements} from "@/components/lf/profile-agreements";
 import {OnboardingDocuments} from "./onboarding-documents";
 import {EmployeeOnboardingPanel} from "./employee-onboarding";
@@ -85,6 +87,8 @@ type OnsiteTimes = Partial<Record<OnsiteMilestone, string>>;
 
 type Job = {
   duties?: Duties;
+  onsiteDuties?: OnsiteDuties;
+  onsiteDutyProgress?: OnsiteProgress;
   crewNames?:Record<string,string>;
   chatGrants?:Record<string,string[]>;
   onsiteTimes?: Record<string, OnsiteTimes>;
@@ -448,7 +452,10 @@ function StandardTaskBoard() {
       if (!r.ok)
         throw new Error("This file could not be opened. Refresh and check your assignment access.");
       const blob = await r.blob();
-      setPreview({ id: f.id, url: URL.createObjectURL(blob), mime: f.mime, name: f.name });
+      let name=f.name;
+      const encodedName=r.headers.get("Content-Disposition")?.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+      if(encodedName)try{name=decodeURIComponent(encodedName);}catch{/* use the known name */}
+      setPreview({ id: f.id, url: URL.createObjectURL(blob), mime: blob.type || f.mime, name });
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -457,21 +464,22 @@ function StandardTaskBoard() {
   }
   async function upload(
     files: FileList | null,
-    target: { servicePhase?:"before"|"after"; dutyKind?:string; lockCount?:string; assignmentId?: string; profileId?: string; workItemId?: string; phase?: "before" | "after" },
+    target: { onsiteDutyKind?:string; servicePhase?:"before"|"after"; dutyKind?:string; lockCount?:string; assignmentId?: string; profileId?: string; workItemId?: string; phase?: "before" | "after" },
   ) {
     if (!files) return;
+    const picked=Array.from(files);
     setBusy(true);
     let count = 0;
     try {
-      for (const f of Array.from(files)) {
-        setUploadStatus(`Uploading ${count + 1} of ${files.length}: ${f.name}`);
+      for (const f of picked) {
+        setUploadStatus(`Uploading ${count + 1} of ${picked.length}: ${f.name}`);
         const body = new FormData();
         body.append("file", f);
         Object.entries(target).forEach(([k, v]) => body.append(k, v!));
         await api("/taskboard/files", { method: "POST", body });
         count++;
       }
-      setUploadStatus(`${count} of ${files.length} files uploaded.`);
+      setUploadStatus(`${count} of ${picked.length} files uploaded.`);
       toast.success(`${count} files uploaded`);
     } catch (e) {
       setUploadStatus(`${count} uploaded. ${(e as Error).message}`);
@@ -743,7 +751,7 @@ function StandardTaskBoard() {
         {office && <div className="mt-3 flex flex-wrap items-center gap-2"><TrackCrew assignment={selected.id}/><span className="text-xs text-muted-foreground">View active drive GPS</span></div>}
       </header>
       <nav className="tb-detail-tabs" aria-label="Assignment sections">
-        {["Overview", "Crew", "Activity", "Evidence", "Work hours", ...(office ? ["Travel"] : []), "Chat"].map(t => <button key={t} className={detailTab === t ? "active" : ""} aria-pressed={detailTab === t} onClick={() => setDetailTab(t)}>{t}{t === "Evidence" && <small>{galleryTotal}</small>}{t === "Chat" && !!unreadChat[selected.id] && <small>{unreadChat[selected.id]}</small>}</button>)}
+        {["Overview", "Crew", ...(selected.onsiteDutyProgress?["Onsite duties"]:[]), "Activity", "Evidence", "Work hours", ...(office ? ["Travel"] : []), "Chat"].map(t => <button key={t} className={detailTab === t ? "active" : ""} aria-pressed={detailTab === t} onClick={() => setDetailTab(t)}>{t}{t === "Evidence" && <small>{galleryTotal}</small>}{t==="Onsite duties"&&selected.onsiteDutyProgress&&<small>{selected.onsiteDutyProgress.completed}/{selected.onsiteDutyProgress.total}</small>}{t === "Chat" && !!unreadChat[selected.id] && <small>{unreadChat[selected.id]}</small>}</button>)}
       </nav>
       <div className={"tb-detail-body" + (detailTab === "Overview" ? " tb-overview-layout" : "")}>
       {detailTab === "Travel" && office && <AssignmentTravel assignment={selected.id} highlighted={new URLSearchParams(window.location.search).get("eta") || ""}/>}
@@ -850,6 +858,14 @@ function StandardTaskBoard() {
           </aside>
         </div>
       </>}
+      {detailTab==="Onsite duties" && me && selected.onsiteDuties && selected.onsiteDutyProgress && <OnsiteDutiesPanel
+        key={selected.id} duties={selected.onsiteDuties} progress={selected.onsiteDutyProgress} crew={selected.crew} user={me.id} lead={selected.leadId}
+        manage={office&&canManage(selected)&&can(me,"taskboard.edit")} closed={["Completed","Cancelled"].includes(selected.status)} busy={busy}
+        name={id=>p(id)?.name||selected.crewNames?.[id]||id}
+        assign={(kind,member)=>void mutate("/assignments/"+encodeURIComponent(selected.id)+"/onsite-duties/"+kind+"/assign",{member,version:selected.version})}
+        complete={kind=>void mutate("/assignments/"+encodeURIComponent(selected.id)+"/onsite-duties/"+kind+"/complete",{})}
+        upload={(kind,files)=>void upload(files,{assignmentId:selected.id,onsiteDutyKind:kind})}
+        view={id=>void openFile(gallery.find(f=>f.id===id)||{id,name:"Onsite evidence",mime:"application/octet-stream"})}/>}
       {detailTab==="Crew" && me && <PropertyDuties key={selected.id} job={selected} user={me.id}
         manage={office && canManage(selected) && can(me,"taskboard.edit")} closed={assignmentLocked(selected)||selected.status==="Cancelled"} busy={busy}
         name={id=>p(id)?.name || selected.crewNames?.[id] || id} assign={(kind,member,expected)=>void mutate("/assignments/"+encodeURIComponent(selected.id)+"/duty",{kind,member,expected})}
@@ -1010,7 +1026,7 @@ function StandardTaskBoard() {
                   for (const file of gallery) {
                     const duty = Object.entries(selected.duties ?? {}).find(([, value]) => value?.files?.includes(file.id))?.[0];
                     const item = selected.workItems?.find(item => item.id === file.work_item_id);
-                    const label = duty ? labels[duty] || duty
+                    const label = file.onsite_duty_kind ? "Onsite · "+(onsiteDefinitions.find(d=>d.kind===file.onsite_duty_kind)?.label||file.onsite_duty_kind) : duty ? labels[duty] || duty
                       : file.service_phase ? "Service · " + (file.service_phase === "before" ? "Before work" : "After work")
                       : item ? [item.kind === "unit" ? "Unit " + item.unit : workItemLabels[item.kind], file.photo_phase].filter(Boolean).join(" · ")
                       : "General evidence";
@@ -1142,6 +1158,7 @@ function StandardTaskBoard() {
       </>}
       {(selected.reviewState || me?.role === "crew" || (canManage(selected) && detailTab !== "Crew")) && (
       <section className="tb-panel space-y-3">
+        {pendingOnsite(selected.onsiteDutyProgress)&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/50 p-3 text-sm"><span>Complete all onsite duties before submitting or accepting work.</span><Button type="button" size="sm" variant="outline" onClick={()=>setDetailTab("Onsite duties")}>View duties</Button></div>}
         <h3>{canManage(selected) && detailTab !== "Crew" ? "Assignment actions" : "Work review"}</h3>
               {selected.reviewState && (
                 <p className="tb-info">
@@ -1152,7 +1169,7 @@ function StandardTaskBoard() {
                 <Button
                   disabled={
                     busy ||
-                    selected.reviewState === "Pending review" ||
+                    selected.reviewState === "Pending review" || pendingOnsite(selected.onsiteDutyProgress) ||
                     ["Completed", "Cancelled"].includes(selected.status)
                   }
                   onClick={() =>
@@ -1193,8 +1210,9 @@ function StandardTaskBoard() {
                       }
                     >
                       <h3>Review submitted work</h3>
-                      <select name="decision">
-                        <option value="accept">Accept completed work</option>
+                      <select name="decision" required defaultValue={pendingOnsite(selected.onsiteDutyProgress)?"":"accept"} key={String(pendingOnsite(selected.onsiteDutyProgress))}>
+                        {pendingOnsite(selected.onsiteDutyProgress)&&<option value="" disabled>Choose decision</option>}
+                        <option value="accept" disabled={pendingOnsite(selected.onsiteDutyProgress)}>Accept completed work</option>
                         <option value="changes">Request changes</option>
                       </select>
                       <label>Review reason<select name="reasonCode"><option value="quality">General quality / changes</option><option value="missingPhotos">Missing photos</option></select></label>
@@ -2290,7 +2308,7 @@ function StandardTaskBoard() {
               <a href={preview.url} download={preview.name}>
                 Download file
               </a>
-              {preview.mime.startsWith("image/") && (
+              {preview.mime.startsWith("image/") && gallery.some(f=>f.id===preview.id) && (
                 <div className="tb-flex">
                   {[-1, 1].map((step) => (
                     <Button
@@ -2952,6 +2970,7 @@ function AssignmentForm({
   const [members, setMembers] = useState(job?.crew || []),
     [lead, setLead] = useState(job?.leadId || ""),
     [error, setError] = useState("");
+  const [onsiteMembers,setOnsiteMembers]=useState<Record<string,string>>(()=>Object.fromEntries(Object.entries(job?.onsiteDuties||{}).filter(([,d])=>d&&!d.completedAt&&!d.auto&&d.member).map(([kind,d])=>[kind,d!.member!]))) ;
   const [dutyMembers,setDutyMembers]=useState<Record<string,string>>(()=>Object.fromEntries(dutyNames.map(kind=>[kind,job?.duties?.[kind]?.member||""])));
   const [selectedCase, setSelectedCase] = useState<AssignmentCase | null>(null);
   const followId = useId();
@@ -3016,6 +3035,7 @@ function AssignmentForm({
         await onSave({
           servicePoint:finalPoint,
           dutyMembers: Object.fromEntries(dutyNames.map(kind=>[kind,dutyMembers[kind]||null])),
+          onsiteDutyMembers: onsiteOverrides(onsiteMembers,members),
           attendanceManagerId: attendanceOverride || defaultApprover || undefined,
           caseId: standalone ? null : linkedCase!.id,
           ...(standalone ? { location: {
@@ -3147,7 +3167,7 @@ function AssignmentForm({
         Status
         <select name="status" defaultValue={job?.status || "Scheduled"}>
           {statuses.map((s) => (
-            <option key={s}>{s}</option>
+            <option key={s} disabled={s==="Completed"&&(!job||job.status!=="Completed"&&(!job.onsiteDutyProgress||pendingOnsite(job.onsiteDutyProgress)))}>{s}</option>
           ))}
         </select>
       </label>
@@ -3211,6 +3231,15 @@ function AssignmentForm({
           ))}
         </select>
       </label>
+      {(!job||job.onsiteDuties||!["Completed","Cancelled"].includes(job.status))&&<fieldset className="space-y-3 rounded-xl border p-4"><legend className="px-2 font-semibold">Onsite duties (required)</legend>
+        <p className="text-sm text-muted-foreground">All seven duties follow the crew lead automatically. Select another assigned member for individual duties if needed.</p>
+        {onsiteGroups.map(group=><div key={group.label} className="space-y-2"><h4 className="font-medium">{group.label}</h4>{group.duties.map(def=>{
+          const done=job?.onsiteDuties?.[def.kind]?.completedAt;
+          return done?<p key={def.kind} className="text-sm text-emerald-600">{def.label} — completed</p>:<label key={def.kind}>{def.label}<select disabled={!!job&&["Completed","Cancelled"].includes(job.status)} value={members.includes(onsiteMembers[def.kind])?onsiteMembers[def.kind]:""} onChange={e=>setOnsiteMembers(current=>({...current,[def.kind]:e.target.value}))}>
+            <option value="">Automatic — crew lead</option>{members.map(id=><option key={id} value={id}>{data.people.find(p=>p.id===id)?.name||job?.crewNames?.[id]||id}</option>)}
+          </select></label>;
+        })}</div>)}
+      </fieldset>}
       <fieldset className="space-y-3 rounded-xl border p-4"><legend className="px-2 font-semibold">Property responsibilities</legend>
         <p className="text-sm text-muted-foreground">Assign photo duties to the crew working at this property. Unneeded duties can remain unassigned.</p>
         {dutyNames.map(kind=><label key={kind}>{kind}<select value={dutyMembers[kind]||""} onChange={e=>setDutyMembers(current=>({...current,[kind]:e.target.value}))}>

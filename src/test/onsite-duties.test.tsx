@@ -1,0 +1,36 @@
+import {afterEach,expect,it,vi} from "vitest";
+import {cleanup,fireEvent,render,screen,within} from "@testing-library/react";
+import {OnsiteDutiesPanel} from "../components/taskboard/onsite-duties";
+import {onsiteDefinitions,onsiteOverrides,pendingOnsite,type OnsiteDuties} from "../lib/onsite-duties";
+afterEach(cleanup);
+const duties:OnsiteDuties=Object.fromEntries(onsiteDefinitions.map(d=>[d.kind,{member:"lead",auto:true,files:[]}]));
+const base={duties,progress:{completed:0,total:7},crew:["lead","worker"],user:"lead",lead:"lead",manage:false,closed:false,busy:false,name:(id:string)=>id,assign:vi.fn(),complete:vi.fn(),upload:vi.fn(),view:vi.fn()};
+it("renders two groups, requires evidence, and routes separate photo uploads to the correct duty",()=>{
+ render(<OnsiteDutiesPanel {...base}/>);
+ expect(screen.getByText("Site visuals")).toBeInTheDocument();
+ expect(screen.getByText("Onsite communication")).toBeInTheDocument();
+ expect(screen.getByText("0/7 completed")).toBeInTheDocument();
+ const site=screen.getByText("Group photo").closest("article")!;
+ const communication=screen.getByText("Group picture").closest("article")!;
+ expect(within(site).getByRole("button",{name:"Mark complete"})).toBeDisabled();
+ expect(within(communication).getByRole("button",{name:"Mark complete"})).toBeDisabled();
+ const photo=new File(["test"],"test.png",{type:"image/png"});
+ fireEvent.change(within(site).getByLabelText("Upload Group photo"),{target:{files:[photo]}});
+ expect(base.upload).toHaveBeenCalledWith("site-group-photo",[photo]);
+ fireEvent.change(within(communication).getByLabelText("Upload Group picture"),{target:{files:[photo]}});
+ expect(base.upload).toHaveBeenCalledWith("communication-group-photo",[photo]);
+ fireEvent.click(within(screen.getByText("Made contact with Management").closest("article")!).getByRole("button",{name:"Mark complete"}));
+ expect(base.complete).toHaveBeenCalledWith("contact-management");
+});
+it("allows office reassignment, including resetting to automatic, and locks completed work",()=>{
+ const assigned={...duties,"contact-management":{member:"worker",auto:false,files:[],completedAt:"2026-12-28T00:00:00Z",completedBy:"worker"}};
+ render(<OnsiteDutiesPanel {...base} duties={assigned} user="owner" manage/>);
+ const site=screen.getByText("Group photo").closest("article")!;
+ fireEvent.change(within(site).getByRole("combobox"),{target:{value:"worker"}});
+ expect(base.assign).toHaveBeenCalledWith("site-group-photo","worker");
+ fireEvent.change(within(site).getByRole("combobox"),{target:{value:""}});
+ expect(base.assign).toHaveBeenCalledWith("site-group-photo",null);
+ expect(within(screen.getByText("Made contact with Management").closest("article")!).queryByRole("combobox")).toBeNull();
+ expect(onsiteOverrides({"contact-management":"worker","speak-deputies":"removed"},["worker"])).toEqual({"contact-management":"worker","speak-deputies":null});
+ expect(pendingOnsite({completed:6,total:7})).toBe(true);
+});

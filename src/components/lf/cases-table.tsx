@@ -1083,7 +1083,7 @@ function BulkServiceDialog({ caseIds, onClose }: { caseIds: string[]; onClose: (
                 <label className="grid gap-1">Planned minutes<Input name="minutes" type="number" min={1} max={1440} defaultValue={60} required /></label>
                 <label className="grid gap-1">Status
                   <select name="status" className="h-10 rounded-xl border bg-card px-3" defaultValue="Scheduled">
-                    {["Scheduled", "In Progress", "Completed", "Rescheduled", "Cancelled"].map(status => <option key={status}>{status}</option>)}
+                    {["Scheduled", "In Progress", "Rescheduled", "Cancelled"].map(status => <option key={status}>{status}</option>)}
                   </select>
                 </label>
               </div>
@@ -1114,6 +1114,7 @@ function BulkServiceDialog({ caseIds, onClose }: { caseIds: string[]; onClose: (
                 </div>
                 {availability.error&&<p role="alert" className="text-destructive">{availability.error}</p>}
                 {!!blockedCrew.length&&<p role="alert" className="text-destructive">Remove unavailable crew or change the service dates.</p>}
+                <p className="mt-3 text-xs text-muted-foreground">All seven onsite duties are automatically assigned to the lead for each new service. Reassign individual duties from each assignment's Onsite duties tab.</p>
                 {crew.length > 0 && <label className="mt-3 grid gap-1">Crew lead
                   <select value={lead} onChange={event => setLead(event.target.value)} className="h-10 rounded-xl border bg-card px-3">
                     {preview.crew.filter(member => crew.includes(member.id)).map(member => <option key={member.id} value={member.id}>{member.name}</option>)}

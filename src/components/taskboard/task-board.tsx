@@ -121,6 +121,7 @@ type Job = {
 type CrewProfileTab = "Agreements" | "Overview" | "Assignments" | "Onboarding" | "Documents" | "Performance" | "Base pay" | "Vehicle" | "Incidents";
 
 type Data = {
+  workdayGpsEnabled?: boolean;
   jobs: Job[];
   cases: any[];
   customers?: { id: string; name: string }[];
@@ -351,6 +352,7 @@ function StandardTaskBoard() {
       setData({...next,times:next.times.map(t=>attachAttendanceClock(t))});
       setError("");
     } catch (e) {
+      setData(current=>current?{...current,workdayGpsEnabled:false}:current);
       setError((e as Error).message);
     }
   };
@@ -3274,12 +3276,15 @@ function TimeReport({
   onCorrect: (id: string) => void;
   onAudit: (id: string) => void;
 }) {
-  const [mode, setMode] = useState<string>(initialView.mode),
+  const [requestedMode, setMode] = useState<string>(initialView.mode),
     [assignmentId, setAssignmentId] = useState(initialView.assignmentId),
     [from, setFrom] = useState(""),
     [to, setTo] = useState(""),
     [member, setMember] = useState(""),
     [review, setReview] = useState(initialView.pending ? "Pending" : "All");
+  const workdayGpsEnabled=data.workdayGpsEnabled===true && ["owner","manager"].includes(me?.role);
+  const mode=requestedMode === "gps" && !workdayGpsEnabled ? "day" : requestedMode;
+  useEffect(()=>{if(!workdayGpsEnabled&&requestedMode==="gps")setMode("day");},[workdayGpsEnabled,requestedMode]);
   const entries = data.times.filter(
     (t) =>
       (mode === "day" ? !t.assignment_id : mode === "case" ? !!t.assignment_id : true) &&
@@ -3348,7 +3353,7 @@ function TimeReport({
             { value: "day", label: "Day attendance" },
             { value: "case", label: "Case hours" },
             { value: "reconciliation", label: "Daily reconciliation" },
-            ...(["owner","manager"].includes(me?.role) ? [{value:"gps",label:"Workday GPS"}] : []),
+            ...(workdayGpsEnabled ? [{value:"gps",label:"Workday GPS"}] : []),
           ].map(({ value, label }) => (
             <button type="button" key={value} aria-pressed={mode === value}
               onClick={() => { setAssignmentId(undefined); setMode(value); }}

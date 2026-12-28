@@ -1,3 +1,4 @@
+import {SafetyActions,SafetySettingsButton,useOwnBlock} from "@/components/lf/content-safety";
 import {api} from "@/lib/api";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
@@ -71,6 +72,7 @@ export function MessengerPanel({
   const conversations = s.conversations.filter((c) => canReadConversation(me, c, s.users, s.cases));
   const contacts = s.users.filter((u) => canMessage(me, u, s.cases));
   const active = conversations.find((c) => c.id === selected);
+  const blocked=useOwnBlock(active?.members.find(id=>id!==me?.id));
   const title = active && me ? conversationTitle(active, me.id, s.users) : "";
   const visible = conversations
     .filter((c) =>
@@ -108,7 +110,7 @@ export function MessengerPanel({
   }, [active?.id]);
   if (!me) return null;
   const send = async () => {
-    if (sending || !active || !draft.trim()) return;
+    if (sending || blocked || !active || !draft.trim()) return;
     const original = draft;
     setSending(true);
     try {
@@ -276,6 +278,7 @@ export function MessengerPanel({
                   : `${active.members.length} members · ${active.kind}`}
               </p>
             </div>
+            {active.members.find(id=>id!==me.id)&&<SafetyActions userId={active.members.find(id=>id!==me.id)!} name={title}/>}<SafetySettingsButton/>
           </header>
           <div ref={messagesRef} className="messenger-history">
             <p className="mb-6 text-center text-[10px] font-medium uppercase tracking-[0.15em] text-muted-foreground">
@@ -321,6 +324,7 @@ export function MessengerPanel({
                         </time>
                         {mine && <Check className="size-3" />}
                       </p>
+                      {!mine&&<SafetyActions userId={m.by} name={s.users.find(u=>u.id===m.by)?.name||"User"} source={{kind:"message",id:m.id}}/>}
                     </div>
                   </div>
                 </div>
@@ -337,6 +341,7 @@ export function MessengerPanel({
             )}
           </div>
           <div className="shrink-0 border-t bg-card p-4">
+            {blocked&&<p className="mb-2 text-center text-sm text-muted-foreground">You have blocked this user. Unblock from Safety options to send messages.</p>}
             <form
               className="flex items-end gap-2 rounded-2xl border bg-background p-2 focus-within:border-primary/40 focus-within:ring-2 focus-within:ring-primary/10"
               onSubmit={(e) => {
@@ -349,6 +354,7 @@ export function MessengerPanel({
                 aria-label="Message"
                 rows={2}
                 maxLength={4000}
+                disabled={blocked}
                 placeholder="Write your message…"
                 value={draft}
                 onChange={(e) => ui.setChatDraft(draftKey, e.target.value)}
@@ -364,7 +370,7 @@ export function MessengerPanel({
                 type="submit"
                 size="icon"
                 className="shrink-0 rounded-xl"
-                disabled={sending || !draft.trim()}
+                disabled={sending || blocked || !draft.trim()}
                 aria-label="Send message"
               >
                 <Send className="size-4" />

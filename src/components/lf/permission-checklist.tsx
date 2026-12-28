@@ -8,6 +8,7 @@ const categories: [string, (key: string) => boolean][] = [
   ["Document Studio", k => k.startsWith("document_studio.")],
   ["Invoicing & payments", k => k.startsWith("invoices.") || k.startsWith("payments.")],
   ["Communication", k => k.startsWith("email.") || k.startsWith("chat.")],
+  ["Content moderation", k => k.startsWith("moderation.")],
   ["Calendar & reports", k => k.startsWith("calendar.") || k.startsWith("reports.")],
   ["Administration", () => true],
 ];
@@ -37,6 +38,7 @@ export function PermissionChecklist({
         const entries = permissionActions.filter(([key]) => categories.findIndex(([, matches]) => matches(key)) === index);
         return entries.length > 0 && <section key={category} className="space-y-2 rounded-xl border p-3">
           <h3 className="font-semibold text-sm">{category}</h3>
+          {category === "Content moderation" && <p className="text-xs text-muted-foreground">Grants access to confidential reports across the company, including reported messages and reporter identity. Only grant this to trusted reviewers.</p>}
           {category === "Document Studio" && <p className="text-xs text-muted-foreground">Grant access to every studio workspace, saved document and signing request. Only grant this to trusted company staff.</p>}
           {category === "Task Board" && <p className="text-xs text-muted-foreground">Assigned services follows case manager ownership and direct assignments. Enable all cases to include other managers’ services.</p>}
           <div className="grid gap-2 sm:grid-cols-2">

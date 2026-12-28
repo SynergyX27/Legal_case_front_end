@@ -1,3 +1,4 @@
+import {SafetyCenter} from "@/components/lf/content-safety";
 import {ProfileAgreements} from "@/components/lf/profile-agreements";
 import {ProfilePhotoEditor} from "@/components/lf/profile-avatar";
 import { LayoutPicker } from "@/components/lf/layout-picker";
@@ -37,13 +38,20 @@ export const Route = createFileRoute("/_authenticated/settings")({ component: Pa
 function Page() {
   const me = useMe(),
     s = useStore();
-  const [section, setSection] = useState("account");
+  const [section, setSection] = useState(()=>typeof window!=="undefined"&&new URLSearchParams(window.location.search).get("section")==="safety"?"safety":"account");
   const sections = [
     {
       id: "account",
       label: "My account",
       description: "Profile and sign-in security",
       icon: UserRound,
+      visible: true,
+    },
+    {
+      id: "safety",
+      label: "Safety & moderation",
+      description: "Terms, blocked users and reports",
+      icon: ShieldCheck,
       visible: true,
     },
     {
@@ -237,6 +245,7 @@ function Page() {
             </Panel>
             {activeSection==="account"&&<ProfileAgreements key={me?.id} title="My agreements"/>}
           </div>
+          {activeSection==="safety"&&<SafetyCenter/>}
           <div hidden={activeSection !== "appearance"} className="space-y-5">
             <Panel title="Appearance">
               <div className="flex items-center justify-between p-5">

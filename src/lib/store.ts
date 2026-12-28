@@ -487,6 +487,7 @@ export function useVisibleCases() {
 }
 export const canAccess = (subject: string | User | null | undefined, section: string) => {
   const role = typeof subject === "string" ? subject : subject?.role;
+  if (role === "crew") return ["task-board","notifications","communications"].includes(section);
   if (typeof subject !== "string" && subject?.roleProfile) {
     const keys: Record<string, string> = {
       users: "users.manage",
@@ -501,7 +502,6 @@ export const canAccess = (subject: string | User | null | undefined, section: st
     if (keys[section]) return can(subject, keys[section]);
   }
 
-  if (role === "crew") return ["task-board","notifications","communications"].includes(section);
   if (section === "task-board") {
     if (typeof subject === "string") return role === "owner" || role === "manager";
     return role === "crew" || (role !== "customer" && (can(subject, "taskboard.view") || can(subject, "taskboard.view_all") || can(subject, "attendance.approve_all") || can(subject, "taskboard.create") || can(subject, "taskboard.edit")));

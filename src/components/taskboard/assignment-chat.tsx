@@ -1,3 +1,4 @@
+import {SafetyActions,SafetySettingsButton,useOwnBlock} from "@/components/lf/content-safety";
 import {ChatComposer} from "@/components/lf/chat-composer";
 import {ChatAttachment} from "@/components/lf/chat-attachment";
 import {ChatToolbar} from "@/components/lf/chat-toolbar";
@@ -27,6 +28,8 @@ function PrivateThread({ assignmentId, member,userId, canSend, fullScreen = fals
   conversation?: Row;
   onBack?: () => void;
 }) {
+  const peer=conversation?.peerId||(member!==userId?member:undefined),peerName=conversation?.peerName||conversation?.name||"Assignment contact";
+  const blocked=useOwnBlock(peer);
   const url = "/taskboard/assignments/" + encodeURIComponent(assignmentId) + "/private/"+encodeURIComponent(member)+"/messages";
   const [messages, setMessages] = useState<Message[]>([]);
   const [older, setOlder] = useState(false);
@@ -45,9 +48,11 @@ function PrivateThread({ assignmentId, member,userId, canSend, fullScreen = fals
   const log = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
   const markedRead = useRef("");
+  const pagesLoaded=useRef(1);
 
   useEffect(() => {
     let active = true;
+    pagesLoaded.current=1;
     let inFlight = false;
     let initial = true;
     let queued = false;
@@ -55,10 +60,14 @@ function PrivateThread({ assignmentId, member,userId, canSend, fullScreen = fals
       if (inFlight) { queued = true; return; }
       inFlight = true;
       try {
-        const result = await api<History>(url+(search?"?"+new URLSearchParams({q:search}):""));
+        let result = await api<History>(url+(search?"?"+new URLSearchParams({q:search}):""));
+        let all=result.messages;
+        for(let page=1;page<pagesLoaded.current&&result.hasOlder&&all.length;page++){
+          result=await api<History>(url+"?"+new URLSearchParams({before:all[0].id,...(search?{q:search}:{})}));
+          all=mergeMessages(result.messages,all);
+        }
         if (!active) return;
-        setMessages(current => initial?result.messages:mergeMessages(current, result.messages));
-        if (initial) setOlder(result.hasOlder);
+        setMessages(all);setOlder(result.hasOlder);
         initial = false;
         setLoadError("");
       } catch (error) {
@@ -79,9 +88,11 @@ function PrivateThread({ assignmentId, member,userId, canSend, fullScreen = fals
       if (document.visibilityState === "visible") void refresh();
     }, 30000);
     window.addEventListener("legalflow-assignment-chat", refresh);
+    window.addEventListener("relmm-moderation-changed", refresh);
     return () => {
       active = false;
       window.removeEventListener("legalflow-assignment-chat", refresh);
+      window.removeEventListener("relmm-moderation-changed", refresh);
       window.clearInterval(timer);
     };
   }, [url,search]);
@@ -117,6 +128,7 @@ function PrivateThread({ assignmentId, member,userId, canSend, fullScreen = fals
     try {
       const result = await api<History>(url + "?" + new URLSearchParams({ before: messages[0].id, ...(search?{q:search}:{}) }));
       stickToBottom.current = false;
+      pagesLoaded.current++;
       setMessages(current => mergeMessages(current, result.messages));
       setOlder(result.hasOlder);
     } catch (error) {
@@ -155,7 +167,7 @@ function PrivateThread({ assignmentId, member,userId, canSend, fullScreen = fals
 
   async function send() {
     const body = draft.trim();
-    if (!canSend || (!body&&!file.length) || sending) return;
+    if (!canSend || blocked || (!body&&!file.length) || sending) return;
     if(file.length){
       setSending(true);setActionError("");
       try{
@@ -195,7 +207,7 @@ function PrivateThread({ assignmentId, member,userId, canSend, fullScreen = fals
             <h2 className="truncate text-base font-semibold">{conversation?.name || "Assignment conversation"}</h2>
             <p className="truncate text-sm text-muted-foreground">{conversation?.address || conversation?.title || "Private property conversation"}</p>
           </div>
-          <span className="hidden rounded-full bg-muted px-3 py-1 text-xs text-muted-foreground sm:inline-flex">Assignment chat</span>
+          {peer&&peer!==userId&&<SafetyActions userId={peer} name={peerName}/>}<SafetySettingsButton/>
         </header>
       ) : (
         <div><h3>Assignment chat</h3><p className="text-muted-foreground">Private property conversation with the office and authorized participants.</p></div>
@@ -224,13 +236,15 @@ function PrivateThread({ assignmentId, member,userId, canSend, fullScreen = fals
                 </div>
                 <p className={`whitespace-pre-wrap break-words text-sm leading-relaxed ${message.authorId === userId ? "!text-white" : ""}`}>{message.attachment&&message.body===message.attachment.name?null:messageLinkParts(message.body).map((part,i)=>part.id?<a key={i} className="underline font-semibold" href={"/task-board?assignment="+encodeURIComponent(part.id)}>Open assignment</a>:part.text)}</p>
                 {message.attachment&&<ChatAttachment url={url+"/"+message.id+"/attachment"} file={message.attachment}/>}
+                {message.authorId!==userId&&<SafetyActions userId={message.authorId} name={message.authorName} source={{kind:"property_message",id:message.id}}/>}
                 
               </article></div>
             ))}
           </div>
         </div>
         {canSend && <>
-          <ChatComposer value={draft} onChange={setDraft} onSend={()=>void send()} files={file} onFiles={setFile} busy={sending} disabled={!!loadError} variant="property"/>
+          {blocked&&<p className="border-t p-2 text-center text-sm text-muted-foreground">You have blocked this contact. Unblock them to send direct property messages.</p>}
+          <ChatComposer value={draft} onChange={setDraft} onSend={()=>void send()} files={file} onFiles={setFile} busy={sending} disabled={!!loadError||blocked} variant="property"/>
           {actionError&&<p role="alert" className="px-4 pb-2 text-sm text-destructive">{actionError}</p>}
         </>}
       </div>
@@ -238,7 +252,7 @@ function PrivateThread({ assignmentId, member,userId, canSend, fullScreen = fals
   );
 }
 
-type Row={avatarVersion?:string|null;assignment:string;member:string;name:string;title:string;address:string;unread:number;preview?:string|null;lastAt?:string|null};
+type Row={peerId?:string;peerName?:string;avatarVersion?:string|null;assignment:string;member:string;name:string;title:string;address:string;unread:number;preview?:string|null;lastAt?:string|null};
 type InboxPage={items:Row[];hasMore:boolean;nextOffset:number};
 const inboxPageSize=50;
 function mergeRows(...groups:Row[][]){const rows=new Map<string,Row>();for(const group of groups)for(const row of group){const key=JSON.stringify([row.assignment,row.member]);if(!rows.has(key))rows.set(key,row);}return [...rows.values()];}

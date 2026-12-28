@@ -252,7 +252,7 @@ export async function processUploads(userId: string, isCurrent: () => boolean, o
         const error = e as Error & { status?: number };
         await save({
           ...row,
-          state: [403, 404, 413, 422].includes(error.status || 0) ? "blocked" : "retry",
+          state: [403, 404, 413, 422, 428].includes(error.status || 0) ? "blocked" : "retry",
           error: error.message,
           nextAttempt: Date.now() + (error.status === 429 ? 65000 : 30000),
         });

@@ -1,3 +1,4 @@
+import {TermsHost} from "@/components/lf/content-safety";
 import {WorkAccessGate} from "@/components/taskboard/work-access-gate";
 import { PaymentMode } from "@/components/lf/payment-mode";
 import { createFileRoute, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
@@ -45,10 +46,11 @@ function AuthLayout() {
   );
   const gated = me.role==="crew" && section !== "signing-requests" ? <WorkAccessGate>{content}</WorkAccessGate> : content;
   if (section === "communications") {
-    return <div className="h-dvh min-h-0 overflow-hidden bg-background">{gated}</div>;
+    return <div className="h-dvh min-h-0 overflow-hidden bg-background"><TermsHost key={me.id}/>{gated}</div>;
   }
   return (
     <AppShell>
+      <TermsHost key={me.id}/>
       {me.role !== "crew" && <PaymentMode />}
       {gated}
     </AppShell>

@@ -1,5 +1,6 @@
+import {SafetySettingsButton} from "@/components/lf/content-safety";
 import {useState} from "react";
-import {useOfficeUnread} from "@/components/lf/messenger";
+import {useOfficeUnread,MessengerPanel} from "@/components/lf/messenger";
 import {OfficeInbox} from "@/components/lf/office-inbox";
 import { AssignmentChat } from "@/components/taskboard/assignment-chat";
 import { Button } from "@/components/ui/button";
@@ -18,8 +19,9 @@ export const Route = createFileRoute("/_authenticated/communications")({
 function Page() {
   const me = useMe();
   const unread=useOfficeUnread();
-  const [inbox,setInbox]=useState<"office"|"property">("office");
-  const hasOffice=!!me&&["owner","manager"].includes(me.role);
+  const person=Route.useSearch().person;
+  const [inbox,setInbox]=useState<"office"|"property"|"direct">(person&&me?.role!=="crew"?"direct":"office");
+  const hasOffice=!!me&&["owner","manager","crew"].includes(me.role);
   const navigate = useNavigate();
   const home = me?.role === "crew" ? "/task-board" : "/dashboard";
 
@@ -37,16 +39,14 @@ function Page() {
           <h1 className="flex items-center gap-2 text-sm font-semibold sm:text-base"><MessageSquare className="size-4 text-primary"/>Messages {unread>0&&<span className="rounded-full bg-primary px-2 py-0.5 text-xs text-primary-foreground">{unread}</span>}</h1>
           <p className="hidden text-xs text-muted-foreground sm:block">Conversations with your case team</p>
         </div>
+        <div className="ml-auto"><SafetySettingsButton/></div>
       </header>
       {hasOffice&&<nav aria-label="Message inboxes" className="flex gap-2 border-b bg-card px-4 py-2">
-        {(["office","property"] as const).map(tab=><button key={tab} onClick={()=>setInbox(tab)} aria-pressed={inbox===tab} className={`rounded-full px-4 py-2 text-sm font-semibold ${inbox===tab?"bg-primary text-primary-foreground":"text-muted-foreground hover:bg-muted"}`}>{tab==="office"?"Office messages":"Property inbox"}</button>)}
+        {(me?.role==="crew"?["office","property"] as const:["office","property","direct"] as const).map(tab=><button key={tab} onClick={()=>setInbox(tab)} aria-pressed={inbox===tab} className={`rounded-full px-4 py-2 text-sm font-semibold ${inbox===tab?"bg-primary text-primary-foreground":"text-muted-foreground hover:bg-muted"}`}>{tab==="office"?"Office messages":tab==="property"?"Property inbox":"Direct messages"}</button>)}
       </nav>}
-      {me&&hasOffice&&inbox==="office"&&<OfficeInbox userId={me.id}/>}
-      {me && (!hasOffice||inbox==="property") && ["owner", "manager", "crew", "staff"].includes(me.role) ? (
-        <AssignmentChat userId={me.id} fullScreen canSend={me.role !== "manager" || !!me.permissions?.["cases.edit"]} />
-      ) : !hasOffice ? (
-        <div className="m-auto p-8 text-center text-sm text-muted-foreground">Messages are not available for this account.</div>
-      ) : null}
+      {me&&hasOffice&&inbox==="office"&&<OfficeInbox userId={me.id} crewView={me.role==="crew"}/>}
+      {me&&hasOffice&&inbox==="property"&&<AssignmentChat userId={me.id} fullScreen canSend={me.role !== "manager" || !!me.permissions?.["cases.edit"]} />}
+      {me&&(!hasOffice||inbox==="direct")&&<div className="min-h-0 flex-1"><MessengerPanel initialPerson={person}/></div>}
     </main>
   );
 }

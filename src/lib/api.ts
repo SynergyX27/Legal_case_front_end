@@ -61,6 +61,7 @@ export async function api<T = any>(
     );
   });
   if (!response.ok) {
+    if(response.status===428) window.dispatchEvent(new Event("relmm-terms-required"));
     const error = Object.assign(new Error(userErrorMessage(data.error, response.status)), {
       status: response.status,
       code: data.code,
@@ -146,6 +147,7 @@ export async function apiUpload(
         return;
       }
       if (xhr.status < 200 || xhr.status >= 300) {
+        if(xhr.status===428) window.dispatchEvent(new Event("relmm-terms-required"));
         reject(
           Object.assign(new Error(userErrorMessage(data.error, xhr.status)), {
             status: xhr.status,

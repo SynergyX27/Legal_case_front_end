@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
 import { Route as CrewLoginRouteImport } from './routes/crew-login'
 import { Route as CrewWorkspaceRouteImport } from './routes/crew-workspace'
+import { Route as DeleteAccountRouteImport } from './routes/delete-account'
 import { Route as SignDocumentRouteImport } from './routes/sign-document'
 import { Route as TaskBoardPreviewRouteImport } from './routes/task-board-preview'
 import { Route as AuthenticatedAvailabilityRequestsRouteImport } from './routes/_authenticated/availability-requests'
@@ -62,6 +63,11 @@ const CrewLoginRoute = CrewLoginRouteImport.update({
 const CrewWorkspaceRoute = CrewWorkspaceRouteImport.update({
   id: '/crew-workspace',
   path: '/crew-workspace',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DeleteAccountRoute = DeleteAccountRouteImport.update({
+  id: '/delete-account',
+  path: '/delete-account',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SignDocumentRoute = SignDocumentRouteImport.update({
@@ -234,6 +240,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/crew-login': typeof CrewLoginRoute
   '/crew-workspace': typeof CrewWorkspaceRoute
+  '/delete-account': typeof DeleteAccountRoute
   '/sign-document': typeof SignDocumentRoute
   '/task-board-preview': typeof TaskBoardPreviewRoute
   '/availability-requests': typeof AuthenticatedAvailabilityRequestsRoute
@@ -270,6 +277,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/crew-login': typeof CrewLoginRoute
   '/crew-workspace': typeof CrewWorkspaceRoute
+  '/delete-account': typeof DeleteAccountRoute
   '/sign-document': typeof SignDocumentRoute
   '/task-board-preview': typeof TaskBoardPreviewRoute
   '/availability-requests': typeof AuthenticatedAvailabilityRequestsRoute
@@ -306,6 +314,7 @@ export interface FileRoutesById {
   '/_authenticated': typeof AuthenticatedRouteWithChildren
   '/crew-login': typeof CrewLoginRoute
   '/crew-workspace': typeof CrewWorkspaceRoute
+  '/delete-account': typeof DeleteAccountRoute
   '/sign-document': typeof SignDocumentRoute
   '/task-board-preview': typeof TaskBoardPreviewRoute
   '/_authenticated/availability-requests': typeof AuthenticatedAvailabilityRequestsRoute
@@ -344,6 +353,7 @@ export interface FileRouteTypes {
     | '/'
     | '/crew-login'
     | '/crew-workspace'
+    | '/delete-account'
     | '/sign-document'
     | '/task-board-preview'
     | '/availability-requests'
@@ -380,6 +390,7 @@ export interface FileRouteTypes {
     | '/'
     | '/crew-login'
     | '/crew-workspace'
+    | '/delete-account'
     | '/sign-document'
     | '/task-board-preview'
     | '/availability-requests'
@@ -415,6 +426,7 @@ export interface FileRouteTypes {
     | '/_authenticated'
     | '/crew-login'
     | '/crew-workspace'
+    | '/delete-account'
     | '/sign-document'
     | '/task-board-preview'
     | '/_authenticated/availability-requests'
@@ -453,6 +465,7 @@ export interface RootRouteChildren {
   AuthenticatedRoute: typeof AuthenticatedRouteWithChildren
   CrewLoginRoute: typeof CrewLoginRoute
   CrewWorkspaceRoute: typeof CrewWorkspaceRoute
+  DeleteAccountRoute: typeof DeleteAccountRoute
   SignDocumentRoute: typeof SignDocumentRoute
   TaskBoardPreviewRoute: typeof TaskBoardPreviewRoute
   PayInvoiceRoute: typeof PayInvoiceRoute
@@ -487,6 +500,13 @@ declare module '@tanstack/react-router' {
       path: '/crew-workspace'
       fullPath: '/crew-workspace'
       preLoaderRoute: typeof CrewWorkspaceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/delete-account': {
+      id: '/delete-account'
+      path: '/delete-account'
+      fullPath: '/delete-account'
+      preLoaderRoute: typeof DeleteAccountRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sign-document': {
@@ -798,6 +818,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRoute: AuthenticatedRouteWithChildren,
   CrewLoginRoute: CrewLoginRoute,
   CrewWorkspaceRoute: CrewWorkspaceRoute,
+  DeleteAccountRoute: DeleteAccountRoute,
   SignDocumentRoute: SignDocumentRoute,
   TaskBoardPreviewRoute: TaskBoardPreviewRoute,
   PayInvoiceRoute: PayInvoiceRoute,

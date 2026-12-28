@@ -1,3 +1,4 @@
+import {AccountDeletionReview} from "@/components/lf/account-deletion-review";
 import {SafetyCenter} from "@/components/lf/content-safety";
 import {ProfileAgreements} from "@/components/lf/profile-agreements";
 import {ProfilePhotoEditor} from "@/components/lf/profile-avatar";
@@ -38,7 +39,7 @@ export const Route = createFileRoute("/_authenticated/settings")({ component: Pa
 function Page() {
   const me = useMe(),
     s = useStore();
-  const [section, setSection] = useState(()=>typeof window!=="undefined"&&new URLSearchParams(window.location.search).get("section")==="safety"?"safety":"account");
+  const [section, setSection] = useState(()=>typeof window!=="undefined"&&["safety","deletion"].includes(new URLSearchParams(window.location.search).get("section")||"")?new URLSearchParams(window.location.search).get("section")!:"account");
   const sections = [
     {
       id: "account",
@@ -54,6 +55,7 @@ function Page() {
       icon: ShieldCheck,
       visible: true,
     },
+    {id:"deletion",label:"Account deletion",description:"Review permanent account deletion requests",icon:Trash2,visible:me?.role==="owner"&&(!me.roleProfile||me.roleProfile==="super_admin")},
     {
       id: "appearance",
       label: "Appearance",
@@ -243,9 +245,10 @@ function Page() {
                 <Button disabled={busy}>{busy ? "Saving…" : "Save account"}</Button>
               </form>
             </Panel>
-            {activeSection==="account"&&<ProfileAgreements key={me?.id} title="My agreements"/>}
+            {activeSection==="account"&&<><ProfileAgreements key={me?.id} title="My agreements"/><Panel title="Delete my account"><div className="space-y-3 p-5"><p className="text-sm text-muted-foreground">Request permanent deletion of your RELMM account and associated personal data.</p><a href="/delete-account" className="inline-flex rounded-lg border border-destructive/30 px-4 py-2 text-sm font-semibold text-destructive hover:bg-destructive/10">Request account deletion</a></div></Panel></>}
           </div>
           {activeSection==="safety"&&<SafetyCenter/>}
+          {activeSection==="deletion"&&<AccountDeletionReview/>}
           <div hidden={activeSection !== "appearance"} className="space-y-5">
             <Panel title="Appearance">
               <div className="flex items-center justify-between p-5">

@@ -1,3 +1,4 @@
+import {AutomaticMessages} from "./automatic-messages";
 import {ThreadView,type Thread,title,readOnly} from "./connect-thread";
 import {AssignmentChat} from "@/components/taskboard/assignment-chat";
 import {useCallback,useEffect,useRef,useState} from "react";
@@ -20,6 +21,7 @@ export function ConnectPanel(){
  const me=useMe(),admin=me?.role==="owner"||(me?.role==="manager"&&!!me?.permissions?.["connect.manage"]),moderator=me?.role==="owner"||(me?.role==="manager"&&!!me?.permissions?.["moderation.manage"]);
  const [tab,setTab]=useState<"inbox"|"status"|"sites"|"boards"|"announcements"|"reports">("inbox");
  const [category,setCategory]=useState("");
+ const [statusView,setStatusView]=useState<"announcements"|"automatic">("announcements");
  return <section className="flex min-h-0 flex-1 flex-col bg-background">
   <div className="flex flex-wrap items-center gap-2 border-b bg-card px-4 py-3">
    <Button size="sm" variant={tab==="inbox"?"default":"outline"} onClick={()=>setTab("inbox")}><MessageSquare className="mr-2 size-4"/>Board conversations</Button>
@@ -28,7 +30,7 @@ export function ConnectPanel(){
    {admin&&<><Button size="sm" variant={tab==="boards"?"default":"outline"} onClick={()=>setTab("boards")}><ShieldCheck className="mr-2 size-4"/>Communication boards</Button><Button size="sm" variant={tab==="announcements"?"default":"outline"} onClick={()=>setTab("announcements")}><Bell className="mr-2 size-4"/>Announcements</Button></>}
    {moderator&&<Button size="sm" variant={tab==="reports"?"default":"outline"} onClick={()=>setTab("reports")}><Flag className="mr-2 size-4"/>Reports</Button>}
   </div>
-  {tab==="inbox"?<Inbox mode="board" admin={admin} category={category} setCategory={setCategory}/>:tab==="status"?(admin?<Announcements/>:<Inbox key="status" mode="status" admin={false} category="kind:status" setCategory={()=>{}}/>):tab==="sites"&&me?<AssignmentChat userId={me.id} canSend={me.role!=="manager"||!!me.permissions?.["cases.edit"]} fullScreen/>:tab==="boards"&&admin?<Boards viewBoard={b=>{setCategory(boardKey(b.name));setTab("inbox");}}/>:tab==="announcements"&&admin?<Announcements/>:tab==="reports"&&moderator?<Reports/>:null}
+  {tab==="inbox"?<Inbox mode="board" admin={admin} category={category} setCategory={setCategory}/>:tab==="status"?(admin?<div className="flex min-h-0 flex-1 flex-col"><div className="flex gap-2 border-b px-4 py-2"><Button size="sm" variant={statusView==="announcements"?"default":"outline"} onClick={()=>setStatusView("announcements")}>Manual announcements</Button><Button size="sm" variant={statusView==="automatic"?"default":"outline"} onClick={()=>setStatusView("automatic")}>Automatic messages</Button></div>{statusView==="automatic"?<AutomaticMessages/>:<Announcements/>}</div>:<Inbox key="status" mode="status" admin={false} category="kind:status" setCategory={()=>{}}/>):tab==="sites"&&me?<AssignmentChat userId={me.id} canSend={me.role!=="manager"||!!me.permissions?.["cases.edit"]} fullScreen/>:tab==="boards"&&admin?<Boards viewBoard={b=>{setCategory(boardKey(b.name));setTab("inbox");}}/>:tab==="announcements"&&admin?<Announcements/>:tab==="reports"&&moderator?<Reports/>:null}
  </section>;
 }
 function Inbox({mode,admin,category,setCategory}:{mode:"board"|"status";admin:boolean;category:string;setCategory:(key:string)=>void}){

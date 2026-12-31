@@ -5,6 +5,7 @@ import type { User } from "@/lib/domain";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { onboardingInboxChanged } from "@/lib/use-onboarding-inbox";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { Plus, FileText, ClipboardList, CheckCircle2, ArrowLeft } from "lucide-react";
 const base = "/onboarding/v2",
   field = "w-full rounded-lg border bg-background p-2 text-sm";
@@ -550,7 +551,7 @@ export function OnboardingReviewDialog({
       <DialogContent className="max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-4xl overflow-y-auto p-5">
         <DialogTitle>Onboarding · {name}</DialogTitle>
         <DialogDescription>
-          Review the complete submission, including all questionnaires and documents.
+          Review all questionnaires and documents. Turn on Select as reject beside any incorrect answer and enter a reason.
         </DialogDescription>
         {error && (
           <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
@@ -762,28 +763,19 @@ export function OnboardingReviewDialog({
                                     {i.decisions[q.id].reason}
                                   </p>
                                 )}
+                                {submitted && approve && !data.completed_at && !removed && ["Submitted", "Approved"].includes(i.status) && (
+                                  <label className="flex items-center justify-between gap-3 rounded-md border bg-background p-2">
+                                    <span className={r ? "font-medium text-destructive" : "text-muted-foreground"}>Select as reject</span>
+                                    <Switch aria-label={`Select as reject: ${i.code} question ${index + 1}`} checked={!!r} disabled={busy}
+                                      className="data-[state=checked]:bg-destructive"
+                                      onCheckedChange={(checked) => {
+                                        if (checked) setReject(true);
+                                        patch(i.id, (x) => ({ ...x, reject: checked ? [...x.reject.filter((y) => y.id !== q.id), { id: q.id, reason: "" }] : x.reject.filter((y) => y.id !== q.id) }));
+                                      }} />
+                                  </label>
+                                )}
                                 {editing && (
                                   <div className="flex flex-wrap gap-3 items-center">
-                                    {reject &&
-                                      !removed &&
-                                      ["Submitted", "Approved"].includes(i.status) && (
-                                        <label className="flex items-center gap-2">
-                                          <input
-                                            type="checkbox"
-                                            checked={!!r}
-                                            disabled={busy}
-                                            onChange={(e) =>
-                                              patch(i.id, (x) => ({
-                                                ...x,
-                                                reject: e.target.checked
-                                                  ? [...x.reject, { id: q.id, reason: "" }]
-                                                  : x.reject.filter((y) => y.id !== q.id),
-                                              }))
-                                            }
-                                          />{" "}
-                                          Reject answer
-                                        </label>
-                                      )}
                                     <Button
                                       variant="outline"
                                       size="sm"
@@ -941,24 +933,17 @@ export function OnboardingReviewDialog({
             )}
             {submitted && approve && (
               <div className="grid gap-3 rounded-xl border bg-card p-4">
-                <strong>Supervisor training checklist</strong>
+                <strong>Supervisor training checklist · {training.filter((t) => data.trainingRequirements.includes(t)).length} / {data.trainingRequirements.length} confirmed</strong>
                 <p className="text-sm text-muted-foreground">
                   Confirm all training requirements before approving the entire submission.
                   Rejecting does not require the checklist.
                 </p>
                 {data.trainingRequirements.map((t) => (
-                  <label key={t} className="flex items-start gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={training.includes(t)}
-                      disabled={busy}
-                      onChange={(e) =>
-                        setTraining((x) =>
-                          e.target.checked ? [...x, t] : x.filter((v) => v !== t),
-                        )
-                      }
-                    />
-                    {t}
+                  <label key={t} className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
+                    <span>{t}</span>
+                    <Switch aria-label={t} checked={training.includes(t)} disabled={busy}
+                      className="data-[state=checked]:bg-emerald-600"
+                      onCheckedChange={(checked) => setTraining((x) => checked ? [...new Set([...x, t])] : x.filter((v) => v !== t))} />
                   </label>
                 ))}
                 {reject ? (

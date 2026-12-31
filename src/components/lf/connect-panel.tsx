@@ -1,63 +1,60 @@
-import {ChatComposer} from "./chat-composer";
-import {ChatAttachment,type ChatFile} from "./chat-attachment";
-import {uploadChatFiles,type UploadAttempt} from "@/lib/chat-upload";
+import {ThreadView,type Thread,title,readOnly} from "./connect-thread";
+import {AssignmentChat} from "@/components/taskboard/assignment-chat";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {api} from "@/lib/api";
 import {boardKey, categoryKey, connectCategories, duplicateBoardName, threadsInCategory} from "@/lib/connect-categories";
 import {useMe} from "@/lib/store";
 import {Button} from "@/components/ui/button";
 import {Bell,MessageSquare,Users,ShieldCheck,Radio,ChevronLeft,Plus,Send,Search,Flag} from "lucide-react";
-type Thread={id:string;kind:"status"|"board"|"site"|"walkie";board_name?:string|null;participant_name?:string;assignment_title?:string;assignment_id?:string|null;peer_name?:string;preview?:string;unread?:number;status?:string;closed_at?:string;archived_at?:string};
 type Person={id:string;name:string;role:string;member_type?:"staff"|"participant"};
 type Board={id:string;name:string;kind:"crew"|"customer";direction:"one_way"|"two_way";archived_at?:string;member_count:number};
-type Msg={id:string;body:string;authorName:string;sentAt:string;own:boolean;auditActorName?:string;attachment?:ChatFile|null};
-type Hist={messages:Msg[];canSend:boolean;hasOlder:boolean};
 type SentAnnouncement={id:string;body:string;sentAt:string;senderName:string;recipientCount:number;hiddenCount:number};
 type AnnouncementHistory={items:SentAnnouncement[];nextOffset:number;hasMore:boolean};
 type Report={id:string;body:string;reason:string;created_at:string};
 const root="/connect",officeRoles=["owner","manager","staff"];
-const title=(t:Thread)=>t.kind==="status"?"Status Notification":t.kind==="board"?(t.board_name||"Compliance")+(t.participant_name?" · "+t.participant_name:""):t.kind==="site"?"Site Group Chat":t.peer_name||"Walkie Talkie";
-const readOnly=(t:Thread)=>!!(t.closed_at||t.archived_at||["Completed","Cancelled"].includes(t.status||""));
 const input="w-full rounded-lg border bg-background px-3 py-2 text-sm";
 const message=(e:unknown)=>e instanceof Error?e.message:"Request failed";
 const call=(path:string,method:string,body:unknown)=>api(root+path,{method,body});
 
 export function ConnectPanel(){
  const me=useMe(),admin=me?.role==="owner"||(me?.role==="manager"&&!!me?.permissions?.["connect.manage"]),moderator=me?.role==="owner"||(me?.role==="manager"&&!!me?.permissions?.["moderation.manage"]);
- const [tab,setTab]=useState<"inbox"|"boards"|"announcements"|"reports">("inbox");
+ const [tab,setTab]=useState<"inbox"|"status"|"sites"|"boards"|"announcements"|"reports">("inbox");
  const [category,setCategory]=useState("");
  return <section className="flex min-h-0 flex-1 flex-col bg-background">
   <div className="flex flex-wrap items-center gap-2 border-b bg-card px-4 py-3">
-   <Button size="sm" variant={tab==="inbox"?"default":"outline"} onClick={()=>setTab("inbox")}><MessageSquare className="mr-2 size-4"/>Conversations</Button>
+   <Button size="sm" variant={tab==="inbox"?"default":"outline"} onClick={()=>setTab("inbox")}><MessageSquare className="mr-2 size-4"/>Board conversations</Button>
+   <Button size="sm" variant={tab==="status"?"default":"outline"} onClick={()=>setTab("status")}><Bell className="mr-2 size-4"/>Status Notifications</Button>
+   {me&&["owner","manager","crew"].includes(me.role)&&<Button size="sm" variant={tab==="sites"?"default":"outline"} onClick={()=>setTab("sites")}><Users className="mr-2 size-4"/>Site Groups</Button>}
    {admin&&<><Button size="sm" variant={tab==="boards"?"default":"outline"} onClick={()=>setTab("boards")}><ShieldCheck className="mr-2 size-4"/>Communication boards</Button><Button size="sm" variant={tab==="announcements"?"default":"outline"} onClick={()=>setTab("announcements")}><Bell className="mr-2 size-4"/>Announcements</Button></>}
    {moderator&&<Button size="sm" variant={tab==="reports"?"default":"outline"} onClick={()=>setTab("reports")}><Flag className="mr-2 size-4"/>Reports</Button>}
   </div>
-  {tab==="inbox"?<Inbox admin={admin} category={category} setCategory={setCategory}/>:tab==="boards"&&admin?<Boards viewBoard={b=>{setCategory(boardKey(b.name));setTab("inbox");}}/>:tab==="announcements"&&admin?<Announcements/>:tab==="reports"&&moderator?<Reports/>:null}
+  {tab==="inbox"?<Inbox mode="board" admin={admin} category={category} setCategory={setCategory}/>:tab==="status"?(admin?<Announcements/>:<Inbox key="status" mode="status" admin={false} category="kind:status" setCategory={()=>{}}/>):tab==="sites"&&me?<AssignmentChat userId={me.id} canSend={me.role!=="manager"||!!me.permissions?.["cases.edit"]} fullScreen/>:tab==="boards"&&admin?<Boards viewBoard={b=>{setCategory(boardKey(b.name));setTab("inbox");}}/>:tab==="announcements"&&admin?<Announcements/>:tab==="reports"&&moderator?<Reports/>:null}
  </section>;
 }
-function Inbox({admin,category,setCategory}:{admin:boolean;category:string;setCategory:(key:string)=>void}){
+function Inbox({mode,admin,category,setCategory}:{mode:"board"|"status";admin:boolean;category:string;setCategory:(key:string)=>void}){
  const [boards,setBoards]=useState<Board[]>([]),[boardError,setBoardError]=useState(""),[boardsReady,setBoardsReady]=useState(!admin);
  useEffect(()=>{if(!admin){setBoards([]);setBoardsReady(true);return;}let active=true;const load=async()=>{try{const data=await api<Board[]>(root+"/admin/boards");if(active){setBoards(data);setBoardError("");setBoardsReady(true);}}catch(e){if(active){setBoardError(message(e));setBoardsReady(false);}}};void load();const timer=setInterval(()=>void load(),8000);return()=>{active=false;clearInterval(timer);};},[admin]);
  const [threads,setThreads]=useState<Thread[]>([]),[selected,select]=useState<Thread|null>(null),[filter,setFilter]=useState(""),[error,setError]=useState(""),[loading,setLoading]=useState(true),[pages,setPages]=useState(1),[hasMore,setHasMore]=useState(false);
  useEffect(()=>{
   let alive=true,running=false;
-  async function load(){if(running)return;running=true;try{let rows:Thread[]=[],offset=0,more=false;for(let i=0;i<pages;i++){const r=await api<{items:Thread[];nextOffset:number;hasMore:boolean}>(root+"/threads?limit=100&offset="+offset);rows.push(...r.items);offset=r.nextOffset;more=r.hasMore;if(!more)break;}if(alive){setThreads(rows);setHasMore(more);setError("");}}catch(e){if(alive){setError(message(e));setThreads([]);}}finally{if(alive)setLoading(false);running=false;}}
+  async function load(){if(running)return;running=true;try{let rows:Thread[]=[],offset=0,more=false;for(let i=0;i<pages;i++){const r=await api<{items:Thread[];nextOffset:number;hasMore:boolean}>(root+"/threads?limit=100&offset="+offset);rows.push(...r.items);offset=r.nextOffset;more=r.hasMore;if(!more)break;}if(alive){setThreads(rows.filter(t=>t.kind===mode));setHasMore(more);setError("");}}catch(e){if(alive){setError(message(e));setThreads([]);}}finally{if(alive)setLoading(false);running=false;}}
   void load();const timer=setInterval(()=>void load(),8000);return()=>{alive=false;clearInterval(timer);};
- },[pages]);
- const categories=connectCategories(selected?.kind==="walkie"&&!threads.some(t=>t.id===selected.id)?[...threads,selected]:threads,boards);
+ },[pages,mode]);
+ const categories=connectCategories(threads.filter(t=>t.kind===mode),boards);
  const current=categories.find(c=>c.key===category);
  const term=filter.toLowerCase(),rows=threadsInCategory(threads,boardsReady?current:undefined).filter(t=>[title(t),t.preview,t.assignment_title].some(x=>x?.toLowerCase().includes(term)));
- const active=selected&&boardsReady&&!current?.ambiguous&&current&&categoryKey(selected)===current.key?threads.find(t=>t.id===selected.id)??(selected.kind==="walkie"?selected:null):null;
+ const effectiveSelected=selected;
+ const active=effectiveSelected&&boardsReady&&!current?.ambiguous&&current&&categoryKey(effectiveSelected)===current.key?threads.find(t=>t.id===effectiveSelected.id)??(effectiveSelected.kind==="walkie"?effectiveSelected:null):null;
  function choose(key:string){select(null);setFilter("");setCategory(key);}
  function openThread(t:Thread){setCategory(categoryKey(t)||"");setFilter("");select(t);}
  return <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
   <div className="border-b bg-card px-4 py-3">
-   <label htmlFor="connect-board-filter" className="mb-1.5 block text-xs font-semibold text-muted-foreground">Choose a board or channel</label>
+   {mode==="board"?<><label htmlFor="connect-board-filter" className="mb-1.5 block text-xs font-semibold text-muted-foreground">Choose a board or channel</label>
    <select id="connect-board-filter" className={input+" max-w-lg"} value={category} onChange={e=>choose(e.target.value)} disabled={!boardsReady}>
     <option value="">Select a board or channel</option>
     {categories.filter(c=>c.kind==="board").length>0&&<optgroup label="Communication boards">{categories.filter(c=>c.kind==="board").map(c=><option key={c.key} value={c.key}>{c.name}{c.archived?" (Archived)":""}{c.unread?" · "+c.unread+" unread":""}</option>)}</optgroup>}
     {categories.some(c=>c.kind!=="board")&&<optgroup label="Other channels">{categories.filter(c=>c.kind!=="board").map(c=><option key={c.key} value={c.key}>{c.name}{c.unread?" · "+c.unread+" unread":""}</option>)}</optgroup>}
-   </select>
+   </select></>:<h2 className="font-semibold">Status Notifications</h2>}
    {boardError&&<p role="alert" className="mt-2 text-sm text-destructive">{boardError}</p>}
    {current?.ambiguous&&<p role="alert" className="mt-2 text-sm text-destructive">More than one board has this name. Rename the boards in Communication boards before opening conversations.</p>}
    {hasMore&&<div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">More conversations and channels may be available.<Button size="sm" variant="outline" onClick={()=>setPages(x=>x+1)}>Load more conversations</Button></div>}
@@ -78,40 +75,6 @@ function Inbox({admin,category,setCategory}:{admin:boolean;category:string;setCa
    {active?<ThreadView key={active.id} t={active} back={()=>select(null)} open={openThread}/>:<div className="hidden place-items-center lg:grid"><p className="text-sm text-muted-foreground">{current?"Select a conversation":"Choose a board to get started"}</p></div>}
   </div>
  </div>;
-}
-function ThreadView({t,back,open}:{t:Thread;back:()=>void;open:(t:Thread)=>void}){
- const me=useMe(),[rows,setRows]=useState<Msg[]>([]),[canSend,setCanSend]=useState(false),[older,setOlder]=useState(false),[draft,setDraft]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[report,setReport]=useState<Msg|null>(null),[reason,setReason]=useState("");
- const [peers,setPeers]=useState<Person[]|null>(null),[pageCount,setPageCount]=useState(1);
- const [files,setFiles]=useState<File[]>([]),filePending=useRef(new Map<File,UploadAttempt>());
- const bottom=useRef<HTMLDivElement>(null),last=useRef<string|null>(null),pending=useRef<{body:string;id:string}|null>(null),url=root+"/threads/"+t.id;
- const reload=useCallback(async(alive:()=>boolean=()=>true)=>{
-  try{const r=await api<Hist>(url+"/messages");let all=r.messages,more=r.hasOlder;for(let i=1;i<pageCount&&more&&all.length;i++){const p=await api<Hist>(url+"/messages?before="+all[0].id);all=[...p.messages,...all];more=p.hasOlder;}if(!alive())return;
-   setRows(all);setCanSend(r.canSend);setOlder(more);setError("");const id=r.messages.at(-1)?.id;if(id){await api(url+"/read",{method:"POST",body:{through:id}});if(last.current!==id){last.current=id;requestAnimationFrame(()=>bottom.current?.scrollIntoView({block:"end"}));}}
-  }catch(e){if(alive()){setError(message(e));setRows([]);setCanSend(false);setOlder(false);}}
- },[url,pageCount]);
- useEffect(()=>{let active=true,running=false;const tick=async()=>{if(running)return;running=true;try{await reload(()=>active);}finally{running=false;}};void tick();const timer=setInterval(()=>void tick(),8000);return()=>{active=false;clearInterval(timer);};},[reload]);
- async function send(){const body=draft.trim();if(!canSend||busy||(!body&&!files.length))return;
-  if(files.length){setBusy(true);let failure="";try{
-    await uploadChatFiles(files,body,filePending.current,()=>crypto.randomUUID(),async(f,caption,id)=>{
-      const form=new FormData();form.append("file",f);form.append("body",caption);form.append("clientId",id);
-      await api(url+"/attachment",{method:"POST",body:form});
-    },(f,caption)=>{setFiles(current=>current.filter(x=>x!==f));setDraft(current=>caption&&current.trim()===caption?"":current);});
-  }catch(e){failure=message(e)+" Remaining attachments can be retried.";}finally{await reload();if(failure)setError(failure);setBusy(false);}return;}
-  if(pending.current?.body!==body)pending.current={body,id:crypto.randomUUID()};setBusy(true);try{await api(url+"/messages",{method:"POST",body:{body,clientId:pending.current.id}});pending.current=null;setDraft("");await reload();}catch(e){setError(message(e));}finally{setBusy(false);}}
- async function loadPeers(){if(!t.assignment_id)return;try{setPeers(await api<Person[]>(root+"/assignments/"+encodeURIComponent(t.assignment_id)+"/peers"));}catch(e){setError(message(e));}}
- async function walkie(p:Person){if(!t.assignment_id)return;try{const r=await call("/assignments/"+encodeURIComponent(t.assignment_id)+"/walkie","POST",{peerId:p.id});open({id:r.id,kind:"walkie",assignment_id:t.assignment_id,assignment_title:t.assignment_title,peer_name:p.name});}catch(e){setError(message(e));}}
- async function reportMessage(){if(!report||!reason.trim())return;setBusy(true);try{await api(url+"/reports",{method:"POST",body:{messageId:report.id,reason:reason.trim()}});setReport(null);setReason("");}catch(e){setError(message(e));}finally{setBusy(false);}}
- return <section className="flex min-h-0 min-w-0 flex-col">
-  <header className="flex items-center gap-3 border-b bg-card p-4"><Button variant="ghost" size="icon" className="lg:hidden" onClick={back}><ChevronLeft/></Button><div className="flex-1"><h2 className="font-semibold">{title(t)}</h2><p className="text-xs text-muted-foreground">{t.assignment_title|| (canSend?"Active conversation":"Read only")}</p></div>{t.kind==="site"&&me?.role==="crew"&&canSend&&<Button variant="outline" size="sm" onClick={()=>void loadPeers()}>Walkie Talkie</Button>}</header>
-  {peers&&<div className="flex flex-wrap items-center gap-2 border-b p-3">{peers.map(p=><Button key={p.id} size="sm" variant="outline" onClick={()=>void walkie(p)}>{p.name}</Button>)}{!peers.length&&<span>No other assigned crew.</span>}<Button variant="ghost" size="sm" onClick={()=>setPeers(null)}>Close</Button></div>}
-  <div className="flex-1 overflow-auto p-4">
-   {error&&<p role="alert" className="mb-3 text-sm text-destructive">{error}</p>}{older&&pageCount<20&&<Button variant="outline" onClick={()=>setPageCount(x=>x+1)}>Earlier messages</Button>}
-   <div className="space-y-3">{rows.map(m=><div key={m.id} className={`flex ${m.own?"justify-end":"justify-start"}`}><div className={`max-w-[85%] rounded-2xl border px-4 py-3 ${m.own?"bg-primary/10":"bg-card"}`}><div className="text-xs font-semibold text-primary">{m.authorName}{m.auditActorName&&m.auditActorName!==m.authorName?" · "+m.auditActorName:""}</div>{m.body!==m.attachment?.name&&<p className="whitespace-pre-wrap break-words text-sm">{m.body}</p>}{m.attachment&&<ChatAttachment file={m.attachment} url={url+"/messages/"+encodeURIComponent(m.id)+"/attachment"}/>}<div className="mt-2 flex items-center gap-3 text-[11px] text-muted-foreground">{new Date(m.sentAt).toLocaleString()}{!m.own&&<button className="underline" onClick={()=>{setReport(m);setReason("");}}>Report</button>}</div></div></div>)}</div>
-   <div ref={bottom}/>
-  </div>
-  {report&&<div className="space-y-2 border-t p-3"><label>Report reason<input className={input} value={reason} onChange={e=>setReason(e.target.value)} maxLength={1000}/></label><Button disabled={busy||!reason.trim()} onClick={()=>void reportMessage()}>Submit report</Button><Button variant="ghost" onClick={()=>setReport(null)}>Cancel</Button></div>}
-  {canSend&&!readOnly(t)?<ChatComposer value={draft} onChange={setDraft} onSend={()=>void send()} files={files} onFiles={setFiles} busy={busy} capturePhoto/>:<p className="border-t p-4 text-center text-sm text-muted-foreground">Read-only conversation</p>}
- </section>;
 }
 function PersonPicker({people,selected,setSelected,label}:{people:Person[];selected:string[];setSelected:(v:string[])=>void;label:string}){
  return <div className="space-y-2"><h3 className="font-medium">{label} ({selected.length} selected)</h3><div className="max-h-56 overflow-auto rounded-lg border p-2">{people.map(p=><label key={p.id} className="flex cursor-pointer items-center gap-2 rounded p-2 text-sm hover:bg-muted"><input type="checkbox" checked={selected.includes(p.id)} onChange={e=>setSelected(e.target.checked?[...selected,p.id]:selected.filter(x=>x!==p.id))}/><span>{p.name}</span><span className="ml-auto text-xs text-muted-foreground">{p.role}</span></label>)}{!people.length&&<p className="p-2 text-sm text-muted-foreground">No matching accounts</p>}</div></div>;

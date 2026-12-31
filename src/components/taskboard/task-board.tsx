@@ -1481,7 +1481,7 @@ function StandardTaskBoard() {
           ["crew", office ? "Crew directory" : "My profile"],
           ...(office?[["availability-calendar","Availability calendar"]]:[]),
           ...(me?.role==="crew"?[["availability","My availability"]]:[]),
-          ["time", "Time & Attendance"],["inbox","Property inbox"],["clock","Clock"],
+          ["time", "Time & Attendance"],["inbox","Group Chat"],["clock","Clock"],
           ...(office?[["duties","Property assignments"]]:[]),
           ...(office
             ? [

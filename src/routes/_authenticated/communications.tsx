@@ -42,7 +42,7 @@ function Page() {
         <div className="ml-auto"><SafetySettingsButton/></div>
       </header>
       {hasOffice&&<nav aria-label="Message inboxes" className="flex gap-2 border-b bg-card px-4 py-2">
-        {(me?.role==="crew"?["office","property"] as const:["office","property","direct"] as const).map(tab=><button key={tab} onClick={()=>setInbox(tab)} aria-pressed={inbox===tab} className={`rounded-full px-4 py-2 text-sm font-semibold ${inbox===tab?"bg-primary text-primary-foreground":"text-muted-foreground hover:bg-muted"}`}>{tab==="office"?"Office messages":tab==="property"?"Property inbox":"Direct messages"}</button>)}
+        {(me?.role==="crew"?["office","property"] as const:["office","property","direct"] as const).map(tab=><button key={tab} onClick={()=>setInbox(tab)} aria-pressed={inbox===tab} className={`rounded-full px-4 py-2 text-sm font-semibold ${inbox===tab?"bg-primary text-primary-foreground":"text-muted-foreground hover:bg-muted"}`}>{tab==="office"?"Office messages":tab==="property"?"Group Chat":"Direct messages"}</button>)}
       </nav>}
       {me&&hasOffice&&inbox==="office"&&<OfficeInbox userId={me.id} crewView={me.role==="crew"}/>}
       {me&&hasOffice&&inbox==="property"&&<AssignmentChat userId={me.id} fullScreen canSend={me.role !== "manager" || !!me.permissions?.["cases.edit"]} />}

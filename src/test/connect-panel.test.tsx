@@ -70,3 +70,23 @@ it("loads previously sent announcements and refreshes history after sending", as
  expect(screen.getByText("New PSA")).toBeInTheDocument();
  expect(screen.getByText("Previous PSA")).toBeInTheDocument();
 });
+it("shows assignment cards independently of board conversations and opens their shared thread",async()=>{
+ vi.mocked(api).mockImplementation(async(path)=>{
+  if(path==="/connect/admin/boards")return boardList;
+  if(path.startsWith("/connect/threads?"))return {items:[{id:"board",kind:"board",board_name:"COX - GA",participant_name:"Georgia crew"}],nextOffset:1,hasMore:false};
+  if(path.startsWith("/connect/site-groups?"))return {items:[{id:"a1",title:"Assignment Alpha",status:"Scheduled",crewCount:2},{id:"a2",title:"Assignment Beta",status:"Completed",crewCount:1}],nextOffset:2,hasMore:false};
+  if(path==="/connect/assignments/a1/channels")return {id:"a1",title:"Assignment Alpha",status:"Scheduled",closed:false,group:{id:"shared-alpha",kind:"site",assignment_id:"a1",assignment_title:"Assignment Alpha"},walkies:[]};
+  if(path==="/connect/threads/shared-alpha/messages")return {messages:[],canSend:true,hasOlder:false};
+  throw Error("Unexpected API path: "+path);
+ });
+ render(<ConnectPanel/>);
+ fireEvent.click(screen.getByRole("button",{name:"Site Groups"}));
+ expect(await screen.findByRole("button",{name:/Assignment Alpha/})).toBeInTheDocument();
+ expect(screen.getByRole("button",{name:/Assignment Beta/})).toBeInTheDocument();
+ expect(screen.queryByText("Georgia crew")).not.toBeInTheDocument();
+ fireEvent.click(screen.getByRole("button",{name:/Assignment Alpha/}));
+ expect(await screen.findByRole("button",{name:"Capture photo"})).toBeInTheDocument();
+ expect(screen.getByRole("button",{name:"Private conversations"})).toBeInTheDocument();
+ expect(screen.queryByRole("button",{name:"Walkie Talkie"})).not.toBeInTheDocument();
+ expect(screen.queryByRole("button",{name:/Assignment Beta/})).not.toBeInTheDocument();
+});

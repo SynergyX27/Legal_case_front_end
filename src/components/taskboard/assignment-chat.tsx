@@ -1,3 +1,5 @@
+import {ThreadView,type Thread} from "@/components/lf/connect-thread";
+import {useMe} from "@/lib/store";
 import {SafetyActions,SafetySettingsButton,useOwnBlock} from "@/components/lf/content-safety";
 import {ChatComposer} from "@/components/lf/chat-composer";
 import {ChatAttachment} from "@/components/lf/chat-attachment";
@@ -12,7 +14,7 @@ import { api } from "@/lib/api";
 
 type Attachment={name:string;mime:string;bytes:number};
 type Message = { attachment?:Attachment|null; avatarVersion?:string|null; id: string; authorId: string; authorName: string; body: string; sentAt: string };
-type History = { messages: Message[]; hasOlder: boolean };
+type History = { messages: Message[]; hasOlder: boolean; canSend?:boolean };
 
 function mergeMessages(existing: Message[], incoming: Message[]) {
   const byId = new Map([...existing, ...incoming].map(message => [message.id, message]));
@@ -31,6 +33,7 @@ function PrivateThread({ assignmentId, member,userId, canSend, fullScreen = fals
   const peer=conversation?.peerId||(member!==userId?member:undefined),peerName=conversation?.peerName||conversation?.name||"Assignment contact";
   const blocked=useOwnBlock(peer);
   const url = "/taskboard/assignments/" + encodeURIComponent(assignmentId) + "/private/"+encodeURIComponent(member)+"/messages";
+  const [serverCanSend,setServerCanSend]=useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [older, setOlder] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -61,6 +64,7 @@ function PrivateThread({ assignmentId, member,userId, canSend, fullScreen = fals
       inFlight = true;
       try {
         let result = await api<History>(url+(search?"?"+new URLSearchParams({q:search}):""));
+        if(active)setServerCanSend(result.canSend===true);
         let all=result.messages;
         for(let page=1;page<pagesLoaded.current&&result.hasOlder&&all.length;page++){
           result=await api<History>(url+"?"+new URLSearchParams({before:all[0].id,...(search?{q:search}:{})}));
@@ -76,7 +80,7 @@ function PrivateThread({ assignmentId, member,userId, canSend, fullScreen = fals
           setMessages([]);
           setOlder(false);
         }
-        setLoadError((error as Error).message);
+        setServerCanSend(false);setLoadError((error as Error).message);
       } finally {
         if (active) setLoading(false);
         inFlight = false;
@@ -167,7 +171,7 @@ function PrivateThread({ assignmentId, member,userId, canSend, fullScreen = fals
 
   async function send() {
     const body = draft.trim();
-    if (!canSend || blocked || (!body&&!file.length) || sending) return;
+    if (!canSend || !serverCanSend || blocked || (!body&&!file.length) || sending) return;
     if(file.length){
       setSending(true);setActionError("");
       try{
@@ -242,9 +246,9 @@ function PrivateThread({ assignmentId, member,userId, canSend, fullScreen = fals
             ))}
           </div>
         </div>
-        {canSend && <>
+        {canSend && serverCanSend && <>
           {blocked&&<p className="border-t p-2 text-center text-sm text-muted-foreground">You have blocked this contact. Unblock them to send direct property messages.</p>}
-          <ChatComposer value={draft} onChange={setDraft} onSend={()=>void send()} files={file} onFiles={setFile} busy={sending} disabled={!!loadError||blocked} variant="property"/>
+          <ChatComposer value={draft} onChange={setDraft} onSend={()=>void send()} files={file} onFiles={setFile} busy={sending} disabled={!!loadError||blocked} variant="property" capturePhoto/>
           {actionError&&<p role="alert" className="px-4 pb-2 text-sm text-destructive">{actionError}</p>}
         </>}
       </div>
@@ -257,7 +261,7 @@ type InboxPage={items:Row[];hasMore:boolean;nextOffset:number};
 const inboxPageSize=50;
 function mergeRows(...groups:Row[][]){const rows=new Map<string,Row>();for(const group of groups)for(const row of group){const key=JSON.stringify([row.assignment,row.member]);if(!rows.has(key))rows.set(key,row);}return [...rows.values()];}
 function shortTime(value?:string|null){if(!value)return "";const date=new Date(value);if(Number.isNaN(date.getTime()))return "";const now=new Date();return date.toDateString()===now.toDateString()?date.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):date.toLocaleDateString([],{month:"short",day:"numeric"});}
-export function AssignmentChat({assignmentId,userId,canSend,fullScreen=false,sidePanel=false}:{assignmentId?:string;userId:string;canSend:boolean;fullScreen?:boolean;sidePanel?:boolean}){
+function PrivateAssignmentInbox({assignmentId,userId,canSend,fullScreen=false,sidePanel=false}:{assignmentId?:string;userId:string;canSend:boolean;fullScreen?:boolean;sidePanel?:boolean}){
  const [q,search]=useState(""),[rows,list]=useState<Row[]>([]),[key,choose]=useState(""),[error,fail]=useState(""),[loading,setLoading]=useState(true),[loadingMore,setLoadingMore]=useState(false),[hasMore,setHasMore]=useState(false);
  const offset=useRef(0),loadMoreRef=useRef<(()=>void)|null>(null);
  useEffect(()=>{let active=true,rev=0,moreInFlight=false;offset.current=0;list([]);choose("");setLoading(true);setLoadingMore(false);setHasMore(false);fail("");
@@ -273,14 +277,14 @@ export function AssignmentChat({assignmentId,userId,canSend,fullScreen=false,sid
   loadMoreRef.current=()=>void load(true);
   const refresh=()=>void load();window.addEventListener("legalflow-assignment-chat",refresh);
   return()=>{active=false;rev++;clearInterval(timer);clearTimeout(initial);window.removeEventListener("legalflow-assignment-chat",refresh);loadMoreRef.current=null;};},[q,userId,assignmentId]);
- const thread=rows.find(r=>JSON.stringify([r.assignment,r.member])===key) || (assignmentId && rows.length===1?rows[0]:undefined);
+ const thread=rows.find(r=>JSON.stringify([r.assignment,r.member])===key);
  async function markAllRead(){
   try{await api("/taskboard/chat/read-all",{method:"POST",body:{}});list(current=>current.map(r=>({...r,unread:0})));window.dispatchEvent(new Event("legalflow-assignment-chat"));}
   catch(e){fail((e as Error).message);}
  }
  const inboxList=<>
    <div className="min-h-0 flex-1 overflow-y-auto">
-     {!assignmentId && <button type="button" className="px-4 py-2 text-xs font-semibold text-primary" onClick={()=>void markAllRead()}>Mark all property messages read</button>}
+     {!assignmentId && <button type="button" className="px-4 py-2 text-xs font-semibold text-primary" onClick={()=>void markAllRead()}>Mark all assignment messages read</button>}
      {!loading&&!rows.length&&!error&&<div className="px-6 py-14 text-center"><MessageSquare className="mx-auto mb-3 size-8 text-muted-foreground/60"/><p className="font-medium">No conversations found</p><p className="mt-1 text-sm text-muted-foreground">Try a different name, address, or keyword.</p></div>}
      {loading&&!rows.length&&!error&&<p role="status" className="px-5 py-8 text-center text-sm text-muted-foreground">Loading conversations…</p>}
      {rows.map(r=>{const id=JSON.stringify([r.assignment,r.member]),active=id===key;return <button type="button" key={id} onClick={()=>choose(id)} aria-current={active?"true":undefined} className={`flex w-full items-center gap-3 border-b px-4 py-3.5 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${active?"bg-primary/10":""}`}>
@@ -297,7 +301,7 @@ export function AssignmentChat({assignmentId,userId,canSend,fullScreen=false,sid
    {thread ? <PrivateThread key={JSON.stringify([thread.assignment,thread.member])} assignmentId={thread.assignment} member={thread.member} userId={userId} canSend={canSend} fullScreen conversation={thread} onBack={()=>choose("")} /> : <>
      <header className="border-b px-4 py-4">
        <div className="mb-3 flex items-start justify-between gap-3">
-         <div><h3 className="text-base font-semibold">Assignment messages</h3><p className="mt-1 text-xs text-muted-foreground">Private conversation for this service</p></div>
+         <div><h3 className="text-base font-semibold">Private conversations</h3><p className="mt-1 text-xs text-muted-foreground">Individual conversations for this service</p></div>
          <span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">{rows.length}{hasMore?"+":""}</span>
        </div>
        {searchBox}
@@ -316,10 +320,10 @@ export function AssignmentChat({assignmentId,userId,canSend,fullScreen=false,sid
      {thread?<PrivateThread key={JSON.stringify([thread.assignment,thread.member])} assignmentId={thread.assignment} member={thread.member} userId={userId} canSend={canSend} fullScreen conversation={thread} onBack={()=>choose("")}/>:<div className="m-auto hidden max-w-sm px-8 text-center md:block"><span className="mx-auto mb-4 grid size-16 place-items-center rounded-full bg-primary/10 text-primary"><MessageSquare className="size-7"/></span><h2 className="text-lg font-semibold">Your messages</h2><p className="mt-2 text-sm text-muted-foreground">Choose a conversation to see the full thread and reply.</p></div>}
    </div>
  </section>;
- return <section className="tb-panel !space-y-0 overflow-hidden !p-0" aria-label="Property inbox">
+ return <section className="tb-panel !space-y-0 overflow-hidden !p-0" aria-label="Group Chat">
    <div className="flex h-[min(720px,72vh)] min-h-[480px] flex-col overflow-hidden rounded-xl bg-card md:flex-row">
      <aside className={`${thread?"hidden md:flex":"flex"} w-full shrink-0 flex-col border-b md:w-[320px] md:border-b-0 md:border-r lg:w-[360px]`}>
-       <div className="border-b px-4 pb-4 pt-4"><div className="mb-3 flex items-center justify-between"><div><h3 className="text-base font-semibold">Property inbox</h3><p className="text-xs text-muted-foreground">Find a conversation by crew, address, or message</p></div><span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium">{rows.length}{hasMore?"+":""}</span></div>{searchBox}</div>
+       <div className="border-b px-4 pb-4 pt-4"><div className="mb-3 flex items-center justify-between"><div><h3 className="text-base font-semibold">Group Chat</h3><p className="text-xs text-muted-foreground">Find a conversation by crew, address, or message</p></div><span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium">{rows.length}{hasMore?"+":""}</span></div>{searchBox}</div>
        {inboxList}
      </aside>
      <div className={`${thread?"flex":"hidden md:flex"} min-h-0 min-w-0 flex-1 flex-col`}>
@@ -327,4 +331,47 @@ export function AssignmentChat({assignmentId,userId,canSend,fullScreen=false,sid
      </div>
    </div>
  </section>;
+}
+
+type SiteCard={id:string;title:string;status:string;date?:string;address?:string;threadId?:string;closed_at?:string;crewCount:number};
+type SiteChannels={id:string;title:string;status:string;closed:boolean;group:Thread|null;walkies:Thread[]};
+type SitePage={items:SiteCard[];nextOffset:number;hasMore:boolean};
+type AssignmentChatProps={assignmentId?:string;userId:string;canSend:boolean;fullScreen?:boolean;sidePanel?:boolean};
+
+// All entry points share this assignment workspace. Private messages use their
+// original taskboard endpoints; shared and Walkie threads use the canonical Connect IDs.
+export function AssignmentChat(props:AssignmentChatProps){
+ const [chosen,setChosen]=useState<string|null>(props.assignmentId||null);
+ const [search,setSearch]=useState(""),[offset,setOffset]=useState(0),[page,setPage]=useState<SitePage|null>(null),[error,setError]=useState("");
+ useEffect(()=>{setChosen(props.assignmentId||null);},[props.assignmentId]);
+ useEffect(()=>{if(props.assignmentId||chosen)return;let alive=true;const timer=setTimeout(()=>{void api<SitePage>("/connect/site-groups?"+new URLSearchParams({q:search,limit:"50",offset:String(offset)})).then(r=>{if(alive){setPage(r);setError("");}}).catch(e=>{if(alive){setPage(null);setError(e.message);}});},150);return()=>{alive=false;clearTimeout(timer);};},[props.assignmentId,chosen,search,offset]);
+ const sizing=props.fullScreen?"flex min-h-0 flex-1 flex-col overflow-hidden":props.sidePanel?"flex h-[min(640px,68vh)] min-h-[420px] flex-col overflow-hidden rounded-xl border":"flex h-[min(760px,78vh)] min-h-[480px] flex-col overflow-hidden rounded-xl border";
+ return <section className={sizing+" bg-card"} aria-label="Site Groups">
+ {chosen?<AssignmentChannels key={chosen} id={chosen} userId={props.userId} canSend={props.canSend} onBack={props.assignmentId?undefined:()=>setChosen(null)}/>:<>
+ <header className="space-y-3 border-b p-4"><h2 className="text-lg font-semibold">Site Groups</h2><input aria-label="Search assignments" placeholder="Search assignment or address" value={search} onChange={e=>{setSearch(e.target.value);setOffset(0);setPage(null);}} className="w-full rounded-lg border bg-background px-3 py-2 text-sm"/></header>
+ <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-4">
+ {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}{!page&&!error&&<p className="text-sm text-muted-foreground">Loading assignments…</p>}
+ {page&&!page.items.length&&<p className="text-sm text-muted-foreground">No assigned site groups found.</p>}
+ {page?.items.map(g=><button key={g.id} onClick={()=>setChosen(g.id)} className="flex w-full items-center gap-3 rounded-xl border p-4 text-left hover:bg-muted"><MessageSquare className="size-5 shrink-0 text-primary"/><span className="min-w-0 flex-1"><span className="block font-semibold">{g.title||"Assignment"}</span><span className="block text-xs text-muted-foreground">{[g.address,g.date,g.crewCount+" crew members"].filter(Boolean).join(" · ")}</span></span><span className="text-xs text-muted-foreground">{g.closed_at?"History":g.status}</span></button>)}
+ </div><div className="flex items-center justify-between border-t p-3"><Button variant="outline" size="sm" disabled={!offset} onClick={()=>setOffset(x=>Math.max(0,x-50))}>Previous</Button><Button variant="outline" size="sm" disabled={!page?.hasMore} onClick={()=>setOffset(page!.nextOffset)}>Next</Button></div>
+ </>}
+ </section>;
+}
+function AssignmentChannels({id,userId,canSend,onBack}:{id:string;userId:string;canSend:boolean;onBack?:()=>void}){
+ const me=useMe(),[data,setData]=useState<SiteChannels|null>(null),[tab,setTab]=useState<"group"|"private"|"walkie">("group"),[selected,setSelected]=useState<Thread|null>(null),[error,setError]=useState(""),[peers,setPeers]=useState<{id:string;name:string}[]>([]);
+ const path="/connect/assignments/"+encodeURIComponent(id);
+ useEffect(()=>{let alive=true;const load=async()=>{try{const result=await api<SiteChannels>(path+"/channels");if(alive){setData(result);setError("");}}catch(e){if(alive){setData(null);setError((e as Error).message);}}};void load();const timer=setInterval(()=>void load(),8000);return()=>{alive=false;clearInterval(timer);};},[path]);
+ useEffect(()=>{let alive=true;if(tab==="walkie"&&data&&!data.closed&&me?.role==="crew"){void api<{id:string;name:string}[]>(path+"/peers").then(r=>{if(alive)setPeers(r);}).catch(e=>{if(alive)setError(e.message);});}else setPeers([]);return()=>{alive=false;};},[tab,data?.closed,me?.role,path]);
+ async function peer(p:{id:string;name:string}){try{const r=await api<{id:string}>(path+"/walkie",{method:"POST",body:{peerId:p.id}});setSelected({id:r.id,kind:"walkie",assignment_id:id,assignment_title:data?.title,peer_name:p.name});}catch(e){setError((e as Error).message);}}
+ function open(t:Thread){setTab("walkie");setSelected(t);}
+ const current=selected&&(data?.walkies.find(t=>t.id===selected.id)||selected);
+ return <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+ <header className="space-y-3 border-b p-3"><div className="flex items-center gap-2">{onBack&&<Button size="icon" variant="ghost" aria-label="Back to site groups" onClick={onBack}><ArrowLeft/></Button>}<div><h2 className="font-semibold">{data?.title||"Assignment communication"}</h2>{data&&<p className="text-xs text-muted-foreground">{data.closed?"Completed communication · Read only":data.status}</p>}</div></div>
+ <div className="flex flex-wrap gap-1"><Button size="sm" variant={tab==="group"?"default":"outline"} onClick={()=>{setTab("group");setSelected(null);}}>Group Chat</Button><Button size="sm" variant={tab==="private"?"default":"outline"} onClick={()=>{setTab("private");setSelected(null);}}>Private conversations</Button>{me?.role==="crew"&&<Button size="sm" variant={tab==="walkie"?"default":"outline"} onClick={()=>{setTab("walkie");setSelected(null);}}>Walkie Talkie</Button>}</div></header>
+ {error&&<p role="alert" className="p-3 text-sm text-destructive">{error}</p>}
+ {!data&&!error&&<p className="p-4 text-sm text-muted-foreground">Loading communication…</p>}
+ {data&&tab==="group"&&(data.group?<ThreadView key={data.group.id} t={data.group} back={()=>setTab("private")} open={open}/>:<p className="p-4 text-sm text-muted-foreground">No shared group history for this assignment. Private conversations are available separately.</p>)}
+ {data&&tab==="private"&&<PrivateAssignmentInbox assignmentId={id} userId={userId} canSend={canSend&&!data.closed} fullScreen/>}
+ {data&&tab==="walkie"&&me?.role==="crew"&&(current?<ThreadView key={current.id} t={{...current,closed_at:data.closed?(current.closed_at||"closed"):current.closed_at}} back={()=>setSelected(null)} open={open}/>:<div className="min-h-0 flex-1 space-y-2 overflow-auto p-3"><h3 className="font-medium">Private crew conversations</h3>{data.walkies.map(t=><Button key={t.id} className="w-full justify-start" variant="outline" onClick={()=>setSelected(t)}>{t.peer_name||"Walkie Talkie"}</Button>)}{!data.closed&&<><h3 className="pt-2 text-sm font-medium">Start a conversation with assigned crew</h3>{peers.map(p=><Button className="w-full justify-start" key={p.id} variant="outline" onClick={()=>void peer(p)}>{p.name}</Button>)}</>}{!data.walkies.length&&!peers.length&&<p className="text-sm text-muted-foreground">No private crew conversations.</p>}</div>)}
+ </div>;
 }

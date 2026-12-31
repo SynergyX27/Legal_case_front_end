@@ -28,6 +28,7 @@ export const permissionActions: [string, string][] = [
   ["team.assign_managers", "Assign managers and all staff"],
   ["workspaces.manage", "Manage workspaces and customer access"],
   ["users.manage", "Manage ordinary user accounts"],
+  ["connect.manage", "Create Connect boards, assign participants and send announcements"],
   ["moderation.manage", "Review confidential content reports and hide reported messages"],
   ["permissions.manage", "Manage role defaults and permission exceptions"],
   ["settings.manage", "Manage integrations and system settings"],
@@ -472,6 +473,7 @@ export const permissionDefaults = (
   {};
 
 export function eligiblePermission(base: string | undefined, key: string) {
+  if (key === "connect.manage") return ["owner","manager"].includes(base || "");
   if (key === "moderation.manage") return ["owner","manager"].includes(base || "");
   if (key === "permissions.manage") return false;
   if (key === "document_studio.manage") return ["owner", "manager", "staff"].includes(base || "");

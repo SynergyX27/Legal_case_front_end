@@ -22,7 +22,7 @@ function AuthLayout() {
   useEffect(() => {
     if (ready && (!session || me?.status !== "Active")) nav({ to: "/" });
   }, [ready, session, me?.status, nav]);
-  useEffect(()=>{if(ready && me?.role === "crew" && section !== "task-board" && section !== "communications" && section !== "manage-connect" && section !== "settings" && section !== "signing-requests") nav({to:"/task-board" as any});},[ready,me?.role,section,nav]);
+  useEffect(()=>{if(ready && me?.role === "crew" && section !== "task-board" && section !== "communications" && section !== "manage-connect" && section !== "manage-onboarding" && section !== "settings" && section !== "signing-requests") nav({to:"/task-board" as any});},[ready,me?.role,section,nav]);
   if (!ready || !session || me?.status !== "Active") {
     return (
       <div className="grid min-h-dvh place-items-center bg-background px-6">
@@ -44,7 +44,7 @@ function AuthLayout() {
       This section is not available for your role.
     </p>
   );
-  const gated = me.role==="crew" && section !== "signing-requests" ? <WorkAccessGate>{content}</WorkAccessGate> : content;
+  const gated = me.role==="crew" && section !== "signing-requests" && section !== "manage-onboarding" && section !== "communications" ? <WorkAccessGate>{content}</WorkAccessGate> : content;
   if (section === "communications") {
     return <div className="h-dvh min-h-0 overflow-hidden bg-background"><TermsHost key={me.id}/>{gated}</div>;
   }

@@ -6,7 +6,7 @@ import {Button} from "@/components/ui/button";
 import {browserPosition,localDay} from "./crew-availability";
 export function WorkAccessGate({children}:{children:ReactNode}){
  const logout=useStore(s=>s.logout);
- const [access,setAccess]=useState<{blocked:boolean;onboardingRequired?:boolean;onboardingStatus?:string;needsInitialAvailability?:boolean;gaps:{id:string;gap_start:string;gap_end:string}[]}|null>(null);
+ const [access,setAccess]=useState<{blocked:boolean;onboardingRequired?:boolean;onboardingModern?:boolean;onboardingStatus?:string;needsInitialAvailability?:boolean;gaps:{id:string;gap_start:string;gap_end:string}[]}|null>(null);
  const [day,setDay]=useState(localDay()),[start,setStart]=useState("09:00"),[end,setEnd]=useState("17:00"),[reason,setReason]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false),[sent,setSent]=useState(false);
  useEffect(()=>{let live=true;async function check(){try{const r=await api<any>("/taskboard/work-access");if(live){setAccess(r);setError("");if(!r.blocked)setSent(false);}}catch(e){if(live){setAccess(null);setError((e as Error).message);}}}void check();const t=setInterval(()=>void check(),15000);return()=>{live=false;clearInterval(t);};},[]);
  async function saveInitial(){
@@ -18,6 +18,7 @@ export function WorkAccessGate({children}:{children:ReactNode}){
   }catch(e){setError((e as Error).message);}finally{setBusy(false);}
  }
  async function submit(){setBusy(true);setError("");try{if(access&&!access.blocked&&access.gaps?.length){await api("/taskboard/gps-gap-reports/"+access.gaps[0].id+"/explain",{method:"POST",body:{reason}});setAccess({...access,gaps:access.gaps.slice(1)});}else{await api("/taskboard/availability-requests",{method:"POST",body:{day,start,end,off:false,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,reason,position:await browserPosition()}});setSent(true);}setReason("");}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
+ if(access?.onboardingModern)return <>{access.onboardingRequired&&<div className="rounded-xl border border-destructive p-3">Onboarding access restricted. Open your onboarding requirements to resolve it. <a className="underline" href="/manage-onboarding">Open onboarding</a></div>}{children}</>;
  if(access?.onboardingRequired)return <WebEmployeeOnboarding status={access.onboardingStatus} logout={()=>void logout()}/>;
  if(access?.needsInitialAvailability)return <div className="fixed inset-0 z-50 grid place-items-center bg-background p-4">
   <div className="grid w-full max-w-md gap-3 rounded-2xl border bg-card p-6">

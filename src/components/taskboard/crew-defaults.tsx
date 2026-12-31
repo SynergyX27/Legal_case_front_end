@@ -5,7 +5,7 @@ import type {User} from "@/lib/domain";
 import {SlidersHorizontal} from "lucide-react";
 import {Dialog,DialogTrigger,DialogContent,DialogHeader,DialogTitle,DialogDescription} from "@/components/ui/dialog";
 import {Button} from "@/components/ui/button";
-import {EmployeeOnboardingPanel} from "./employee-onboarding";
+import {OnboardingPolicyEditor} from "./configurable-onboarding";
 import {ScoringField} from "./scoring-field";
 import type {Settings} from "./crew-ppi";
 type Pay={hourly:number;mileage:number;paidDrive:boolean;paidBreak:boolean;mpg:number|null;gallon:number|null;rank:string};
@@ -113,7 +113,7 @@ export function CrewDefaults({me}:{me:User|null|undefined}){
      <Button variant="outline" disabled={busy} onClick={()=>{if(window.confirm("Fill missing defaults for all existing crew?"))void run(()=>api("/onboarding/crew-defaults/fill-missing",{method:"POST",body:{}}),"Missing settings filled.");}}>Apply to missing values</Button>
     </div>
    </>}
-   <EmployeeOnboardingPanel me={me} templatesOnly/>
+   {can(me,"onboarding.templates")&&<OnboardingPolicyEditor/>}
   </div>
    </div>
   </DialogContent>

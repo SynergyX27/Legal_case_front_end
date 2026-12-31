@@ -487,6 +487,7 @@ export function useVisibleCases() {
 }
 export const canAccess = (subject: string | User | null | undefined, section: string): boolean => {
   const role = typeof subject === "string" ? subject : subject?.role;
+  if (section === "manage-onboarding") return role === "crew" || role === "owner" || (role === "manager" && typeof subject !== "string" && ["onboarding.templates","onboarding.review","onboarding.approve"].some(k=>can(subject,k)));
   if (section === "manage-connect") return !!role && (role === "owner" || (role === "manager" && typeof subject !== "string" && !!subject?.permissions?.["connect.manage"]) || canAccess(subject, "communications"));
   if (role === "crew") return ["task-board","notifications","communications"].includes(section);
   if (typeof subject !== "string" && subject?.roleProfile) {

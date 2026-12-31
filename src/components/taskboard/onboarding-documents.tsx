@@ -6,12 +6,12 @@ export function OnboardingDocuments({member,status,registration,onStart}:{member
  const [docs,setDocs]=useState<Document[]>([]),[error,setError]=useState(""),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false);
  useEffect(()=>{
   let active=true;setError("");setDocs([]);
-  if(status!=="Completed"){setLoading(false);return()=>{active=false;};}
+  if(!status||registration==="Pending"){setLoading(false);return()=>{active=false;};}
   setLoading(true);
   void api<Document[]>("/onboarding/documents/"+encodeURIComponent(member)).then(r=>{if(active)setDocs(r);})
    .catch(e=>{if(active)setError(e.message);}).finally(()=>{if(active)setLoading(false);});
   return()=>{active=false;};
- },[member,status]);
+ },[member,status,registration]);
  async function start(){
   if(!onStart)return;
   if(!window.confirm("Start onboarding for this crew member? They will need to submit the questionnaire before work access is available."))return;
@@ -19,7 +19,7 @@ export function OnboardingDocuments({member,status,registration,onStart}:{member
   try{await onStart();}catch(e){setError((e as Error).message);}finally{setBusy(false);}
  }
  return <section className="grid gap-3 rounded-xl border bg-card p-4">
-  <h3 className="font-semibold">Approved onboarding PDF</h3>
+  <h3 className="font-semibold">Approved onboarding documents</h3>
   {status!=="Completed"&&<p className="text-sm text-muted-foreground">
    {!status?"No onboarding record is assigned to this account.":registration==="Pending"?"Approve the employee registration first.":
     status==="Submitted"?"Questionnaire submitted. Review it under Crew directory → Pending employee reviews.":
@@ -33,7 +33,7 @@ export function OnboardingDocuments({member,status,registration,onStart}:{member
   {docs.map(d=><div key={d.id} className="flex flex-wrap items-center justify-between gap-3">
    <div><p className="font-medium">{d.filename}</p><p className="text-xs text-muted-foreground">Approved {new Date(d.approved_at).toLocaleDateString()}</p></div>
    <a className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground" download={d.filename}
-    href={"/api/onboarding/documents/"+encodeURIComponent(member)+"/"+encodeURIComponent(d.id)}>Download PDF</a>
+    href={"/api/onboarding/documents/"+encodeURIComponent(member)+"/"+encodeURIComponent(d.id)}>Download document</a>
   </div>)}
  </section>;
 }

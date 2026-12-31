@@ -98,6 +98,7 @@ const navigation = [
     key: "communications",
     group: "Workspace",
   },
+  { to: "/manage-onboarding", label: "Manage Onboarding", icon: ShieldCheck, key: "manage-onboarding", group: "Workspace" },
   {
     to: "/manage-connect",
     label: "Manage Connect",

@@ -1927,6 +1927,7 @@ function StandardTaskBoard() {
         </section>
       )}
       {page === "crew" && office && <EmployeeOnboardingPanel me={me}/>}
+      {page === "crew" && office && ["onboarding.review","onboarding.approve","onboarding.templates"].some(k=>can(me,k)) && <Link to="/manage-onboarding" className="mb-3 inline-flex w-fit rounded-lg border bg-card px-4 py-2 text-sm font-medium">Manage Onboarding · New crew requirements</Link>}
       {page === "crew" && office && <CrewDefaults me={me}/>}
       {page === "crew" && (
         <CrewDirectory data={data} office={office} me={me} onRefresh={load} today={localDate(new Date(now))} onOpen={setPerson} />
@@ -2350,7 +2351,7 @@ function CrewDirectory({ data, office, today, onOpen, me, onRefresh }: {
 }) {
   const [search, setSearch] = useState("");
   const query = search.trim().toLowerCase();
-  const members = data.people.filter(person=>!office||!person.onboarding_status||person.onboarding_status==="Completed").map(person => {
+  const members = data.people.filter(person=>!office||!person.onboarding_status||person.onboarding_status==="Completed"||person.onboarding_managed).map(person => {
     const groups = data.groups
       .filter(group => group.lead_id === person.id || group.members.includes(person.id))
       .map(group => group.name);

@@ -11,6 +11,7 @@ export type OnboardingInboxMember = {
   approved: number;
   total: number;
   submitted: number;
+  submission_status: "Draft" | "Submitted" | "Changes requested" | "Approved";
 };
 export const onboardingInboxChanged = "relmm-onboarding-inbox-changed";
 export const canReviewOnboarding = (me: User | null | undefined) =>

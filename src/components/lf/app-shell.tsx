@@ -72,7 +72,6 @@ import { conversationUnread } from "@/lib/messaging";
 import { CaseFormDialog } from "./case-form-dialog";
 import { InvoiceDialog } from "./invoice-dialog";
 import { ClientDialog } from "./client-dialog";
-import { useOnboardingInbox } from "@/lib/use-onboarding-inbox";
 import { FloatingMessenger, useOfficeUnread, usePropertyUnread } from "./messenger";
 import { cn } from "@/lib/utils";
 declare const __HIDE_TASK_BOARD__: boolean;
@@ -99,7 +98,6 @@ const navigation = [
     key: "communications",
     group: "Workspace",
   },
-  { to: "/manage-onboarding", label: "Manage Onboarding", icon: ShieldCheck, key: "manage-onboarding", group: "Workspace" },
   {
     to: "/manage-connect",
     label: "Manage Connect",
@@ -157,7 +155,7 @@ function availableNavigation(me: ReturnType<typeof useMe>) {
       (item.key !== "permissions" || can(me, "permissions.manage")),
   );
 }
-function TopNavigation({ onboardingPending }: { onboardingPending: number }) {
+function TopNavigation() {
   const me = useMe(),
     s = useStore();
   const path = useRouterState({ select: (state) => state.location.pathname });
@@ -175,7 +173,6 @@ function TopNavigation({ onboardingPending }: { onboardingPending: number }) {
       <>
         <item.icon className="size-4 shrink-0" />
         <span>{me?.role === "crew" && item.key === "task-board" ? "My work" : item.label}</span>
-        {item.key === "manage-onboarding" && onboardingPending > 0 && <span className="layout-top-count" aria-label={`${onboardingPending} onboarding submissions awaiting review`}>{onboardingPending}</span>}
         {item.key === "communications" && unread > 0 && (
           <span className="layout-top-count">{unread}</span>
         )}
@@ -233,7 +230,6 @@ function TopNavigation({ onboardingPending }: { onboardingPending: number }) {
                 {group === "Workspace" &&
                   items.some((item) => item.key === "communications") &&
                   unread > 0 && <span className="layout-top-count">{unread}</span>}
-                {items.some((item) => item.key === "manage-onboarding") && onboardingPending > 0 && <span className="layout-top-count" aria-label={`${onboardingPending} onboarding submissions awaiting review`}>{onboardingPending}</span>}
                 <ChevronDown className="size-3" />
               </button>
             </DropdownMenuTrigger>
@@ -247,8 +243,7 @@ function TopNavigation({ onboardingPending }: { onboardingPending: number }) {
     </nav>
   );
 }
-function Sidebar({ collapsed, onNavigate, onAppearance, onboardingPending }: {
-  onboardingPending: number;
+function Sidebar({ collapsed, onNavigate, onAppearance }: {
   collapsed: boolean;
   onNavigate?: () => void;
   onAppearance: () => void;
@@ -322,8 +317,8 @@ function Sidebar({ collapsed, onNavigate, onAppearance, onboardingPending }: {
                             : undefined
                       }
                       onClick={onNavigate}
-                      title={n.key === "manage-onboarding" && onboardingPending > 0 ? `${n.label}: ${onboardingPending} awaiting review` : n.label}
-                      aria-label={n.key === "manage-onboarding" && onboardingPending > 0 ? `${n.label}: ${onboardingPending} awaiting review` : n.label}
+                      title={n.label}
+                      aria-label={n.label}
                       aria-current={active ? "page" : undefined}
                       className={cn(
                         "sidebar-link relative",
@@ -342,15 +337,13 @@ function Sidebar({ collapsed, onNavigate, onAppearance, onboardingPending }: {
                           {unread > 9 ? "9+" : unread}
                         </span>
                       )}
-                      {collapsed && n.key === "manage-onboarding" && onboardingPending > 0 && <span className="absolute right-0 top-1 flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[9px] text-primary-foreground">{onboardingPending > 9 ? "9+" : onboardingPending}</span>}
                       {!collapsed && (
                         <>
                           <span className="flex-1 truncate">{me.role === "crew" && n.key === "task-board" ? "My work" : n.label}</span>
                           {n.key === "communications" && unread > 0 && (
                             <span className="sidebar-count">{unread}</span>
                           )}
-                          {n.key === "manage-onboarding" && onboardingPending > 0 && <span className="sidebar-count">{onboardingPending}</span>}
-                          {active && n.key !== "communications" && !(n.key === "manage-onboarding" && onboardingPending > 0) && (
+                          {active && n.key !== "communications" && (
                             <span className="size-1.5 rounded-full bg-primary" />
                           )}
                         </>
@@ -454,7 +447,6 @@ export function AppShell({ children }: { children: ReactNode }) {
     cases = useVisibleCases();
   const path = useRouterState({ select: (s) => s.location.pathname });
   const section = navigation.find((n) => path === n.to || path.startsWith(n.to + "/"));
-  const { pending: onboardingPending } = useOnboardingInbox(me);
   const notifications = s.notifications;
   const unreadNotifications = notifications.filter((n) => !n.read).length;
   const clients = s.clients.filter((c) =>
@@ -494,12 +486,12 @@ export function AppShell({ children }: { children: ReactNode }) {
           hidden={layout === "top"}
           className={cn("desktop-sidebar", collapsed && "is-collapsed")}
         >
-          <Sidebar onboardingPending={onboardingPending} collapsed={collapsed} onAppearance={openAppearance} />
+          <Sidebar collapsed={collapsed} onAppearance={openAppearance} />
         </aside>
         <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
           <SheetContent side="left" className="workspace-mobile-nav w-[280px] border-0 p-0" aria-describedby={undefined}>
             <SheetTitle className="sr-only">Navigation menu</SheetTitle>
-            <Sidebar onboardingPending={onboardingPending} collapsed={false} onNavigate={() => setMobileOpen(false)} onAppearance={openAppearance} />
+            <Sidebar collapsed={false} onNavigate={() => setMobileOpen(false)} onAppearance={openAppearance} />
           </SheetContent>
         </Sheet>
         <div className="min-w-0 flex-1">
@@ -703,7 +695,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               )}
             </div>
           </header>
-          {layout === "top" && <TopNavigation onboardingPending={onboardingPending} />}
+          {layout === "top" && <TopNavigation />}
           {s.connectionError && (
             <div
               role="alert"

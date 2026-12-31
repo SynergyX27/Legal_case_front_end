@@ -1,155 +1,66 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { ManageOnboarding } from "@/components/taskboard/configurable-onboarding";
-import { api } from "@/lib/api";
-import { onboardingInboxChanged, useOnboardingInbox } from "@/lib/use-onboarding-inbox";
-import type { User } from "@/lib/domain";
-
-vi.mock("@/lib/api", () => ({ api: vi.fn() }));
-const owner = { id: "owner", role: "owner", status: "Active", name: "Owner" } as User;
-const questions = [
-  { id: "q1", text: "First answer", section: "General" },
-  { id: "q2", text: "Second answer", section: "General" },
-  { id: "q3", text: "Third answer", section: "General" },
-];
-const original = {
-  id: "item1",
-  requirement_id: "req1",
-  code: "APP 1",
-  name: "Application",
-  kind: "questions",
-  required: true,
-  questions,
-  answers: { q1: "a", q2: "b", q3: "c" },
-  decisions: {
-    q1: { approved: true, reason: "" },
-    q2: { approved: false, reason: "Old correction" },
-  },
-  status: "Submitted",
-  note: "",
-};
-let item: typeof original;
-let pending: number;
-beforeEach(() => {
-  item = structuredClone(original);
-  pending = 1;
-  vi.mocked(api).mockImplementation(async (path, options) => {
-    const member = {
-      member: "crew1",
-      name: "Crew One",
-      email: "one@test.invalid",
-      color: "Green",
-      approved: pending === 0 ? 1 : 0,
-      total: 1,
-      submitted: pending,
-      mode: "automatic",
-      items: [item],
-      trainingRequirements: [],
-      training: [],
-      history: [],
-    };
-    if (path === "/onboarding/v2/requirements") return [];
-    if (path === "/onboarding/v2/office")
-      return [
-        { ...member, items: undefined },
-        { ...member, member: "crew2", name: "Crew Two", submitted: 0 },
-      ];
-    if (path === "/onboarding/v2/office/crew1") return member;
-    if (path === "/onboarding/v2/items/item1/review" && options?.method === "POST") {
-      item = {
-        ...item,
-        status: Object.values((options.body as any).decisions).every((d: any) => d.approved)
-          ? "Approved"
-          : "Changes requested",
-        decisions: (options.body as any).decisions,
-      };
-      pending = 0;
-      return { ok: true };
-    }
-    throw Error("Unexpected path " + path);
-  });
+import {cleanup,fireEvent,render,screen,waitFor} from "@testing-library/react";
+import {afterEach,beforeEach,expect,it,vi} from "vitest";
+import {CrewOnboardingWeb,ManageOnboarding,OnboardingReviewDialog} from "@/components/taskboard/configurable-onboarding";
+import {api} from "@/lib/api";
+import type {User} from "@/lib/domain";
+vi.mock("@/lib/api",()=>({api:vi.fn()}));
+const owner={id:"owner",role:"owner",status:"Active",name:"Owner"} as User;
+const question={id:"q1",text:"Application question",section:"General"};
+const app={id:"a",code:"APP 1",name:"Application",required:true,kind:"questions",questions:[question],answers:{},decisions:{},status:"Pending"};
+const doc={id:"d",code:"ID",name:"Identification",required:true,kind:"document",questions:[],answers:{},decisions:{},status:"Pending"};
+let enrollment:any;
+beforeEach(()=>{
+ enrollment={member:"crew1",mode:"automatic",color:"Green",submission_status:"Draft",submission_revision:0,items:[structuredClone(app),structuredClone(doc)],trainingRequirements:["Confirm training"],training:[],history:[]};
+ vi.mocked(api).mockImplementation(async(path,options)=>{
+  if(path==="/onboarding/v2/mine"||path==="/onboarding/v2/office/crew1")return structuredClone(enrollment);
+  if(path==="/onboarding/v2/requirements")return [];
+  if(path==="/onboarding/v2/items/a/answers"){enrollment.items[0].answers=(options?.body as any).answers;return {ok:true};}
+  if(path==="/onboarding/v2/items/d/upload"){enrollment.items[1].file_name="id.png";return {ok:true};}
+  if(path==="/onboarding/v2/submit"){enrollment.submission_status="Submitted";enrollment.submission_revision++;enrollment.items.forEach((i:any)=>i.status="Submitted");return {ok:true};}
+  if(path==="/onboarding/v2/office/crew1/review"){return {ok:true};}
+  throw Error("Unexpected API path "+path);
+ });
 });
-afterEach(() => {
-  cleanup();
-  vi.clearAllMocks();
+afterEach(()=>{cleanup();vi.clearAllMocks();});
+it("saves questions and documents separately but enables only one final submission",async()=>{
+ render(<CrewOnboardingWeb/>);
+ expect(await screen.findByRole("button",{name:"Submit for review"})).toBeDisabled();
+ fireEvent.click(screen.getByRole("button",{name:/APP 1/}));
+ fireEvent.change(screen.getByRole("textbox"),{target:{value:"My answer"}});
+ fireEvent.click(screen.getByRole("button",{name:"Save section & return"}));
+ await waitFor(()=>expect(screen.getByRole("button",{name:"Submit for review"})).toBeDisabled());
+ expect(api).toHaveBeenCalledWith("/onboarding/v2/items/a/answers",{method:"PUT",body:{answers:{q1:"My answer"},submit:false}});
+ fireEvent.click(screen.getByRole("button",{name:/ID.*Identification/}));
+ const file=document.querySelector("input[type=file]")!;
+ fireEvent.change(file,{target:{files:[new File(["image"],"id.png",{type:"image/png"})]}});
+ await waitFor(()=>expect(screen.getByRole("button",{name:"Submit for review"})).toBeEnabled());
+ expect(api).not.toHaveBeenCalledWith("/onboarding/v2/submit",expect.anything());
+ fireEvent.click(screen.getByRole("button",{name:"Submit for review"}));
+ expect(await screen.findByText("Awaiting management review")).toBeInTheDocument();
+ expect(api).toHaveBeenCalledWith("/onboarding/v2/submit",{method:"POST",body:{}});
 });
-async function openReview() {
-  render(<ManageOnboarding me={owner} />);
-  fireEvent.click(await screen.findByRole("button", { name: /Crew One/ }));
-  fireEvent.click(await screen.findByRole("button", { name: /APP 1.*Awaiting review/ }));
-}
-it("bulk toggle is reversible, preserves locked answers and submits only on Approve", async () => {
-  await openReview();
-  expect(screen.getByRole("button", { name: "Approve", exact: true })).toBeDisabled();
-  expect(screen.getByLabelText("Review answer 2")).toHaveValue("");
-  fireEvent.change(screen.getByLabelText("Review answer 2"), { target: { value: "reject" } });
-  fireEvent.change(screen.getByLabelText("Correction reason for answer 2"), {
-    target: { value: "Please clarify" },
-  });
-  const toggle = screen.getByRole("switch", { name: "Approve all answers" });
-  fireEvent.click(toggle);
-  expect(screen.getByRole("button", { name: "Approve", exact: true })).toBeEnabled();
-  expect(api).not.toHaveBeenCalledWith("/onboarding/v2/items/item1/review", expect.anything());
-  fireEvent.click(toggle);
-  expect(screen.getByLabelText("Correction reason for answer 2")).toHaveValue("Please clarify");
-  expect(screen.getByRole("button", { name: "Request corrections" })).toBeDisabled();
-  fireEvent.click(toggle);
-  fireEvent.click(screen.getByRole("button", { name: "Approve", exact: true }));
-  await waitFor(() =>
-    expect(api).toHaveBeenCalledWith("/onboarding/v2/items/item1/review", {
-      method: "POST",
-      body: {
-        decisions: {
-          q1: { approved: true, reason: "" },
-          q2: { approved: true, reason: "" },
-          q3: { approved: true, reason: "" },
-        },
-      },
-    }),
-  );
-  expect(await screen.findByRole("button", { name: /APP 1.*Approved/ })).toBeInTheDocument();
-  await waitFor(() =>
-    expect(screen.queryByLabelText("1 submissions awaiting review")).not.toBeInTheDocument(),
-  );
+function prepare(){enrollment.submission_status="Submitted";enrollment.submission_revision=2;enrollment.items[0].answers={q1:"My answer"};enrollment.items[1].file_name="id.png";enrollment.items.forEach((i:any)=>i.status="Submitted");}
+it("requires one reason to reject the entire submission, with no training requirement for rejection",async()=>{
+ prepare();const onClose=vi.fn(),onReviewed=vi.fn();
+ render(<OnboardingReviewDialog member="crew1" name="Crew One" me={owner} onClose={onClose} onReviewed={onReviewed}/>);
+ expect(await screen.findByText("Onboarding submitted")).toBeInTheDocument();
+ expect(screen.getByRole("button",{name:"Approve onboarding"})).toBeDisabled();
+ fireEvent.click(screen.getByRole("button",{name:"Reject submission"}));
+ expect(screen.getByRole("button",{name:"Reject submission"})).toBeDisabled();
+ fireEvent.change(screen.getByLabelText("Rejection reason"),{target:{value:"Please clarify the application."}});
+ fireEvent.click(screen.getByRole("button",{name:"Reject submission"}));
+ await waitFor(()=>expect(onClose).toHaveBeenCalled());
+ expect(api).toHaveBeenCalledWith("/onboarding/v2/office/crew1/review",{method:"POST",body:{approve:false,reason:"Please clarify the application.",revision:2}});
+ expect(onReviewed).toHaveBeenCalled();
 });
-it("requires reasons for corrections, keeps approved decisions and filters the queue", async () => {
-  await openReview();
-  fireEvent.click(screen.getByRole("button", { name: "Awaiting review", exact: true }));
-  expect(screen.queryByRole("button", { name: /Crew Two/ })).not.toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText("Review answer 2"), { target: { value: "reject" } });
-  fireEvent.change(screen.getByLabelText("Review answer 3"), { target: { value: "approve" } });
-  expect(screen.getByRole("button", { name: "Request corrections" })).toBeDisabled();
-  fireEvent.change(screen.getByLabelText("Correction reason for answer 2"), {
-    target: { value: "Update this answer" },
-  });
-  fireEvent.click(screen.getByRole("button", { name: "Request corrections" }));
-  await waitFor(() =>
-    expect(api).toHaveBeenCalledWith("/onboarding/v2/items/item1/review", {
-      method: "POST",
-      body: {
-        decisions: {
-          q1: { approved: true, reason: "" },
-          q2: { approved: false, reason: "Update this answer" },
-          q3: { approved: true, reason: "" },
-        },
-      },
-    }),
-  );
-  expect(await screen.findByText("No submissions awaiting review.")).toBeInTheDocument();
-});
-it("refreshes pending submissions without leaving a review, and does not query for crew", async () => {
-  function Probe({ me }: { me: User }) {
-    const { pending } = useOnboardingInbox(me);
-    return <output aria-label="pending count">{pending}</output>;
-  }
-  const view = render(<Probe me={owner} />);
-  await waitFor(() => expect(screen.getByLabelText("pending count")).toHaveTextContent("1"));
-  pending = 3;
-  act(() => window.dispatchEvent(new Event(onboardingInboxChanged)));
-  await waitFor(() => expect(screen.getByLabelText("pending count")).toHaveTextContent("3"));
-  const calls = vi.mocked(api).mock.calls.length;
-  view.rerender(<Probe me={{ ...owner, role: "crew", id: "crew1" }} />);
-  expect(screen.getByLabelText("pending count")).toHaveTextContent("0");
-  act(() => window.dispatchEvent(new Event(onboardingInboxChanged)));
-  expect(api).toHaveBeenCalledTimes(calls);
+it("approves once with the existing supervisor checklist and no separate submission page",async()=>{
+ prepare(); const onClose=vi.fn();
+ render(<OnboardingReviewDialog member="crew1" name="Crew One" me={owner} onClose={onClose} onReviewed={()=>{}}/>);
+ fireEvent.click(await screen.findByLabelText("Confirm training"));
+ fireEvent.click(screen.getByRole("button",{name:"Approve onboarding"}));
+ await waitFor(()=>expect(onClose).toHaveBeenCalled());
+ expect(api).toHaveBeenCalledWith("/onboarding/v2/office/crew1/review",{method:"POST",body:{approve:true,training:["Confirm training"],revision:2}});
+ cleanup();render(<ManageOnboarding me={owner}/>);
+ expect(await screen.findByRole("button",{name:"Add requirement"})).toBeInTheDocument();
+ expect(screen.queryByRole("button",{name:/Crew submissions/})).not.toBeInTheDocument();
 });

@@ -2,12 +2,8 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { can } from "@/lib/access";
 import type { User } from "@/lib/domain";
-import { Switch } from "@/components/ui/switch";
-import {
-  useOnboardingInbox,
-  onboardingInboxChanged,
-  canReviewOnboarding,
-} from "@/lib/use-onboarding-inbox";
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { onboardingInboxChanged } from "@/lib/use-onboarding-inbox";
 import { Button } from "@/components/ui/button";
 import { Plus, FileText, ClipboardList, CheckCircle2, ArrowLeft } from "lucide-react";
 const base = "/onboarding/v2",
@@ -42,6 +38,10 @@ type Enrollment = {
   approved: number;
   total: number;
   submitted: number;
+  submission_status: "Draft" | "Submitted" | "Changes requested" | "Approved";
+  submission_note: string;
+  submission_revision: number;
+  submitted_at?: string;
   completed_at?: string;
   items: Item[];
   trainingRequirements: string[];
@@ -139,40 +139,11 @@ export function OnboardingPolicyEditor() {
   );
 }
 export function ManageOnboarding({ me }: { me: User | null | undefined }) {
-  const templates = can(me, "onboarding.templates"),
-    review = canReviewOnboarding(me),
-    approve = can(me, "onboarding.approve");
-  const [tab, setTab] = useState(review ? "crew" : "requirements"),
-    [requirements, setRequirements] = useState<Requirement[]>([]),
+  const templates = can(me, "onboarding.templates");
+  const [requirements, setRequirements] = useState<Requirement[]>([]),
     [draft, setDraft] = useState<Requirement>(),
-    [selected, setSelected] = useState<Enrollment>(),
-    [item, setItem] = useState<Item>(),
-    [decisions, setDecisions] = useState<Record<string, Decision>>({}),
-    [note, setNote] = useState(""),
-    [training, setTraining] = useState<string[]>([]),
     [error, setError] = useState(""),
-    [busy, setBusy] = useState(false),
-    [search, setSearch] = useState("");
-  const { members: crew, pending, loading, error: inboxError, refresh } = useOnboardingInbox(me);
-  const [pendingOnly, setPendingOnly] = useState(false),
-    [bulkPrevious, setBulkPrevious] = useState<Record<string, Decision> | null>(null);
-  const sortedCrew = crew
-    .filter(
-      (x) =>
-        (!pendingOnly || x.submitted > 0) &&
-        (x.name + " " + x.email).toLowerCase().includes(search.toLowerCase()),
-    )
-    .sort((a, b) => Number(b.submitted > 0) - Number(a.submitted > 0));
-  const approvedCount = item?.questions.filter((q) => decisions[q.id]?.approved).length || 0;
-  const correctionCount =
-    item?.questions.filter((q) => decisions[q.id] && !decisions[q.id].approved).length || 0;
-  const remaining = (item?.questions.length || 0) - approvedCount - correctionCount;
-  const ready =
-    !!item &&
-    item.questions.every(
-      (q) =>
-        decisions[q.id] && (decisions[q.id].approved || decisions[q.id].reason.trim().length >= 3),
-    );
+    [busy, setBusy] = useState(false);
   async function load() {
     try {
       if (templates) setRequirements(await api<Requirement[]>(base + "/requirements"));
@@ -182,17 +153,7 @@ export function ManageOnboarding({ me }: { me: User | null | undefined }) {
   }
   useEffect(() => {
     void load();
-    setTab(review ? "crew" : "requirements");
-    setSelected(undefined);
-    setItem(undefined);
-  }, [me?.id, review, templates]);
-  async function open(member: string) {
-    const s = await api<Enrollment>(base + "/office/" + member);
-    setSelected(s);
-    setTraining(s.training || []);
-    setItem(undefined);
-    setBulkPrevious(null);
-  }
+  }, [me?.id, templates]);
   async function mutate(fn: () => Promise<unknown>, after?: () => Promise<unknown> | void) {
     setBusy(true);
     setError("");
@@ -200,48 +161,11 @@ export function ManageOnboarding({ me }: { me: User | null | undefined }) {
       await fn();
       await after?.();
       await load();
-      await refresh();
-      window.dispatchEvent(new Event(onboardingInboxChanged));
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setBusy(false);
     }
-  }
-  function editItem(i: Item) {
-    setItem(i);
-    setDecisions(
-      Object.fromEntries(Object.entries(i.decisions || {}).filter(([, d]) => d.approved)),
-    );
-    setBulkPrevious(null);
-    setNote("");
-  }
-  function toggleBulk(checked: boolean) {
-    if (!item) return;
-    if (checked) {
-      setBulkPrevious(decisions);
-      setDecisions(
-        Object.fromEntries(
-          item.questions.map((q) => [
-            q.id,
-            item.decisions[q.id]?.approved ? item.decisions[q.id] : { approved: true, reason: "" },
-          ]),
-        ),
-      );
-    } else if (bulkPrevious) {
-      setDecisions(bulkPrevious);
-      setBulkPrevious(null);
-    }
-  }
-  function changeDecision(id: string, value: string) {
-    setBulkPrevious(null);
-    setDecisions((d) => ({
-      ...d,
-      [id]: {
-        approved: value === "approve",
-        reason: value === "approve" ? "" : d[id]?.reason || "",
-      },
-    }));
   }
   function updateQ(index: number, patch: Partial<Q>) {
     if (draft)
@@ -252,55 +176,20 @@ export function ManageOnboarding({ me }: { me: User | null | undefined }) {
   }
   return (
     <div className="grid gap-4">
-      <div className="flex flex-wrap gap-2">
-        {templates && (
-          <Button
-            variant={tab === "requirements" ? "default" : "outline"}
-            onClick={() => {
-              setTab("requirements");
-              setSelected(undefined);
-            }}
-          >
-            Requirements
-          </Button>
-        )}
-        {review && (
-          <Button
-            variant={tab === "crew" ? "default" : "outline"}
-            onClick={() => {
-              setTab("crew");
-              setDraft(undefined);
-            }}
-          >
-            Crew submissions{" "}
-            {pending > 0 && (
-              <span
-                className="rounded-full bg-red-600 px-2 py-0.5 text-xs font-semibold text-white"
-                aria-label={`${pending} submissions awaiting review`}
-              >
-                {pending}
-              </span>
-            )}
-          </Button>
-        )}
-        <Button
-          variant="ghost"
-          onClick={() =>
-            void mutate(async () => {
-              if (selected && !item) await open(selected.member);
-            })
-          }
-          disabled={busy}
-        >
-          Refresh
-        </Button>
-      </div>
+      <p className="text-sm text-muted-foreground">
+        Review crew submissions from the onboarding badge on their Crew directory card.
+      </p>
       {error && (
         <p role="alert" className="rounded-lg border border-destructive/30 p-3 text-destructive">
           {error}
         </p>
       )}
-      {tab === "requirements" && templates && (
+      {templates && (
+        <Button className="w-fit" variant="outline" disabled={busy} onClick={() => void load()}>
+          Refresh requirements
+        </Button>
+      )}
+      {templates && (
         <div className="grid gap-4 lg:grid-cols-[minmax(220px,300px)_1fr]">
           <section className="grid content-start gap-2 rounded-xl border bg-card p-3">
             <Button
@@ -526,462 +415,355 @@ export function ManageOnboarding({ me }: { me: User | null | undefined }) {
           </section>
         </div>
       )}
-      {tab === "crew" && review && (
-        <div className="grid gap-4 lg:grid-cols-[minmax(220px,300px)_1fr]">
-          <section className="grid content-start gap-2 rounded-xl border bg-card p-3">
-            <div className="rounded-xl bg-primary/5 p-3">
-              <p className="text-xs font-medium text-muted-foreground">Awaiting review</p>
-              <p className="text-2xl font-semibold tabular-nums" aria-live="polite">
-                {loading ? "…" : pending}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                Submitted requirements stay here until reviewed.
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button
-                size="sm"
-                variant={!pendingOnly ? "default" : "outline"}
-                onClick={() => setPendingOnly(false)}
-              >
-                All crew
-              </Button>
-              <Button
-                size="sm"
-                variant={pendingOnly ? "default" : "outline"}
-                onClick={() => setPendingOnly(true)}
-              >
-                Awaiting review
-              </Button>
-            </div>
-            <input
-              className={field}
-              aria-label="Search crew"
-              placeholder="Search crew"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            {inboxError && (
-              <p role="alert" className="text-xs text-destructive">
-                Could not refresh submissions. {inboxError}
-              </p>
-            )}
-            {sortedCrew.map((x) => (
-              <button
-                key={x.member}
-                disabled={busy}
+    </div>
+  );
+}
+export function itemReady(i: Item) {
+  return (
+    i.status === "Approved" ||
+    (i.kind === "document"
+      ? !!i.file_name
+      : i.questions.length > 0 && i.questions.every((q) => !!i.answers[q.id]?.trim()))
+  );
+}
+export function itemIncluded(i: Item) {
+  return (
+    i.required ||
+    i.status === "Approved" ||
+    !!i.file_name ||
+    Object.values(i.answers || {}).some((a) => !!a.trim())
+  );
+}
+export function OnboardingReviewDialog({
+  member,
+  name,
+  me,
+  onClose,
+  onReviewed,
+}: {
+  member: string;
+  name: string;
+  me: User | null | undefined;
+  onClose: () => void;
+  onReviewed: () => void;
+}) {
+  const [data, setData] = useState<Enrollment>(),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false),
+    [training, setTraining] = useState<string[]>([]),
+    [reject, setReject] = useState(false),
+    [reason, setReason] = useState(""),
+    [requirements, setRequirements] = useState<Requirement[]>([]);
+  const approve = can(me, "onboarding.approve"),
+    templates = can(me, "onboarding.templates");
+  async function load() {
+    try {
+      const d = await api<Enrollment>(base + "/office/" + encodeURIComponent(member));
+      setData(d);
+      setTraining(d.training || []);
+      setReject(false);
+      setReason("");
+      if (templates && approve) setRequirements(await api<Requirement[]>(base + "/requirements"));
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  useEffect(() => {
+    void load();
+  }, [member]);
+  async function action(fn: () => Promise<unknown>, close = false) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await fn();
+      onReviewed();
+      window.dispatchEvent(new Event(onboardingInboxChanged));
+      if (close) onClose();
+      else await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const submitted = data?.submission_status === "Submitted";
+  const allTraining = !!data && data.trainingRequirements.every((t) => training.includes(t));
+  return (
+    <Dialog
+      open
+      onOpenChange={(v) => {
+        if (!v && !busy) onClose();
+      }}
+    >
+      <DialogContent className="max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-4xl overflow-y-auto p-5">
+        <DialogTitle>Onboarding · {name}</DialogTitle>
+        <DialogDescription>
+          Review the complete submission, including all questionnaires and documents.
+        </DialogDescription>
+        {error && (
+          <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
+            {error}
+          </p>
+        )}
+        {!data ? (
+          <p className="text-sm text-muted-foreground">
+            {error ? "Unable to open submission." : "Loading onboarding…"}
+          </p>
+        ) : (
+          <>
+            <div className="flex flex-wrap gap-2 items-center">
+              <span
                 className={
-                  "grid gap-2 rounded-lg border p-3 text-left hover:bg-muted " +
-                  (selected?.member === x.member ? "border-primary bg-primary/5" : "")
+                  "rounded-full px-3 py-1 text-xs font-semibold " +
+                  (submitted ? "bg-amber-500/15 text-amber-700 dark:text-amber-300" : "bg-muted")
                 }
-                onClick={() => void mutate(() => open(x.member))}
               >
-                <span className="flex justify-between gap-2">
-                  <strong>{x.name}</strong>
-                  <span className={"rounded-full px-2 py-0.5 text-xs " + colors[x.color]}>
-                    {x.color}
-                  </span>
+                {data.submission_status === "Submitted"
+                  ? "Onboarding submitted"
+                  : data.submission_status}
+              </span>
+              <span className={"rounded-full px-3 py-1 text-xs " + colors[data.color]}>
+                {data.color}
+              </span>
+              {data.submitted_at && (
+                <span className="text-xs text-muted-foreground">
+                  {new Date(data.submitted_at).toLocaleString()}
                 </span>
-                <small className="text-muted-foreground">
-                  {x.approved}/{x.total} approved
-                </small>
-                {x.submitted > 0 && (
-                  <span className="w-fit rounded-full bg-amber-500/15 px-2 py-1 text-xs font-semibold text-amber-700 dark:text-amber-300">
-                    {x.submitted} awaiting review
-                  </span>
-                )}
-              </button>
-            ))}
-            {!loading && !inboxError && !sortedCrew.length && (
-              <p className="text-sm text-muted-foreground">
-                {pendingOnly
-                  ? "No submissions awaiting review."
-                  : search
-                    ? "No matching crew members."
-                    : "No onboarding enrollments yet."}
-              </p>
+              )}
+            </div>
+            {data.submission_note && (
+              <div className="rounded-lg bg-destructive/10 p-3 text-sm">
+                <strong>Rejection reason</strong>
+                <p className="whitespace-pre-wrap">{data.submission_note}</p>
+              </div>
             )}
-          </section>
-          <section className="grid content-start gap-4 rounded-xl border bg-card p-5">
-            {selected ? (
-              <>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="font-semibold">
-                    {crew.find((x) => x.member === selected.member)?.name || "Crew onboarding"}
-                  </h2>
-                  <span className={"rounded-lg px-3 py-1 " + colors[selected.color]}>
-                    {selected.color}
-                  </span>
-                </div>
-                {approve && !selected.completed_at && (
-                  <label>
-                    Onboarding mode
-                    <select
-                      className={field}
-                      value={selected.mode}
+            {approve && !data.completed_at && (
+              <label className="text-sm">
+                Onboarding mode
+                <select
+                  className={field}
+                  disabled={busy}
+                  value={data.mode}
+                  onChange={(e) =>
+                    void action(() =>
+                      api(base + "/office/" + member + "/mode", {
+                        method: "PUT",
+                        body: { mode: e.target.value },
+                      }),
+                    )
+                  }
+                >
+                  <option value="automatic">Automatic</option>
+                  <option value="manual">Manual — full app access</option>
+                </select>
+              </label>
+            )}
+            <div className="grid gap-3">
+              {data.items.map((i) => (
+                <details key={i.id} className="rounded-xl border p-3" open={undefined}>
+                  <summary className="cursor-pointer font-medium">
+                    <span>
+                      {i.code} | {i.name}
+                    </span>
+                    <span className="ml-2 rounded-full bg-muted px-2 py-1 text-xs">
+                      {i.status === "Submitted"
+                        ? "Submitted"
+                        : i.status === "Approved"
+                          ? "Approved"
+                          : itemReady(i)
+                            ? "Ready"
+                            : i.required
+                              ? "Incomplete"
+                              : "Optional"}
+                    </span>
+                  </summary>
+                  <div className="mt-3 grid gap-2">
+                    {i.kind === "document" ? (
+                      i.file_name ? (
+                        <a
+                          className="text-primary underline"
+                          href={"/api" + base + "/items/" + i.id + "/file"}
+                          download={i.file_name}
+                        >
+                          {i.file_name}
+                        </a>
+                      ) : (
+                        <p className="text-sm text-muted-foreground">No document uploaded.</p>
+                      )
+                    ) : (
+                      i.questions.map((q, index) => (
+                        <div key={q.id} className="rounded-lg bg-muted/40 p-3 text-sm">
+                          <strong>
+                            {index + 1}. {q.text}
+                          </strong>
+                          <p className="mt-2 whitespace-pre-wrap break-words">
+                            {i.answers[q.id] || "Not answered"}
+                          </p>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </details>
+              ))}
+            </div>
+            {approve && templates && !data.completed_at && !submitted && (
+              <label className="text-sm">
+                Assign additional requirement
+                <select
+                  value=""
+                  className={field}
+                  disabled={busy}
+                  onChange={(e) => {
+                    if (e.target.value)
+                      void action(() =>
+                        api(base + "/office/" + member + "/assign", {
+                          method: "POST",
+                          body: { requirementId: e.target.value },
+                        }),
+                      );
+                  }}
+                >
+                  <option value="">Select a requirement</option>
+                  {requirements
+                    .filter((r) => r.active && !data.items.some((i) => i.requirement_id === r.id))
+                    .map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.code} | {r.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            )}
+            {submitted && approve && (
+              <div className="grid gap-3 rounded-xl border bg-card p-4">
+                <strong>Supervisor training checklist</strong>
+                <p className="text-sm text-muted-foreground">
+                  Confirm all training requirements before approving the entire submission.
+                  Rejecting does not require the checklist.
+                </p>
+                {data.trainingRequirements.map((t) => (
+                  <label key={t} className="flex items-start gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={training.includes(t)}
+                      disabled={busy}
                       onChange={(e) =>
-                        void mutate(
+                        setTraining((x) =>
+                          e.target.checked ? [...x, t] : x.filter((v) => v !== t),
+                        )
+                      }
+                    />
+                    {t}
+                  </label>
+                ))}
+                {reject ? (
+                  <>
+                    <label className="grid gap-1 text-sm font-medium">
+                      Rejection reason
+                      <textarea
+                        className={field}
+                        rows={4}
+                        maxLength={3000}
+                        value={reason}
+                        disabled={busy}
+                        onChange={(e) => setReason(e.target.value)}
+                        placeholder="Explain the corrections the crew member needs to make."
+                      />
+                    </label>
+                    <p className="text-xs text-muted-foreground">
+                      All submitted sections will reopen. Saved answers and documents are retained
+                      for correction.
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <Button variant="outline" disabled={busy} onClick={() => setReject(false)}>
+                        Cancel rejection
+                      </Button>
+                      <Button
+                        variant="destructive"
+                        disabled={busy || reason.trim().length < 3}
+                        onClick={() =>
+                          void action(
+                            () =>
+                              api(base + "/office/" + member + "/review", {
+                                method: "POST",
+                                body: {
+                                  approve: false,
+                                  reason,
+                                  revision: data.submission_revision,
+                                },
+                              }),
+                            true,
+                          )
+                        }
+                      >
+                        Reject submission
+                      </Button>
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      disabled={busy || !allTraining}
+                      onClick={() =>
+                        void action(
                           () =>
-                            api(base + "/office/" + selected.member + "/mode", {
-                              method: "PUT",
-                              body: { mode: e.target.value },
+                            api(base + "/office/" + member + "/review", {
+                              method: "POST",
+                              body: { approve: true, training, revision: data.submission_revision },
                             }),
-                          () => open(selected.member),
+                          true,
                         )
                       }
                     >
-                      <option value="automatic">Automatic</option>
-                      <option value="manual">Manual — full app access</option>
-                    </select>
-                  </label>
-                )}
-                {item ? (
-                  <>
-                    <Button
-                      variant="outline"
-                      disabled={busy}
-                      onClick={() => {
-                        setItem(undefined);
-                        setBulkPrevious(null);
-                      }}
-                    >
-                      <ArrowLeft size={16} /> Requirements
+                      Approve onboarding
                     </Button>
-                    <h3 className="font-semibold">
-                      {item.code} | {item.name} · {item.status}
-                    </h3>
-                    {item.kind === "document" ? (
-                      <>
-                        {item.file_name && (
-                          <a
-                            className="text-primary underline"
-                            href={"/api" + base + "/items/" + item.id + "/file"}
-                            download={item.file_name}
-                          >
-                            Download {item.file_name}
-                          </a>
-                        )}
-                        {approve && item.status === "Submitted" && (
-                          <>
-                            <textarea
-                              className={field}
-                              placeholder="Rejection reason"
-                              value={note}
-                              onChange={(e) => setNote(e.target.value)}
-                            />
-                            <div className="flex gap-2">
-                              {[true, false].map((a) => (
-                                <Button
-                                  key={String(a)}
-                                  variant={a ? "default" : "outline"}
-                                  disabled={busy || (!a && note.trim().length < 3)}
-                                  onClick={() =>
-                                    void mutate(
-                                      () =>
-                                        api(base + "/items/" + item.id + "/review", {
-                                          method: "POST",
-                                          body: { approve: a, note },
-                                        }),
-                                      () => open(selected.member),
-                                    )
-                                  }
-                                >
-                                  {a ? "Approve document" : "Request replacement"}
-                                </Button>
-                              ))}
-                            </div>
-                          </>
-                        )}
-                      </>
-                    ) : (
-                      <>
-                        {approve && item.status === "Submitted" && (
-                          <div className="grid gap-3 rounded-xl border bg-muted/30 p-4">
-                            <div className="flex items-start justify-between gap-4">
-                              <div>
-                                <label htmlFor="approve-all" className="font-semibold">
-                                  Approve all answers
-                                </label>
-                                <p
-                                  id="approve-all-help"
-                                  className="mt-1 text-sm text-muted-foreground"
-                                >
-                                  Turn on to mark every answer as approved. Nothing is saved until
-                                  you click Approve. Turn off to restore your previous selections.
-                                  You can also review answers individually below.
-                                </p>
-                              </div>
-                              <Switch
-                                id="approve-all"
-                                aria-describedby="approve-all-help"
-                                checked={bulkPrevious !== null}
-                                disabled={busy}
-                                onCheckedChange={toggleBulk}
-                              />
-                            </div>
-                            <div className="flex flex-wrap gap-2 text-xs">
-                              <span className="rounded-full bg-emerald-500/15 px-3 py-1.5 text-emerald-700 dark:text-emerald-300">
-                                {approvedCount} approved
-                              </span>
-                              <span className="rounded-full bg-red-500/10 px-3 py-1.5 text-destructive">
-                                {correctionCount} need correction
-                              </span>
-                              <span className="rounded-full bg-background px-3 py-1.5 text-muted-foreground">
-                                {remaining} not reviewed
-                              </span>
-                            </div>
-                          </div>
-                        )}
-                        {item.questions.map((q, index) => (
-                          <div key={q.id} className="grid gap-2 rounded-lg border p-4">
-                            <span className="text-xs text-muted-foreground">
-                              Question {index + 1} of {item.questions.length}
-                            </span>
-                            <strong>{q.text}</strong>
-                            <p className="whitespace-pre-wrap rounded-lg bg-muted/40 p-3 text-sm">
-                              {item.answers[q.id] || "Not answered"}
-                            </p>
-                            {item.decisions[q.id]?.approved ? (
-                              <span className="text-emerald-700 dark:text-emerald-300 text-sm">
-                                Approved · locked
-                              </span>
-                            ) : approve && item.status === "Submitted" ? (
-                              <>
-                                <select
-                                  aria-label={`Review answer ${index + 1}`}
-                                  disabled={busy}
-                                  className={field}
-                                  value={
-                                    decisions[q.id]
-                                      ? decisions[q.id].approved
-                                        ? "approve"
-                                        : "reject"
-                                      : ""
-                                  }
-                                  onChange={(e) => changeDecision(q.id, e.target.value)}
-                                >
-                                  <option value="" disabled>
-                                    Review answer
-                                  </option>
-                                  <option value="approve">Approve</option>
-                                  <option value="reject">Request correction</option>
-                                </select>
-                                {decisions[q.id] && !decisions[q.id].approved && (
-                                  <textarea
-                                    aria-label={`Correction reason for answer ${index + 1}`}
-                                    disabled={busy}
-                                    maxLength={3000}
-                                    className={field}
-                                    placeholder="Explain what the crew member needs to correct (at least 3 characters)"
-                                    value={decisions[q.id].reason}
-                                    onChange={(e) =>
-                                      setDecisions((d) => ({
-                                        ...d,
-                                        [q.id]: { approved: false, reason: e.target.value },
-                                      }))
-                                    }
-                                  />
-                                )}
-                              </>
-                            ) : (
-                              item.decisions[q.id]?.reason && (
-                                <p className="text-destructive">{item.decisions[q.id].reason}</p>
-                              )
-                            )}
-                          </div>
-                        ))}
-                        {approve && item.status === "Submitted" && (
-                          <div className="sticky bottom-0 z-10 grid gap-2 rounded-xl border bg-card p-4 shadow-sm">
-                            <p className="text-sm text-muted-foreground" role="status">
-                              {remaining > 0
-                                ? `${remaining} answer(s) still need review.`
-                                : !ready
-                                  ? "Enter a reason for every answer that needs correction."
-                                  : correctionCount > 0
-                                    ? "Approved answers will be locked. The crew member will receive the correction reasons and can resubmit the other answers."
-                                    : "All answers are marked approved. Confirm to approve this requirement."}
-                            </p>
-                            <Button
-                              disabled={busy || !ready}
-                              onClick={() =>
-                                void mutate(
-                                  () =>
-                                    api(base + "/items/" + item.id + "/review", {
-                                      method: "POST",
-                                      body: { decisions },
-                                    }),
-                                  () => open(selected.member),
-                                )
-                              }
-                            >
-                              {busy
-                                ? "Saving…"
-                                : correctionCount > 0
-                                  ? "Request corrections"
-                                  : "Approve"}
-                            </Button>
-                          </div>
-                        )}
-                        {item.status === "Approved" && item.file_name && (
-                          <a
-                            className="text-primary underline"
-                            href={"/api" + base + "/items/" + item.id + "/file"}
-                          >
-                            Download PDF
-                          </a>
-                        )}
-                      </>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    {crew.find((x) => x.member === selected.member)?.submitted !==
-                      selected.items.filter((i) => i.status === "Submitted").length && (
-                      <Button
-                        variant="outline"
-                        disabled={busy}
-                        onClick={() => void mutate(() => open(selected.member))}
-                      >
-                        Refresh crew requirements
-                      </Button>
-                    )}
-                    {[...selected.items]
-                      .sort(
-                        (a, b) =>
-                          Number(b.status === "Submitted") - Number(a.status === "Submitted"),
-                      )
-                      .map((i) => (
-                        <button
-                          key={i.id}
-                          disabled={busy}
-                          onClick={() => editItem(i)}
-                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-left hover:bg-muted"
-                        >
-                          <span>
-                            {i.code} | {i.name}
-                            {!i.required ? " (optional)" : ""}
-                          </span>
-                          <span
-                            className={
-                              "rounded-full px-2.5 py-1 text-xs font-medium " +
-                              (i.status === "Submitted"
-                                ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                                : i.status === "Approved"
-                                  ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                                  : i.status === "Changes requested"
-                                    ? "bg-red-500/10 text-destructive"
-                                    : "bg-muted text-muted-foreground")
-                            }
-                          >
-                            {i.status === "Submitted" ? "Awaiting review" : i.status}
-                          </span>
-                        </button>
-                      ))}
-                    {approve && templates && !selected.completed_at && (
-                      <label>
-                        Assign additional requirement
-                        <select
-                          className={field}
-                          value=""
-                          onChange={(e) => {
-                            if (e.target.value)
-                              void mutate(
-                                () =>
-                                  api(base + "/office/" + selected.member + "/assign", {
-                                    method: "POST",
-                                    body: { requirementId: e.target.value },
-                                  }),
-                                () => open(selected.member),
-                              );
-                          }}
-                        >
-                          <option value="">Select a requirement</option>
-                          {requirements
-                            .filter(
-                              (r) =>
-                                r.active && !selected.items.some((i) => i.requirement_id === r.id),
-                            )
-                            .map((r) => (
-                              <option key={r.id} value={r.id}>
-                                {r.code} | {r.name}
-                              </option>
-                            ))}
-                        </select>
-                      </label>
-                    )}
-                    {approve &&
-                      !selected.completed_at &&
-                      selected.items.every((i) => !i.required || i.status === "Approved") && (
-                        <div className="grid gap-2 rounded-xl border p-4">
-                          <h3 className="font-semibold">Supervisor training checklist</h3>
-                          {selected.trainingRequirements.map((t) => (
-                            <label key={t} className="flex gap-2">
-                              <input
-                                type="checkbox"
-                                checked={training.includes(t)}
-                                onChange={(e) =>
-                                  setTraining((x) =>
-                                    e.target.checked ? [...x, t] : x.filter((v) => v !== t),
-                                  )
-                                }
-                              />
-                              {t}
-                            </label>
-                          ))}
-                          <Button
-                            disabled={
-                              busy ||
-                              !selected.trainingRequirements.every((t) => training.includes(t))
-                            }
-                            onClick={() =>
-                              void mutate(
-                                () =>
-                                  api(base + "/office/" + selected.member + "/complete", {
-                                    method: "POST",
-                                    body: { training },
-                                  }),
-                                () => open(selected.member),
-                              )
-                            }
-                          >
-                            <CheckCircle2 size={16} /> Complete onboarding
-                          </Button>
-                        </div>
-                      )}
-                    {selected.completed_at && (
-                      <p className="text-emerald-700">
-                        Onboarding completed. Previous deductions remain recorded.
-                      </p>
-                    )}
-                    {!!selected.history.length && (
-                      <div className="grid gap-2">
-                        <h3 className="font-semibold">Reminder history</h3>
-                        {selected.history.map((h) => (
-                          <p key={h.stage} className="text-sm">
-                            Reminder {h.stage} · {new Date(h.created_at).toLocaleString()} · KPI −
-                            {h.kpi}, PPI −{h.ppi}
-                          </p>
-                        ))}
-                      </div>
-                    )}
-                  </>
+                    <Button variant="outline" disabled={busy} onClick={() => setReject(true)}>
+                      Reject submission
+                    </Button>
+                  </div>
                 )}
-              </>
-            ) : (
-              <p className="text-muted-foreground">Choose a crew member to review onboarding.</p>
+              </div>
             )}
-          </section>
-        </div>
-      )}
-    </div>
+            {submitted && !approve && (
+              <p className="text-muted-foreground text-sm">
+                You can view this submission. Approval requires permission.
+              </p>
+            )}
+            {data.completed_at && (
+              <p className="text-sm text-emerald-700">
+                Onboarding approved. Prior deductions remain recorded.
+              </p>
+            )}
+            {!!data.history.length && (
+              <details className="rounded-lg border p-3">
+                <summary>Reminder history</summary>
+                {data.history.map((h) => (
+                  <p key={h.stage} className="text-sm">
+                    Reminder {h.stage} · {new Date(h.created_at).toLocaleString()} · KPI −{h.kpi},
+                    PPI −{h.ppi}
+                  </p>
+                ))}
+              </details>
+            )}
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 export function CrewOnboardingWeb() {
   const [data, setData] = useState<Enrollment | null>(),
-    [item, setItem] = useState<Item>(),
+    [selected, setSelected] = useState<string>(),
     [answers, setAnswers] = useState<Record<string, string>>({}),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const item = data?.items.find((i) => i.id === selected);
+  const draft =
+    data?.submission_status === "Draft" || data?.submission_status === "Changes requested";
+  const editable = draft && !!item && ["Pending", "Changes requested"].includes(item.status);
+  const ready = data?.items.filter(itemIncluded).every(itemReady);
+  const incomplete = data?.items.filter((i) => itemIncluded(i) && !itemReady(i)) || [];
   async function load() {
     try {
       setData(await api<Enrollment | null>(base + "/mine"));
@@ -992,42 +774,43 @@ export function CrewOnboardingWeb() {
   useEffect(() => {
     void load();
   }, []);
-  async function send(submit: boolean) {
-    if (!item) return;
+  async function action(fn: () => Promise<unknown>, back = false) {
+    if (busy) return;
     setBusy(true);
     setError("");
     try {
-      await api(base + "/items/" + item.id + "/answers", {
-        method: "PUT",
-        body: { answers, submit },
-      });
+      await fn();
       await load();
-      if (submit) setItem(undefined);
+      if (back) setSelected(undefined);
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setBusy(false);
     }
   }
-  async function upload(file: File) {
-    if (!item) return;
-    setBusy(true);
-    setError("");
-    try {
+  function save() {
+    if (item)
+      void action(
+        () =>
+          api(base + "/items/" + item.id + "/answers", {
+            method: "PUT",
+            body: { answers, submit: false },
+          }),
+        true,
+      );
+  }
+  function upload(file: File) {
+    if (item) {
       const f = new FormData();
       f.append("file", file);
-      await api(base + "/items/" + item.id + "/upload", { method: "POST", body: f });
-      await load();
-      setItem(undefined);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
+      void action(
+        () => api(base + "/items/" + item.id + "/upload", { method: "POST", body: f }),
+        true,
+      );
     }
   }
-  const editable = item && ["Pending", "Changes requested"].includes(item.status);
   return (
-    <div className="grid gap-3 max-w-4xl">
+    <div className="grid max-w-4xl gap-3">
       <h1 className="text-2xl font-semibold">
         Onboarding{" "}
         {data && <span className={"rounded px-2 text-sm " + colors[data.color]}>{data.color}</span>}
@@ -1041,85 +824,127 @@ export function CrewOnboardingWeb() {
         <p>Use the existing onboarding form or approved documents.</p>
       ) : !data ? (
         <p>Loading…</p>
-      ) : item ? (
+      ) : (
         <>
-          <Button variant="outline" onClick={() => setItem(undefined)}>
-            Back to requirements
-          </Button>
-          <h2 className="font-semibold">
-            {item.code} | {item.name} · {item.status}
-          </h2>
-          {item.note && <p>{item.note}</p>}
-          {item.kind === "questions" ? (
+          {data.submission_note && (
+            <div className="rounded-lg bg-destructive/10 p-3">
+              <strong>Changes requested</strong>
+              <p>{data.submission_note}</p>
+            </div>
+          )}
+          {item ? (
             <>
-              {item.questions.map((q) => (
-                <label key={q.id} className="grid gap-2 rounded-lg border p-3">
-                  <strong>{q.text}</strong>
-                  {q.example && <small>{q.example}</small>}
-                  {item.decisions[q.id]?.reason && (
-                    <span className="text-destructive">{item.decisions[q.id].reason}</span>
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() =>
+                  editable && item.kind === "questions" ? save() : setSelected(undefined)
+                }
+              >
+                Back to requirements
+              </Button>
+              <h2 className="font-semibold">
+                {item.code} | {item.name}
+              </h2>
+              {item.kind === "questions" ? (
+                <>
+                  {item.questions.map((q) => (
+                    <label key={q.id} className="grid gap-2 rounded-lg border p-3">
+                      <strong>{q.text}</strong>
+                      {q.example && <small>{q.example}</small>}
+                      <textarea
+                        className={field}
+                        maxLength={3000}
+                        value={answers[q.id] || ""}
+                        readOnly={!editable || item.decisions[q.id]?.approved || busy}
+                        onChange={(e) => setAnswers((a) => ({ ...a, [q.id]: e.target.value }))}
+                      />
+                    </label>
+                  ))}
+                  {editable && (
+                    <Button disabled={busy} onClick={save}>
+                      Save section & return
+                    </Button>
                   )}
-                  <textarea
-                    className={field}
-                    value={answers[q.id] || ""}
-                    readOnly={!editable || item.decisions[q.id]?.approved}
-                    onChange={(e) => setAnswers((a) => ({ ...a, [q.id]: e.target.value }))}
+                </>
+              ) : (
+                editable && (
+                  <input
+                    type="file"
+                    accept="application/pdf,image/jpeg,image/png,image/webp"
+                    disabled={busy}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) upload(f);
+                    }}
                   />
-                </label>
-              ))}
-              {editable && (
-                <div className="flex gap-2">
-                  <Button disabled={busy} variant="outline" onClick={() => void send(false)}>
-                    Save progress
-                  </Button>
-                  <Button
-                    disabled={busy || !item.questions.every((q) => answers[q.id]?.trim())}
-                    onClick={() => void send(true)}
-                  >
-                    Submit
-                  </Button>
-                </div>
+                )
+              )}
+              {item.file_name && (
+                <a
+                  href={"/api" + base + "/items/" + item.id + "/file"}
+                  className="text-primary underline"
+                >
+                  Download document
+                </a>
               )}
             </>
           ) : (
-            editable && (
-              <input
-                type="file"
-                accept="application/pdf,image/jpeg,image/png,image/webp"
-                disabled={busy}
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) void upload(f);
-                }}
-              />
-            )
+            <>
+              <div className="rounded-xl border bg-card p-4">
+                <strong>
+                  {data.submission_status === "Submitted"
+                    ? "Awaiting management review"
+                    : data.submission_status === "Approved"
+                      ? "Onboarding approved"
+                      : "Complete and save every required section"}
+                </strong>
+                <p className="text-sm text-muted-foreground">
+                  {draft
+                    ? incomplete.length +
+                      " section(s) still need completion. Submit all together when ready."
+                    : data.submission_status === "Submitted"
+                      ? "Your entire submission is locked while management reviews it."
+                      : "Your onboarding has been approved."}
+                </p>
+              </div>
+              {data.items.map((i) => (
+                <button
+                  key={i.id}
+                  className="flex justify-between gap-2 rounded-xl border bg-card p-4 text-left"
+                  onClick={() => {
+                    setSelected(i.id);
+                    setAnswers(i.answers);
+                  }}
+                >
+                  <strong>
+                    {i.code} | {i.name}
+                  </strong>
+                  <span className="rounded-full bg-muted px-2 py-1 text-xs">
+                    {["Submitted", "Approved"].includes(i.status)
+                      ? i.status
+                      : itemReady(i)
+                        ? "Ready"
+                        : i.required
+                          ? "Incomplete"
+                          : "Optional"}
+                  </span>
+                </button>
+              ))}
+              {draft && (
+                <Button
+                  disabled={busy || !ready}
+                  onClick={() =>
+                    void action(() => api(base + "/submit", { method: "POST", body: {} }))
+                  }
+                >
+                  {data.submission_status === "Changes requested"
+                    ? "Resubmit onboarding"
+                    : "Submit for review"}
+                </Button>
+              )}
+            </>
           )}
-          {item.file_name && (
-            <a
-              href={"/api" + base + "/items/" + item.id + "/file"}
-              className="text-primary underline"
-            >
-              Download document
-            </a>
-          )}
-        </>
-      ) : (
-        <>
-          {data.items.map((i) => (
-            <button
-              key={i.id}
-              className="flex justify-between gap-2 rounded-xl border bg-card p-4 text-left"
-              onClick={() => {
-                setItem(i);
-                setAnswers(i.answers);
-              }}
-            >
-              <strong>
-                {i.code} | {i.name}
-              </strong>
-              <span>{i.status}</span>
-            </button>
-          ))}
         </>
       )}
     </div>

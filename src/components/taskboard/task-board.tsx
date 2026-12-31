@@ -2,6 +2,8 @@ import {OnsiteDutiesPanel} from "./onsite-duties";
 import {onsiteGroups,onsiteDefinitions,onsiteOverrides,pendingOnsite,type OnsiteDuties,type OnsiteProgress} from "@/lib/onsite-duties";
 import {ProfileAgreements} from "@/components/lf/profile-agreements";
 import {OnboardingDocuments} from "./onboarding-documents";
+import {OnboardingReviewDialog} from "./configurable-onboarding";
+import {useOnboardingInbox,onboardingInboxChanged} from "@/lib/use-onboarding-inbox";
 import {EmployeeOnboardingPanel} from "./employee-onboarding";
 import {assignmentLink,copyAssignmentLink} from "@/lib/assignment-links";
 import {attachAttendanceClock, futureAttendanceMs, FutureAttendanceNotice} from "./future-attendance";
@@ -241,8 +243,8 @@ function StandardTaskBoard() {
     let active=true;
     const refresh=()=>void api<{total:number}>("/onboarding/office-counts").then(r=>{if(active)setOnboardingCount(r.total);}).catch(()=>{});
     refresh();const timer=window.setInterval(refresh,15000);
-    window.addEventListener("focus",refresh);
-    return()=>{active=false;clearInterval(timer);window.removeEventListener("focus",refresh);};
+    window.addEventListener("focus",refresh);window.addEventListener(onboardingInboxChanged,refresh);
+    return()=>{active=false;clearInterval(timer);window.removeEventListener("focus",refresh);window.removeEventListener(onboardingInboxChanged,refresh);};
   },[me?.id,office]);
   const openChatFor = useRef("");
   const [unreadChat, setUnreadChat] = useState<Record<string, number>>({});
@@ -1928,6 +1930,7 @@ function StandardTaskBoard() {
       )}
       {page === "crew" && office && <EmployeeOnboardingPanel me={me}/>}
       {page === "crew" && office && ["onboarding.review","onboarding.approve","onboarding.templates"].some(k=>can(me,k)) && <Link to="/manage-onboarding" className="mb-3 inline-flex w-fit rounded-lg border bg-card px-4 py-2 text-sm font-medium">Manage Onboarding · New crew requirements</Link>}
+      {page === "crew" && !office && <Link to="/manage-onboarding" className="mb-3 inline-flex w-fit rounded-lg border bg-card px-4 py-2 text-sm font-medium">Onboarding</Link>}
       {page === "crew" && office && <CrewDefaults me={me}/>}
       {page === "crew" && (
         <CrewDirectory data={data} office={office} me={me} onRefresh={load} today={localDate(new Date(now))} onOpen={setPerson} />
@@ -2350,6 +2353,11 @@ function CrewDirectory({ data, office, today, onOpen, me, onRefresh }: {
   onRefresh: ()=>Promise<void>;
 }) {
   const [search, setSearch] = useState("");
+  const [reviewMember, setReviewMember] = useState<{id:string;name:string}>();
+  const [pendingOnly,setPendingOnly]=useState(false);
+  const inbox=useOnboardingInbox(office?me:null);
+  const byMember=new Map(inbox.members.map(e=>[e.member,e]));
+  const visiblePending=data.people.filter(p=>byMember.get(p.id)?.submission_status==="Submitted").length;
   const query = search.trim().toLowerCase();
   const members = data.people.filter(person=>!office||!person.onboarding_status||person.onboarding_status==="Completed"||person.onboarding_managed).map(person => {
     const groups = data.groups
@@ -2357,8 +2365,8 @@ function CrewDirectory({ data, office, today, onOpen, me, onRefresh }: {
       .map(group => group.name);
     return { person, groups };
   }).filter(({ person, groups }) =>
-    [person.name, ...groups].some(value => value.toLowerCase().includes(query))
-  );
+    [person.name, ...groups].some(value => value.toLowerCase().includes(query))&&(!pendingOnly||byMember.get(person.id)?.submission_status==="Submitted")
+  ).sort((a,b)=>Number(byMember.get(b.person.id)?.submission_status==="Submitted")-Number(byMember.get(a.person.id)?.submission_status==="Submitted"));
   const avatarColors = [
     "bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-200",
     "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
@@ -2378,11 +2386,13 @@ function CrewDirectory({ data, office, today, onOpen, me, onRefresh }: {
           <span className="text-sm tabular-nums" role="status">
             {members.length} {members.length === 1 ? "member" : "members"}
           </span>
+          {inbox.members.length>0&&<Button size="sm" variant={pendingOnly?"default":"outline"} onClick={()=>setPendingOnly(v=>!v)}>{pendingOnly?"Show all crew":"Onboarding submissions"} <span className="rounded-full bg-amber-500/20 px-2 text-xs">{visiblePending}</span></Button>}
+          {inbox.error&&<p className="text-xs text-destructive" role="alert">Could not refresh onboarding status. <button onClick={()=>void inbox.refresh()} className="underline">Retry</button></p>}
         </div>
       )}
       {!members.length && (
         <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">
-          {query ? "No crew members match your search." : "No crew profiles are available."}
+          {pendingOnly?"No onboarding submissions awaiting review.":query ? "No crew members match your search." : "No crew profiles are available."}
         </p>
       )}
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
@@ -2395,9 +2405,12 @@ function CrewDirectory({ data, office, today, onOpen, me, onRefresh }: {
           const color = avatarColors[person.id.charCodeAt(person.id.length - 1) % avatarColors.length];
           const { score } = crewInsights(data, person.id, today, Number(person.data.performance) || 0);
           const answered = data.onboardingQuestions.filter(question => person.data.onboarding?.[question]?.trim()).length;
-          const onboarding = data.onboardingQuestions.length
+          const enrollment=byMember.get(person.id);
+          const onboarding = enrollment ? (enrollment.total?Math.round(100*enrollment.approved/enrollment.total):0) : data.onboardingQuestions.length
             ? Math.round(100 * answered / data.onboardingQuestions.length)
             : null;
+          const status=enrollment?.submission_status;
+          const label=status==="Submitted"?"Onboarding submitted":status==="Changes requested"?"Onboarding correction requested":status==="Approved"?"Onboarding approved":"Onboarding in progress";
           return (
             <article key={person.id} className="flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card transition-colors hover:border-primary/60 focus-within:border-primary">
               <div className="min-h-16 bg-primary/[0.08] px-5 pt-3 pb-7 text-xs font-medium text-primary">
@@ -2410,6 +2423,7 @@ function CrewDirectory({ data, office, today, onOpen, me, onRefresh }: {
                 </div>
                 <div className="grid gap-1.5">
                   <h2 className="break-words text-lg font-semibold">{person.name}</h2>
+                  {enrollment&&<button type="button" aria-label={label+" for "+person.name} onClick={()=>setReviewMember({id:person.id,name:person.name})} className={"w-fit rounded-full px-3 py-1.5 text-xs font-semibold text-left hover:underline "+(status==="Submitted"?"bg-amber-500/20 text-amber-800 dark:text-amber-300":status==="Approved"?"bg-emerald-500/15 text-emerald-700 dark:text-emerald-300":status==="Changes requested"?"bg-red-500/10 text-destructive":"bg-muted text-muted-foreground")}>{label}{status==="Submitted"?" · Review →":""}</button>}
                   <p className="text-sm text-muted-foreground">
                     {lead ? "Crew lead" : "Crew member"}{arrangement === "Own crew lead" && " · Brings own crew"}
                   </p>
@@ -2420,7 +2434,7 @@ function CrewDirectory({ data, office, today, onOpen, me, onRefresh }: {
                 <dl className="mt-auto grid grid-cols-3 gap-2 border-t pt-4 text-xs text-muted-foreground">
                   <div className="flex flex-col"><dt className="order-2">Assignments</dt><dd className="text-lg font-semibold text-foreground">{jobs.length}</dd></div>
                   <div className="flex flex-col text-center"><dt className="order-2">Activity score</dt><dd className="text-lg font-semibold text-foreground">{score === null ? "—" : `${score}%`}</dd></div>
-                  <div className="flex flex-col text-right"><dt className="order-2">Onboarding</dt><dd className="text-lg font-semibold text-foreground">{onboarding === null ? "—" : `${onboarding}%`}</dd></div>
+                  <div className="flex flex-col text-right"><dt className="order-2">Onboarding{enrollment?" approved":""}</dt><dd className="text-lg font-semibold text-foreground">{onboarding === null ? "—" : `${onboarding}%`}</dd></div>
                 </dl>
                 <div className="h-1 overflow-hidden rounded-full bg-muted" aria-hidden="true">
                   <div className="h-full rounded-full bg-primary" style={{ width: `${onboarding ?? 0}%` }} />
@@ -2435,6 +2449,7 @@ function CrewDirectory({ data, office, today, onOpen, me, onRefresh }: {
           );
         })}
       </div>
+      {reviewMember&&<OnboardingReviewDialog key={reviewMember.id} member={reviewMember.id} name={reviewMember.name} me={me} onClose={()=>setReviewMember(undefined)} onReviewed={()=>{void inbox.refresh();void onRefresh();}}/>}
     </section>
   );
 }

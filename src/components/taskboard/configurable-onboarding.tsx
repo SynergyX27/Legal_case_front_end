@@ -19,7 +19,12 @@ type Requirement = {
   active: boolean;
   position: number;
 };
-type Decision = { approved: boolean; reason: string };
+type Decision = {
+  approved: boolean;
+  reason: string;
+  previousAnswer?: string;
+  replacementPending?: boolean;
+};
 type Item = Requirement & {
   requirement_id: string;
   status: string;
@@ -41,6 +46,7 @@ type Enrollment = {
   submission_status: "Draft" | "Submitted" | "Changes requested" | "Approved";
   submission_note: string;
   submission_revision: number;
+  question_revision: number;
   submitted_at?: string;
   completed_at?: string;
   items: Item[];
@@ -422,17 +428,39 @@ export function itemReady(i: Item) {
   return (
     i.status === "Approved" ||
     (i.kind === "document"
-      ? !!i.file_name
+      ? !!i.file_name && !i.decisions?.["__document"]?.replacementPending
       : i.questions.length > 0 && i.questions.every((q) => !!i.answers[q.id]?.trim()))
   );
 }
 export function itemIncluded(i: Item) {
   return (
     i.required ||
-    i.status === "Approved" ||
+    ["Approved", "Submitted", "Changes requested"].includes(i.status) ||
     !!i.file_name ||
     Object.values(i.answers || {}).some((a) => !!a.trim())
   );
+}
+type PersonalChange = {
+  itemId: string;
+  add: { text: string }[];
+  remove: string[];
+  reject: { id: string; reason: string }[];
+  replaceDocument?: string;
+};
+const emptyChange = (id: string): PersonalChange => ({
+  itemId: id,
+  add: [],
+  remove: [],
+  reject: [],
+});
+const changed = (c: PersonalChange) =>
+  !!(c.add.length || c.remove.length || c.reject.length || c.replaceDocument !== undefined);
+const validChange = (c: PersonalChange) =>
+  c.add.every((q) => q.text.trim().length > 0) &&
+  c.reject.every((q) => q.reason.trim().length >= 3) &&
+  (c.replaceDocument === undefined || c.replaceDocument.trim().length >= 3);
+export function correctionQuestions(i: Item) {
+  return i.questions.filter((q) => !i.decisions[q.id]?.approved);
 }
 export function OnboardingReviewDialog({
   member,
@@ -453,6 +481,8 @@ export function OnboardingReviewDialog({
     [training, setTraining] = useState<string[]>([]),
     [reject, setReject] = useState(false),
     [reason, setReason] = useState(""),
+    [changes, setChanges] = useState<Record<string, PersonalChange>>({}),
+    [openSections, setOpenSections] = useState<Record<string, boolean>>({}),
     [requirements, setRequirements] = useState<Requirement[]>([]);
   const approve = can(me, "onboarding.approve"),
     templates = can(me, "onboarding.templates");
@@ -463,6 +493,7 @@ export function OnboardingReviewDialog({
       setTraining(d.training || []);
       setReject(false);
       setReason("");
+      setChanges({});
       if (templates && approve) setRequirements(await api<Requirement[]>(base + "/requirements"));
     } catch (e) {
       setError((e as Error).message);
@@ -488,6 +519,26 @@ export function OnboardingReviewDialog({
     }
   }
   const submitted = data?.submission_status === "Submitted";
+  const pendingChanges = Object.values(changes).filter(changed);
+  const changeValid =
+    pendingChanges.length > 0 &&
+    pendingChanges.every(
+      (c) =>
+        validChange(c) &&
+        (data?.items.find((i) => i.id === c.itemId)?.kind === "document" ||
+          ((data?.items.find((i) => i.id === c.itemId)?.questions.length || 0) -
+            c.remove.length +
+            c.add.length >
+            0 &&
+            (data?.items.find((i) => i.id === c.itemId)?.questions.length || 0) -
+              c.remove.length +
+              c.add.length <=
+              200)),
+    );
+  const editing = approve && !data?.completed_at && (!submitted || reject);
+  function patch(id: string, fn: (c: PersonalChange) => PersonalChange) {
+    setChanges((old) => ({ ...old, [id]: fn(old[id] || emptyChange(id)) }));
+  }
   const allTraining = !!data && data.trainingRequirements.every((t) => training.includes(t));
   return (
     <Dialog
@@ -543,7 +594,7 @@ export function OnboardingReviewDialog({
                 Onboarding mode
                 <select
                   className={field}
-                  disabled={busy}
+                  disabled={busy || pendingChanges.length > 0}
                   value={data.mode}
                   onChange={(e) =>
                     void action(() =>
@@ -559,61 +610,314 @@ export function OnboardingReviewDialog({
                 </select>
               </label>
             )}
-            <div className="grid gap-3">
-              {data.items.map((i) => (
-                <details key={i.id} className="rounded-xl border p-3" open={undefined}>
-                  <summary className="cursor-pointer font-medium">
-                    <span>
-                      {i.code} | {i.name}
-                    </span>
-                    <span className="ml-2 rounded-full bg-muted px-2 py-1 text-xs">
-                      {i.status === "Submitted"
-                        ? "Submitted"
-                        : i.status === "Approved"
-                          ? "Approved"
-                          : itemReady(i)
-                            ? "Ready"
-                            : i.required
-                              ? "Incomplete"
-                              : "Optional"}
-                    </span>
-                  </summary>
-                  <div className="mt-3 grid gap-2">
-                    {i.kind === "document" ? (
-                      i.file_name ? (
-                        <a
-                          className="text-primary underline"
-                          href={"/api" + base + "/items/" + i.id + "/file"}
-                          download={i.file_name}
-                        >
-                          {i.file_name}
-                        </a>
-                      ) : (
-                        <p className="text-sm text-muted-foreground">No document uploaded.</p>
-                      )
-                    ) : (
-                      i.questions.map((q, index) => (
-                        <div key={q.id} className="rounded-lg bg-muted/40 p-3 text-sm">
-                          <strong>
-                            {index + 1}. {q.text}
-                          </strong>
-                          <p className="mt-2 whitespace-pre-wrap break-words">
-                            {i.answers[q.id] || "Not answered"}
-                          </p>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </details>
-              ))}
+            {submitted && approve && !reject && (
+              <Button
+                variant="outline"
+                className="w-fit"
+                disabled={busy}
+                onClick={() => setReject(true)}
+              >
+                Select corrections / edit questions
+              </Button>
+            )}
+            {editing && (
+              <div className="rounded-xl border bg-primary/5 p-3 text-sm">
+                <strong>
+                  {reject
+                    ? "Choose corrections and additional questions"
+                    : "Customize this crew member’s questions"}
+                </strong>
+                <p className="mt-1 text-muted-foreground">
+                  {reject
+                    ? "Flag only incorrect answers, with a reason. Add follow-up questions or remove unnecessary ones. Everything else stays locked."
+                    : "Changes apply only to this member, not to default templates. Save them before leaving."}
+                </p>
+              </div>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  setOpenSections(Object.fromEntries(data.items.map((i) => [i.id, true])))
+                }
+              >
+                Expand all
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => setOpenSections({})}>
+                Collapse all
+              </Button>
             </div>
+            <div className="grid gap-3">
+              {data.items.map((i) => {
+                const c = changes[i.id] || emptyChange(i.id);
+                return (
+                  <details
+                    key={i.id}
+                    className="rounded-xl border p-3"
+                    open={!!openSections[i.id]}
+                    onToggle={(e) => {
+                      const value = e.currentTarget.open;
+                      setOpenSections((old) =>
+                        !!old[i.id] === value ? old : { ...old, [i.id]: value },
+                      );
+                    }}
+                  >
+                    <summary className="cursor-pointer font-medium">
+                      {i.code} | {i.name}
+                      <span className="ml-2 rounded-full bg-muted px-2 py-1 text-xs">
+                        {i.status === "Submitted"
+                          ? "Submitted"
+                          : i.status === "Approved"
+                            ? "Approved"
+                            : itemReady(i)
+                              ? "Ready"
+                              : "Incomplete"}
+                      </span>
+                      {changed(c) && (
+                        <span className="ml-2 rounded-full bg-amber-500/15 text-amber-700 px-2 py-1 text-xs">
+                          Changes selected
+                        </span>
+                      )}
+                    </summary>
+                    <div className="mt-3 grid gap-3">
+                      {i.kind === "document" ? (
+                        <>
+                          {i.file_name ? (
+                            <a
+                              className="text-primary underline"
+                              href={"/api" + base + "/items/" + i.id + "/file"}
+                              download={i.file_name}
+                            >
+                              {i.file_name}
+                            </a>
+                          ) : (
+                            <p className="text-sm text-muted-foreground">No document uploaded.</p>
+                          )}
+                          {i.decisions?.["__document"]?.replacementPending && (
+                            <p className="text-sm text-destructive">
+                              {i.decisions["__document"].reason}
+                            </p>
+                          )}
+                          {editing && reject && i.file_name && (
+                            <>
+                              <label className="flex items-center gap-2 text-sm">
+                                <input
+                                  type="checkbox"
+                                  checked={c.replaceDocument !== undefined}
+                                  disabled={busy}
+                                  onChange={(e) =>
+                                    patch(i.id, (x) => ({
+                                      ...x,
+                                      replaceDocument: e.target.checked ? "" : undefined,
+                                    }))
+                                  }
+                                />{" "}
+                                Request replacement document
+                              </label>
+                              {c.replaceDocument !== undefined && (
+                                <textarea
+                                  aria-label={"Replacement reason for " + i.code}
+                                  className={field}
+                                  value={c.replaceDocument}
+                                  maxLength={1000}
+                                  onChange={(e) =>
+                                    patch(i.id, (x) => ({ ...x, replaceDocument: e.target.value }))
+                                  }
+                                />
+                              )}
+                            </>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          {i.questions.map((q, index) => {
+                            const removed = c.remove.includes(q.id),
+                              r = c.reject.find((x) => x.id === q.id);
+                            return (
+                              <div
+                                key={q.id}
+                                className={
+                                  "grid gap-2 rounded-lg p-3 text-sm " +
+                                  (removed
+                                    ? "bg-muted opacity-60"
+                                    : r
+                                      ? "border border-destructive/30 bg-destructive/5"
+                                      : "bg-muted/40")
+                                }
+                              >
+                                <strong className={removed ? "line-through" : ""}>
+                                  {index + 1}. {q.text}
+                                </strong>
+                                <p className="whitespace-pre-wrap break-words">
+                                  {i.answers[q.id] || "Not answered"}
+                                </p>
+                                {i.decisions[q.id]?.approved && (
+                                  <span className="text-xs text-emerald-700 dark:text-emerald-300">
+                                    Accepted · locked
+                                  </span>
+                                )}
+                                {i.decisions[q.id]?.reason && !i.decisions[q.id]?.approved && (
+                                  <p className="text-xs text-destructive">
+                                    {i.decisions[q.id].reason}
+                                  </p>
+                                )}
+                                {editing && (
+                                  <div className="flex flex-wrap gap-3 items-center">
+                                    {reject &&
+                                      !removed &&
+                                      ["Submitted", "Approved"].includes(i.status) && (
+                                        <label className="flex items-center gap-2">
+                                          <input
+                                            type="checkbox"
+                                            checked={!!r}
+                                            disabled={busy}
+                                            onChange={(e) =>
+                                              patch(i.id, (x) => ({
+                                                ...x,
+                                                reject: e.target.checked
+                                                  ? [...x.reject, { id: q.id, reason: "" }]
+                                                  : x.reject.filter((y) => y.id !== q.id),
+                                              }))
+                                            }
+                                          />{" "}
+                                          Reject answer
+                                        </label>
+                                      )}
+                                    <Button
+                                      variant="outline"
+                                      size="sm"
+                                      disabled={busy}
+                                      onClick={() =>
+                                        patch(i.id, (x) => ({
+                                          ...x,
+                                          remove: removed
+                                            ? x.remove.filter((id) => id !== q.id)
+                                            : [...x.remove, q.id],
+                                          reject: x.reject.filter((y) => y.id !== q.id),
+                                        }))
+                                      }
+                                    >
+                                      {removed ? "Restore question" : "Remove question"}
+                                    </Button>
+                                  </div>
+                                )}
+                                {r && !removed && (
+                                  <textarea
+                                    className={field}
+                                    aria-label={
+                                      "Reason for question " + (index + 1) + " in " + i.code
+                                    }
+                                    value={r.reason}
+                                    disabled={busy}
+                                    maxLength={1000}
+                                    placeholder="Explain what needs correcting"
+                                    onChange={(e) =>
+                                      patch(i.id, (x) => ({
+                                        ...x,
+                                        reject: x.reject.map((y) =>
+                                          y.id === q.id ? { ...y, reason: e.target.value } : y,
+                                        ),
+                                      }))
+                                    }
+                                  />
+                                )}
+                              </div>
+                            );
+                          })}
+                          {c.add.map((q, index) => (
+                            <div
+                              key={index}
+                              className="grid gap-2 rounded-lg border border-primary/30 p-3"
+                            >
+                              <label className="text-sm font-medium">
+                                New question {index + 1}
+                                <textarea
+                                  className={field}
+                                  value={q.text}
+                                  maxLength={500}
+                                  disabled={busy}
+                                  onChange={(e) =>
+                                    patch(i.id, (x) => ({
+                                      ...x,
+                                      add: x.add.map((y, j) =>
+                                        j === index ? { text: e.target.value } : y,
+                                      ),
+                                    }))
+                                  }
+                                />
+                              </label>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={busy}
+                                onClick={() =>
+                                  patch(i.id, (x) => ({
+                                    ...x,
+                                    add: x.add.filter((_, j) => j !== index),
+                                  }))
+                                }
+                              >
+                                Remove new question
+                              </Button>
+                            </div>
+                          ))}
+                          {editing && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={
+                                busy || i.questions.length - c.remove.length + c.add.length >= 200
+                              }
+                              onClick={() =>
+                                patch(i.id, (x) => ({ ...x, add: [...x.add, { text: "" }] }))
+                              }
+                            >
+                              <Plus size={16} /> Add question
+                            </Button>
+                          )}
+                          {editing && i.questions.length - c.remove.length + c.add.length === 0 && (
+                            <p className="text-xs text-destructive">
+                              Keep at least one question in this section.
+                            </p>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </details>
+                );
+              })}
+            </div>
+            {editing && !submitted && pendingChanges.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  disabled={busy || !changeValid}
+                  onClick={() =>
+                    void action(() =>
+                      api(base + "/office/" + member + "/questions", {
+                        method: "PUT",
+                        body: {
+                          questionRevision: data.question_revision ?? 0,
+                          changes: pendingChanges,
+                        },
+                      }),
+                    )
+                  }
+                >
+                  Save member questions
+                </Button>
+                <Button variant="outline" disabled={busy} onClick={() => setChanges({})}>
+                  Discard changes
+                </Button>
+              </div>
+            )}
             {approve && templates && !data.completed_at && !submitted && (
               <label className="text-sm">
                 Assign additional requirement
                 <select
                   value=""
                   className={field}
-                  disabled={busy}
+                  disabled={busy || pendingChanges.length > 0}
                   onChange={(e) => {
                     if (e.target.value)
                       void action(() =>
@@ -672,16 +976,29 @@ export function OnboardingReviewDialog({
                       />
                     </label>
                     <p className="text-xs text-muted-foreground">
-                      All submitted sections will reopen. Saved answers and documents are retained
-                      for correction.
+                      Only selected answers, added questions and replacement documents will need
+                      action. Unselected answers remain locked.
+                    </p>
+                    <p className="text-sm font-medium">
+                      {pendingChanges.length} section(s) selected for changes.{" "}
+                      {!changeValid
+                        ? "Select a question, add a question, or request a replacement and complete all reasons."
+                        : ""}
                     </p>
                     <div className="flex flex-wrap gap-2">
-                      <Button variant="outline" disabled={busy} onClick={() => setReject(false)}>
+                      <Button
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => {
+                          setReject(false);
+                          setChanges({});
+                        }}
+                      >
                         Cancel rejection
                       </Button>
                       <Button
                         variant="destructive"
-                        disabled={busy || reason.trim().length < 3}
+                        disabled={busy || reason.trim().length < 3 || !changeValid}
                         onClick={() =>
                           void action(
                             () =>
@@ -690,6 +1007,7 @@ export function OnboardingReviewDialog({
                                 body: {
                                   approve: false,
                                   reason,
+                                  changes: pendingChanges,
                                   revision: data.submission_revision,
                                 },
                               }),
@@ -718,7 +1036,13 @@ export function OnboardingReviewDialog({
                     >
                       Approve onboarding
                     </Button>
-                    <Button variant="outline" disabled={busy} onClick={() => setReject(true)}>
+                    <Button
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => {
+                        setReject(true);
+                      }}
+                    >
                       Reject submission
                     </Button>
                   </div>
@@ -757,7 +1081,9 @@ export function CrewOnboardingWeb() {
     [selected, setSelected] = useState<string>(),
     [answers, setAnswers] = useState<Record<string, string>>({}),
     [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [openedRevision, setOpenedRevision] = useState(0),
+    [showAccepted, setShowAccepted] = useState(false);
   const item = data?.items.find((i) => i.id === selected);
   const draft =
     data?.submission_status === "Draft" || data?.submission_status === "Changes requested";
@@ -794,7 +1120,7 @@ export function CrewOnboardingWeb() {
         () =>
           api(base + "/items/" + item.id + "/answers", {
             method: "PUT",
-            body: { answers, submit: false },
+            body: { answers, submit: false, questionRevision: openedRevision },
           }),
         true,
       );
@@ -803,6 +1129,7 @@ export function CrewOnboardingWeb() {
     if (item) {
       const f = new FormData();
       f.append("file", file);
+      f.append("questionRevision", String(openedRevision));
       void action(
         () => api(base + "/items/" + item.id + "/upload", { method: "POST", body: f }),
         true,
@@ -816,9 +1143,19 @@ export function CrewOnboardingWeb() {
         {data && <span className={"rounded px-2 text-sm " + colors[data.color]}>{data.color}</span>}
       </h1>
       {error && (
-        <p role="alert" className="text-destructive">
+        <div role="alert" className="text-destructive">
           {error}
-        </p>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setSelected(undefined);
+              void load();
+            }}
+          >
+            Refresh onboarding
+          </Button>
+        </div>
       )}
       {data === null ? (
         <p>Use the existing onboarding form or approved documents.</p>
@@ -848,10 +1185,21 @@ export function CrewOnboardingWeb() {
               </h2>
               {item.kind === "questions" ? (
                 <>
-                  {item.questions.map((q) => (
+                  {(draft && item.status === "Changes requested"
+                    ? correctionQuestions(item)
+                    : item.questions
+                  ).map((q) => (
                     <label key={q.id} className="grid gap-2 rounded-lg border p-3">
                       <strong>{q.text}</strong>
                       {q.example && <small>{q.example}</small>}
+                      {item.decisions[q.id]?.reason && !item.decisions[q.id]?.approved && (
+                        <p className="text-sm text-destructive">{item.decisions[q.id].reason}</p>
+                      )}
+                      {item.decisions[q.id]?.previousAnswer !== undefined && (
+                        <p className="text-xs text-muted-foreground">
+                          Previous answer: {item.decisions[q.id].previousAnswer}
+                        </p>
+                      )}
                       <textarea
                         className={field}
                         maxLength={3000}
@@ -879,6 +1227,9 @@ export function CrewOnboardingWeb() {
                     }}
                   />
                 )
+              )}
+              {item.decisions?.["__document"]?.replacementPending && (
+                <p className="text-sm text-destructive">{item.decisions["__document"].reason}</p>
               )}
               {item.file_name && (
                 <a
@@ -908,34 +1259,52 @@ export function CrewOnboardingWeb() {
                       : "Your onboarding has been approved."}
                 </p>
               </div>
-              {data.items.map((i) => (
-                <button
-                  key={i.id}
-                  className="flex justify-between gap-2 rounded-xl border bg-card p-4 text-left"
-                  onClick={() => {
-                    setSelected(i.id);
-                    setAnswers(i.answers);
-                  }}
-                >
-                  <strong>
-                    {i.code} | {i.name}
-                  </strong>
-                  <span className="rounded-full bg-muted px-2 py-1 text-xs">
-                    {["Submitted", "Approved"].includes(i.status)
-                      ? i.status
-                      : itemReady(i)
-                        ? "Ready"
-                        : i.required
-                          ? "Incomplete"
-                          : "Optional"}
-                  </span>
-                </button>
-              ))}
+              {data.submission_status === "Changes requested" && (
+                <Button variant="outline" onClick={() => setShowAccepted((v) => !v)}>
+                  {showAccepted ? "Hide locked sections" : "Show locked sections"}
+                </Button>
+              )}
+              {data.items
+                .filter(
+                  (i) =>
+                    data.submission_status !== "Changes requested" ||
+                    showAccepted ||
+                    (["Pending", "Changes requested"].includes(i.status) && itemIncluded(i)),
+                )
+                .map((i) => (
+                  <button
+                    key={i.id}
+                    className="flex justify-between gap-2 rounded-xl border bg-card p-4 text-left"
+                    onClick={() => {
+                      setSelected(i.id);
+                      setOpenedRevision(data.question_revision ?? 0);
+                      setAnswers(i.answers);
+                    }}
+                  >
+                    <strong>
+                      {i.code} | {i.name}
+                    </strong>
+                    <span className="rounded-full bg-muted px-2 py-1 text-xs">
+                      {["Submitted", "Approved"].includes(i.status)
+                        ? i.status
+                        : itemReady(i)
+                          ? "Ready"
+                          : i.required
+                            ? "Incomplete"
+                            : "Optional"}
+                    </span>
+                  </button>
+                ))}
               {draft && (
                 <Button
                   disabled={busy || !ready}
                   onClick={() =>
-                    void action(() => api(base + "/submit", { method: "POST", body: {} }))
+                    void action(() =>
+                      api(base + "/submit", {
+                        method: "POST",
+                        body: { questionRevision: data.question_revision ?? 0 },
+                      }),
+                    )
                   }
                 >
                   {data.submission_status === "Changes requested"

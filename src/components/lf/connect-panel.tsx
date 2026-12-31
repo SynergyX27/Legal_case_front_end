@@ -12,6 +12,8 @@ type Person={id:string;name:string;role:string;member_type?:"staff"|"participant
 type Board={id:string;name:string;kind:"crew"|"customer";direction:"one_way"|"two_way";archived_at?:string;member_count:number};
 type Msg={id:string;body:string;authorName:string;sentAt:string;own:boolean;auditActorName?:string;attachment?:ChatFile|null};
 type Hist={messages:Msg[];canSend:boolean;hasOlder:boolean};
+type SentAnnouncement={id:string;body:string;sentAt:string;senderName:string;recipientCount:number;hiddenCount:number};
+type AnnouncementHistory={items:SentAnnouncement[];nextOffset:number;hasMore:boolean};
 type Report={id:string;body:string;reason:string;created_at:string};
 const root="/connect",officeRoles=["owner","manager","staff"];
 const title=(t:Thread)=>t.kind==="status"?"Status Notification":t.kind==="board"?(t.board_name||"Compliance")+(t.participant_name?" · "+t.participant_name:""):t.kind==="site"?"Site Group Chat":t.peer_name||"Walkie Talkie";
@@ -140,16 +142,39 @@ function Boards({viewBoard}:{viewBoard:(b:Board)=>void}){
   </main>
  </div>;
 }
+function AnnouncementHistoryPanel({refreshKey}:{refreshKey:number}){
+ const [search,setSearch]=useState(""),[query,setQuery]=useState(""),[offset,setOffset]=useState(0),[history,setHistory]=useState<AnnouncementHistory|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(""),[reload,setReload]=useState(0);
+ useEffect(()=>{const timer=setTimeout(()=>{setQuery(search.trim());setOffset(0);},250);return()=>clearTimeout(timer);},[search]);
+ useEffect(()=>{setOffset(0);},[refreshKey]);
+ useEffect(()=>{
+   let active=true;setLoading(true);setError("");setHistory(null);
+   void api<AnnouncementHistory>(root+"/admin/announcements?limit=25&offset="+offset+"&q="+encodeURIComponent(query)).then(data=>{if(active)setHistory(data);}).catch(e=>{if(active)setError(message(e));}).finally(()=>{if(active)setLoading(false);});
+   return()=>{active=false;};
+ },[query,offset,refreshKey,reload]);
+ return <section className="min-w-0 space-y-4 rounded-xl border bg-card p-4 sm:p-5">
+  <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-lg font-semibold">Sent announcements</h2><p className="text-xs text-muted-foreground">Previously sent Status Notifications</p></div><Button size="sm" variant="outline" disabled={loading} onClick={()=>setReload(x=>x+1)}>Refresh</Button></div>
+  <div className="relative"><Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground"/><input aria-label="Search sent announcements" className={input+" pl-8"} placeholder="Search sent announcements" value={search} onChange={e=>setSearch(e.target.value)} maxLength={200}/></div>
+  {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
+  {loading&&<p role="status" className="text-sm text-muted-foreground">Loading sent announcements…</p>}
+  {history&&!history.items.length&&<p className="py-6 text-center text-sm text-muted-foreground">{query?"No matching announcements.":"No announcements sent yet."}</p>}
+  <div className="space-y-3">{history?.items.map(a=><article key={a.id} className="space-y-2 rounded-lg border p-4">
+   <div className="flex flex-wrap items-center justify-between gap-2"><span className="flex items-center gap-2 text-xs font-semibold text-primary"><Bell className="size-4"/>Status Notification</span><span className="text-xs text-muted-foreground">{new Date(a.sentAt).toLocaleString()}</span></div>
+   <p className="whitespace-pre-wrap break-words text-sm">{a.body}</p>
+   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t pt-2 text-xs text-muted-foreground"><span>Sent by {a.senderName}</span><span className="flex items-center gap-1"><Users className="size-3.5"/>{a.recipientCount} {a.recipientCount===1?"recipient":"recipients"}</span>{a.hiddenCount>0&&<span>{a.hiddenCount} moderated</span>}</div>
+  </article>)}</div>
+  {(offset>0||history?.hasMore)&&<div className="flex items-center justify-between gap-2"><Button size="sm" variant="outline" disabled={loading||offset===0} onClick={()=>setOffset(x=>Math.max(0,x-25))}>Previous</Button><span className="text-xs text-muted-foreground">Page {Math.floor(offset/25)+1}</span><Button size="sm" variant="outline" disabled={loading||!history?.hasMore} onClick={()=>setOffset(history!.nextOffset)}>Next</Button></div>}
+ </section>;
+}
 function Announcements(){
- const [all,setAll]=useState(true),[selected,setSelected]=useState<string[]>([]),[query,setQuery]=useState(""),[body,setBody]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
+ const [all,setAll]=useState(true),[selected,setSelected]=useState<string[]>([]),[query,setQuery]=useState(""),[body,setBody]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState(""),[historyRevision,setHistoryRevision]=useState(0);
  const {people,error:peopleError}=usePeople(query),pending=useRef<{key:string;id:string}|null>(null);
- async function send(){if(busy||!body.trim()||(!all&&!selected.length))return;setBusy(true);setError("");const key=JSON.stringify([body.trim(),all,[...selected].sort()]);if(pending.current?.key!==key)pending.current={key,id:crypto.randomUUID()};try{const r=await call("/admin/announcements","POST",{clientId:pending.current.id,body:body.trim(),allCrew:all,recipients:all?[]:selected});setNotice("Announcement sent to "+r.recipientCount+" crew members.");setBody("");setSelected([]);pending.current=null;}catch(e){setError(message(e));}finally{setBusy(false);}}
- return <div className="overflow-auto p-5"><div className="mx-auto max-w-2xl space-y-4"><h2 className="text-xl font-semibold">Status Notification</h2><p className="text-sm text-muted-foreground">Send a one-way announcement to crew. Replies are disabled.</p>{(error||peopleError)&&<p role="alert" className="text-destructive">{error||peopleError}</p>}{notice&&<p role="status" className="text-green-700">{notice}</p>}
-  <div className="flex gap-4 text-sm"><label><input type="radio" checked={all} onChange={()=>setAll(true)}/> All crew</label><label><input type="radio" checked={!all} onChange={()=>setAll(false)}/> Selected crew</label></div>
+ async function send(){if(busy||!body.trim()||(!all&&!selected.length))return;setBusy(true);setError("");const key=JSON.stringify([body.trim(),all,[...selected].sort()]);if(pending.current?.key!==key)pending.current={key,id:crypto.randomUUID()};try{const r=await call("/admin/announcements","POST",{clientId:pending.current.id,body:body.trim(),allCrew:all,recipients:all?[]:selected});setNotice("Announcement sent to "+r.recipientCount+" crew members.");setBody("");setSelected([]);pending.current=null;setHistoryRevision(x=>x+1);}catch(e){setError(message(e));}finally{setBusy(false);}}
+ return <div className="min-h-0 flex-1 overflow-auto p-4 sm:p-5"><div className="mx-auto grid max-w-6xl items-start gap-5 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]"><section className="min-w-0 space-y-4 rounded-xl border bg-card p-4 sm:p-5"><h2 className="text-lg font-semibold">New announcement</h2><p className="text-sm text-muted-foreground">Send a one-way Status Notification to crew. Replies are disabled.</p>{(error||peopleError)&&<p role="alert" className="text-destructive">{error||peopleError}</p>}{notice&&<p role="status" className="text-green-700">{notice}</p>}
+  <div className="flex flex-wrap gap-4 text-sm"><label><input type="radio" checked={all} onChange={()=>setAll(true)}/> All crew</label><label><input type="radio" checked={!all} onChange={()=>setAll(false)}/> Selected crew</label></div>
   {!all&&<><input className={input} placeholder="Search crew" value={query} onChange={e=>setQuery(e.target.value)}/><PersonPicker people={people.filter(x=>x.role==="crew")} selected={selected} setSelected={setSelected} label="Recipients"/></>}
   <label className="block text-sm font-medium">Announcement<textarea className={input} rows={7} maxLength={4000} value={body} onChange={e=>setBody(e.target.value)}/></label>
   <Button disabled={busy||!body.trim()||(!all&&!selected.length)} onClick={()=>void send()}>{busy?"Sending…":"Send announcement"}</Button>
- </div></div>;
+ </section><AnnouncementHistoryPanel refreshKey={historyRevision}/></div></div>;
 }
 function Reports(){
  const [rows,setRows]=useState<Report[]>([]),[error,setError]=useState(""),[busy,setBusy]=useState(false);

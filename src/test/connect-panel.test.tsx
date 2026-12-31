@@ -45,3 +45,28 @@ it("opens a board's conversations directly from the board management form",async
  expect(await screen.findByText("Georgia crew")).toBeInTheDocument();
  expect(screen.queryByText("Florida crew")).not.toBeInTheDocument();
 });
+
+it("loads previously sent announcements and refreshes history after sending", async()=>{
+ const previous={id:"old",body:"Previous PSA",sentAt:"2026-12-30T12:00:00Z",senderName:"Owner",recipientCount:4,hiddenCount:0};
+ const sent={id:"new",body:"New PSA",sentAt:"2026-12-31T12:00:00Z",senderName:"Owner",recipientCount:2,hiddenCount:0};
+ let items=[previous];
+ vi.mocked(api).mockImplementation(async(path,options)=>{
+  if(path==="/connect/admin/announcements"&&options?.method==="POST"){
+    items=[sent,previous];return {recipientCount:2};
+  }
+  if(path.startsWith("/connect/admin/announcements?"))return {items,nextOffset:items.length,hasMore:false};
+  if(path.startsWith("/connect/admin/users"))return [];
+  if(path==="/connect/admin/boards")return boardList;
+  if(path.startsWith("/connect/threads?"))return {items:[],nextOffset:0,hasMore:false};
+  throw Error("Unexpected API path: "+path);
+ });
+ render(<ConnectPanel/>);
+ fireEvent.click(screen.getByRole("button",{name:"Announcements"}));
+ expect(await screen.findByText("Previous PSA")).toBeInTheDocument();
+ expect(screen.getByText("4 recipients")).toBeInTheDocument();
+ fireEvent.change(screen.getByLabelText("Announcement"),{target:{value:"New PSA"}});
+ fireEvent.click(screen.getByRole("button",{name:"Send announcement"}));
+ expect(await screen.findByText("2 recipients")).toBeInTheDocument();
+ expect(screen.getByText("New PSA")).toBeInTheDocument();
+ expect(screen.getByText("Previous PSA")).toBeInTheDocument();
+});

@@ -1,12 +1,12 @@
 import {useEffect,useId,useRef,useState} from "react";
-import {File,ImagePlus,LoaderCircle,Paperclip,Send,UploadCloud,X} from "lucide-react";
+import {Camera,File,ImagePlus,LoaderCircle,Paperclip,Send,UploadCloud,X} from "lucide-react";
 
 export const MAX_CHAT_FILES=10;
-export function ChatComposer({value,onChange,onSend,files,onFiles,busy=false,disabled=false}:{
- value:string;onChange:(v:string)=>void;onSend:()=>void;files:File[];onFiles:(f:File[])=>void;busy?:boolean;disabled?:boolean;variant?:"office"|"property"
+export function ChatComposer({value,onChange,onSend,files,onFiles,busy=false,disabled=false,capturePhoto=false}:{
+ value:string;onChange:(v:string)=>void;onSend:()=>void;files:File[];onFiles:(f:File[])=>void;busy?:boolean;disabled?:boolean;variant?:"office"|"property";capturePhoto?:boolean
 }){
  const id=useId(),locked=busy||disabled,depth=useRef(0);
- const [dragging,setDragging]=useState(false),[error,setError]=useState("");
+ const [dragging,setDragging]=useState(false),[error,setError]=useState(""),[camera,setCamera]=useState(false);
  function add(incoming:File[]){
   if(locked)return;
   if(incoming.some(f=>f.size>10*1024*1024)){setError("Each attachment must be 10 MB or smaller.");return;}
@@ -38,10 +38,38 @@ export function ChatComposer({value,onChange,onSend,files,onFiles,busy=false,dis
      <Icon className="size-5"/><span className="sr-only">{label}</span>
      <input type="file" multiple className="sr-only" disabled={locked} accept={accept} onChange={e=>{add(Array.from(e.target.files||[]));e.currentTarget.value="";}}/>
     </label>)}
+    {capturePhoto&&<button type="button" title="Capture photo" aria-label="Capture photo" disabled={locked} onClick={()=>setCamera(true)} className="grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-primary disabled:opacity-50"><Camera className="size-5"/></button>}
    </div>
    <button type="submit" aria-label="Send message" disabled={locked||(!value.trim()&&!files.length)} className="grid size-11 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground disabled:opacity-50">
     {busy?<LoaderCircle className="size-5 animate-spin"/>:<Send className="size-5"/>}
    </button>
   </div>
+  {camera&&capturePhoto&&!locked&&<CameraCapture onClose={()=>setCamera(false)} onPhoto={f=>{add([f]);setCamera(false);}}/>}
  </form>;
+}
+
+function CameraCapture({onClose,onPhoto}:{onClose:()=>void;onPhoto:(f:File)=>void}){
+ const dialog=useRef<HTMLDialogElement>(null),video=useRef<HTMLVideoElement>(null),stream=useRef<MediaStream|null>(null),active=useRef(false);
+ const [ready,setReady]=useState(false),[error,setError]=useState("");
+ useEffect(()=>{
+  let alive=true;active.current=true;if(!dialog.current?.open)dialog.current?.showModal();
+  if(!navigator.mediaDevices?.getUserMedia){setError("Camera access requires a compatible browser and HTTPS. Choose a photo instead.");}
+  else void navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false}).then(s=>{
+    if(!alive){s.getTracks().forEach(t=>t.stop());return;}
+    stream.current=s;if(video.current){video.current.srcObject=s;void video.current.play().catch(()=>{});}
+  }).catch(()=>{if(alive)setError("Camera unavailable or permission denied. Choose a photo instead.");});
+  return()=>{alive=false;active.current=false;stream.current?.getTracks().forEach(t=>t.stop());};
+ },[]);
+ function take(){
+  const v=video.current;if(!ready||!v?.videoWidth||!v.videoHeight)return;
+  const canvas=document.createElement("canvas"),scale=Math.min(1,1920/Math.max(v.videoWidth,v.videoHeight));
+  canvas.width=Math.round(v.videoWidth*scale);canvas.height=Math.round(v.videoHeight*scale);
+  const ctx=canvas.getContext("2d");if(!ctx){setError("Camera capture unavailable.");return;}
+  ctx.drawImage(v,0,0,canvas.width,canvas.height);
+  canvas.toBlob(blob=>{if(!active.current)return;if(!blob){setError("Could not capture photo.");return;}onPhoto(new globalThis.File([blob],"photo-"+Date.now()+".jpg",{type:"image/jpeg"}));},"image/jpeg",0.9);
+ }
+ return <dialog ref={dialog} onCancel={e=>{e.preventDefault();onClose();}} className="w-[min(92vw,520px)] rounded-xl border bg-background p-4 text-foreground shadow-xl backdrop:bg-black/60">
+  <div className="mb-3 flex items-center justify-between"><strong>Capture photo</strong><button type="button" aria-label="Close camera" onClick={onClose}><X className="size-5"/></button></div>
+  {error?<div className="space-y-2 text-sm"><p role="alert">{error}</p><label className="inline-block cursor-pointer rounded border px-3 py-2">Choose photo<input type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" capture="environment" className="sr-only" onChange={e=>{const file=e.target.files?.[0];if(file)onPhoto(file);}}/></label></div>:<><video ref={video} muted playsInline autoPlay onCanPlay={()=>setReady(true)} className="w-full rounded-lg bg-black"/><button type="button" disabled={!ready} onClick={take} className="mt-3 w-full rounded-lg bg-primary px-3 py-2 text-primary-foreground disabled:opacity-50">Take photo</button></>}
+ </dialog>;
 }

@@ -485,8 +485,9 @@ export function useVisibleCases() {
   const clients = useStore((s) => s.clients);
   return visibleCasesFor(me, cases, clients, "company");
 }
-export const canAccess = (subject: string | User | null | undefined, section: string) => {
+export const canAccess = (subject: string | User | null | undefined, section: string): boolean => {
   const role = typeof subject === "string" ? subject : subject?.role;
+  if (section === "manage-connect") return !!role && (role === "owner" || (role === "manager" && typeof subject !== "string" && !!subject?.permissions?.["connect.manage"]) || canAccess(subject, "communications"));
   if (role === "crew") return ["task-board","notifications","communications"].includes(section);
   if (typeof subject !== "string" && subject?.roleProfile) {
     const keys: Record<string, string> = {

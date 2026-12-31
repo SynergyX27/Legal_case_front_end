@@ -3,10 +3,11 @@ import {ChatAttachment,type ChatFile} from "./chat-attachment";
 import {uploadChatFiles,type UploadAttempt} from "@/lib/chat-upload";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {api} from "@/lib/api";
+import {boardKey, categoryKey, connectCategories, duplicateBoardName, threadsInCategory} from "@/lib/connect-categories";
 import {useMe} from "@/lib/store";
 import {Button} from "@/components/ui/button";
 import {Bell,MessageSquare,Users,ShieldCheck,Radio,ChevronLeft,Plus,Send,Search,Flag} from "lucide-react";
-type Thread={id:string;kind:"status"|"board"|"site"|"walkie";board_name?:string;participant_name?:string;assignment_title?:string;assignment_id?:string|null;peer_name?:string;preview?:string;unread?:number;status?:string;closed_at?:string;archived_at?:string};
+type Thread={id:string;kind:"status"|"board"|"site"|"walkie";board_name?:string|null;participant_name?:string;assignment_title?:string;assignment_id?:string|null;peer_name?:string;preview?:string;unread?:number;status?:string;closed_at?:string;archived_at?:string};
 type Person={id:string;name:string;role:string;member_type?:"staff"|"participant"};
 type Board={id:string;name:string;kind:"crew"|"customer";direction:"one_way"|"two_way";archived_at?:string;member_count:number};
 type Msg={id:string;body:string;authorName:string;sentAt:string;own:boolean;auditActorName?:string;attachment?:ChatFile|null};
@@ -22,37 +23,58 @@ const call=(path:string,method:string,body:unknown)=>api(root+path,{method,body}
 export function ConnectPanel(){
  const me=useMe(),admin=me?.role==="owner"||(me?.role==="manager"&&!!me?.permissions?.["connect.manage"]),moderator=me?.role==="owner"||(me?.role==="manager"&&!!me?.permissions?.["moderation.manage"]);
  const [tab,setTab]=useState<"inbox"|"boards"|"announcements"|"reports">("inbox");
+ const [category,setCategory]=useState("");
  return <section className="flex min-h-0 flex-1 flex-col bg-background">
   <div className="flex flex-wrap items-center gap-2 border-b bg-card px-4 py-3">
    <Button size="sm" variant={tab==="inbox"?"default":"outline"} onClick={()=>setTab("inbox")}><MessageSquare className="mr-2 size-4"/>Conversations</Button>
    {admin&&<><Button size="sm" variant={tab==="boards"?"default":"outline"} onClick={()=>setTab("boards")}><ShieldCheck className="mr-2 size-4"/>Communication boards</Button><Button size="sm" variant={tab==="announcements"?"default":"outline"} onClick={()=>setTab("announcements")}><Bell className="mr-2 size-4"/>Announcements</Button></>}
    {moderator&&<Button size="sm" variant={tab==="reports"?"default":"outline"} onClick={()=>setTab("reports")}><Flag className="mr-2 size-4"/>Reports</Button>}
   </div>
-  {tab==="inbox"?<Inbox/>:tab==="boards"&&admin?<Boards/>:tab==="announcements"&&admin?<Announcements/>:tab==="reports"&&moderator?<Reports/>:null}
+  {tab==="inbox"?<Inbox admin={admin} category={category} setCategory={setCategory}/>:tab==="boards"&&admin?<Boards viewBoard={b=>{setCategory(boardKey(b.name));setTab("inbox");}}/>:tab==="announcements"&&admin?<Announcements/>:tab==="reports"&&moderator?<Reports/>:null}
  </section>;
 }
-function Inbox(){
+function Inbox({admin,category,setCategory}:{admin:boolean;category:string;setCategory:(key:string)=>void}){
+ const [boards,setBoards]=useState<Board[]>([]),[boardError,setBoardError]=useState(""),[boardsReady,setBoardsReady]=useState(!admin);
+ useEffect(()=>{if(!admin){setBoards([]);setBoardsReady(true);return;}let active=true;const load=async()=>{try{const data=await api<Board[]>(root+"/admin/boards");if(active){setBoards(data);setBoardError("");setBoardsReady(true);}}catch(e){if(active){setBoardError(message(e));setBoardsReady(false);}}};void load();const timer=setInterval(()=>void load(),8000);return()=>{active=false;clearInterval(timer);};},[admin]);
  const [threads,setThreads]=useState<Thread[]>([]),[selected,select]=useState<Thread|null>(null),[filter,setFilter]=useState(""),[error,setError]=useState(""),[loading,setLoading]=useState(true),[pages,setPages]=useState(1),[hasMore,setHasMore]=useState(false);
  useEffect(()=>{
   let alive=true,running=false;
   async function load(){if(running)return;running=true;try{let rows:Thread[]=[],offset=0,more=false;for(let i=0;i<pages;i++){const r=await api<{items:Thread[];nextOffset:number;hasMore:boolean}>(root+"/threads?limit=100&offset="+offset);rows.push(...r.items);offset=r.nextOffset;more=r.hasMore;if(!more)break;}if(alive){setThreads(rows);setHasMore(more);setError("");}}catch(e){if(alive){setError(message(e));setThreads([]);}}finally{if(alive)setLoading(false);running=false;}}
   void load();const timer=setInterval(()=>void load(),8000);return()=>{alive=false;clearInterval(timer);};
  },[pages]);
- const term=filter.toLowerCase(),rows=threads.filter(t=>[title(t),t.preview,t.assignment_title].some(x=>x?.toLowerCase().includes(term)));
- return <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden md:grid-cols-[320px_minmax(0,1fr)]">
-  <aside className={`${selected?"hidden md:flex":"flex"} min-h-0 flex-col border-r bg-card`}>
-   <div className="border-b p-3"><div className="relative"><Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground"/><input className={input+" pl-8"} placeholder="Search conversations" value={filter} onChange={e=>setFilter(e.target.value)}/></div></div>
-   <div className="flex-1 overflow-y-auto p-2">
-    {error&&<p role="alert" className="p-3 text-sm text-destructive">{error}</p>}{loading&&<p className="p-3 text-sm text-muted-foreground">Loading…</p>}
-    {!loading&&!rows.length&&!error&&<p className="p-3 text-sm text-muted-foreground">No conversations yet.</p>}
-    {rows.map(t=>{const Icon=t.kind==="status"?Bell:t.kind==="board"?ShieldCheck:t.kind==="site"?Users:Radio;return <button key={t.id} onClick={()=>select(t)} className={`mb-1 flex w-full items-center gap-3 rounded-lg p-3 text-left ${selected?.id===t.id?"bg-primary/10":"hover:bg-muted"}`}>
-     <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-neutral-900 text-yellow-400"><Icon className="size-5"/></span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{title(t)}</span><span className="block truncate text-xs text-muted-foreground">{readOnly(t)?"History · ":null}{t.assignment_title||t.preview||"Open conversation"}</span></span>
-     {!!t.unread&&<span className="rounded-full bg-primary px-2 py-1 text-xs text-primary-foreground">{t.unread}</span>}
-    </button>;})}
-    {hasMore&&<Button className="w-full" variant="outline" onClick={()=>setPages(x=>x+1)}>Load more</Button>}
-   </div>
-  </aside>
-  {selected?<ThreadView key={selected.id} t={selected} back={()=>select(null)} open={select}/>:<div className="hidden place-items-center md:grid"><p className="text-sm text-muted-foreground">Select a conversation</p></div>}
+ const categories=connectCategories(selected?.kind==="walkie"&&!threads.some(t=>t.id===selected.id)?[...threads,selected]:threads,boards);
+ const current=categories.find(c=>c.key===category);
+ const term=filter.toLowerCase(),rows=threadsInCategory(threads,boardsReady?current:undefined).filter(t=>[title(t),t.preview,t.assignment_title].some(x=>x?.toLowerCase().includes(term)));
+ const active=selected&&boardsReady&&!current?.ambiguous&&current&&categoryKey(selected)===current.key?threads.find(t=>t.id===selected.id)??(selected.kind==="walkie"?selected:null):null;
+ function choose(key:string){select(null);setFilter("");setCategory(key);}
+ function openThread(t:Thread){setCategory(categoryKey(t)||"");setFilter("");select(t);}
+ return <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+  <div className="border-b bg-card px-4 py-3">
+   <label htmlFor="connect-board-filter" className="mb-1.5 block text-xs font-semibold text-muted-foreground">Choose a board or channel</label>
+   <select id="connect-board-filter" className={input+" max-w-lg"} value={category} onChange={e=>choose(e.target.value)} disabled={!boardsReady}>
+    <option value="">Select a board or channel</option>
+    {categories.filter(c=>c.kind==="board").length>0&&<optgroup label="Communication boards">{categories.filter(c=>c.kind==="board").map(c=><option key={c.key} value={c.key}>{c.name}{c.archived?" (Archived)":""}{c.unread?" · "+c.unread+" unread":""}</option>)}</optgroup>}
+    {categories.some(c=>c.kind!=="board")&&<optgroup label="Other channels">{categories.filter(c=>c.kind!=="board").map(c=><option key={c.key} value={c.key}>{c.name}{c.unread?" · "+c.unread+" unread":""}</option>)}</optgroup>}
+   </select>
+   {boardError&&<p role="alert" className="mt-2 text-sm text-destructive">{boardError}</p>}
+   {current?.ambiguous&&<p role="alert" className="mt-2 text-sm text-destructive">More than one board has this name. Rename the boards in Communication boards before opening conversations.</p>}
+   {hasMore&&<div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">More conversations and channels may be available.<Button size="sm" variant="outline" onClick={()=>setPages(x=>x+1)}>Load more conversations</Button></div>}
+  </div>
+  <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden lg:grid-cols-[minmax(230px,0.85fr)_minmax(0,1.6fr)]">
+   <aside className={`${active?"hidden lg:flex":"flex"} min-h-0 flex-col border-r bg-card`}>
+    <div className="space-y-2 border-b p-3"><h2 className="truncate text-sm font-semibold">{current?.name||"Conversations"}</h2><div className="relative"><Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground"/><input className={input+" pl-8"} placeholder="Search this board" value={filter} disabled={!current||current.ambiguous||!boardsReady} onChange={e=>setFilter(e.target.value)}/></div></div>
+    <div className="flex-1 overflow-y-auto p-2">
+     {error&&<p role="alert" className="p-3 text-sm text-destructive">{error}</p>}{(loading||!boardsReady&&!boardError)&&<p className="p-3 text-sm text-muted-foreground">Loading…</p>}
+     {!loading&&boardsReady&&!error&&!current&&<p className="p-3 text-sm text-muted-foreground">Select a board or channel above to see its conversations.</p>}
+     {!loading&&boardsReady&&current&&!current.ambiguous&&!rows.length&&!error&&<p className="p-3 text-sm text-muted-foreground">{filter?"No matching conversations.":"No conversations in this board yet."}</p>}
+     {rows.map(t=>{const Icon=t.kind==="status"?Bell:t.kind==="board"?ShieldCheck:t.kind==="site"?Users:Radio;return <button key={t.id} onClick={()=>select(t)} className={`mb-1 flex w-full items-center gap-3 rounded-lg p-3 text-left ${active?.id===t.id?"bg-primary/10":"hover:bg-muted"}`}>
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-neutral-900 text-yellow-400"><Icon className="size-5"/></span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{t.kind==="board"&&t.participant_name?t.participant_name:title(t)}</span><span className="block truncate text-xs text-muted-foreground">{readOnly(t)?"History · ":null}{t.assignment_title||t.preview||"Open conversation"}</span></span>
+      {!!t.unread&&<span className="rounded-full bg-primary px-2 py-1 text-xs text-primary-foreground">{t.unread}</span>}
+     </button>;})}
+    </div>
+   </aside>
+   {active?<ThreadView key={active.id} t={active} back={()=>select(null)} open={openThread}/>:<div className="hidden place-items-center lg:grid"><p className="text-sm text-muted-foreground">{current?"Select a conversation":"Choose a board to get started"}</p></div>}
+  </div>
  </div>;
 }
 function ThreadView({t,back,open}:{t:Thread;back:()=>void;open:(t:Thread)=>void}){
@@ -78,7 +100,7 @@ function ThreadView({t,back,open}:{t:Thread;back:()=>void;open:(t:Thread)=>void}
  async function walkie(p:Person){if(!t.assignment_id)return;try{const r=await call("/assignments/"+encodeURIComponent(t.assignment_id)+"/walkie","POST",{peerId:p.id});open({id:r.id,kind:"walkie",assignment_id:t.assignment_id,assignment_title:t.assignment_title,peer_name:p.name});}catch(e){setError(message(e));}}
  async function reportMessage(){if(!report||!reason.trim())return;setBusy(true);try{await api(url+"/reports",{method:"POST",body:{messageId:report.id,reason:reason.trim()}});setReport(null);setReason("");}catch(e){setError(message(e));}finally{setBusy(false);}}
  return <section className="flex min-h-0 min-w-0 flex-col">
-  <header className="flex items-center gap-3 border-b bg-card p-4"><Button variant="ghost" size="icon" className="md:hidden" onClick={back}><ChevronLeft/></Button><div className="flex-1"><h2 className="font-semibold">{title(t)}</h2><p className="text-xs text-muted-foreground">{t.assignment_title|| (canSend?"Active conversation":"Read only")}</p></div>{t.kind==="site"&&me?.role==="crew"&&canSend&&<Button variant="outline" size="sm" onClick={()=>void loadPeers()}>Walkie Talkie</Button>}</header>
+  <header className="flex items-center gap-3 border-b bg-card p-4"><Button variant="ghost" size="icon" className="lg:hidden" onClick={back}><ChevronLeft/></Button><div className="flex-1"><h2 className="font-semibold">{title(t)}</h2><p className="text-xs text-muted-foreground">{t.assignment_title|| (canSend?"Active conversation":"Read only")}</p></div>{t.kind==="site"&&me?.role==="crew"&&canSend&&<Button variant="outline" size="sm" onClick={()=>void loadPeers()}>Walkie Talkie</Button>}</header>
   {peers&&<div className="flex flex-wrap items-center gap-2 border-b p-3">{peers.map(p=><Button key={p.id} size="sm" variant="outline" onClick={()=>void walkie(p)}>{p.name}</Button>)}{!peers.length&&<span>No other assigned crew.</span>}<Button variant="ghost" size="sm" onClick={()=>setPeers(null)}>Close</Button></div>}
   <div className="flex-1 overflow-auto p-4">
    {error&&<p role="alert" className="mb-3 text-sm text-destructive">{error}</p>}{older&&pageCount<20&&<Button variant="outline" onClick={()=>setPageCount(x=>x+1)}>Earlier messages</Button>}
@@ -96,7 +118,7 @@ function usePeople(query:string){
  const [people,setPeople]=useState<Person[]>([]),[error,setError]=useState("");
  useEffect(()=>{let active=true;const timer=setTimeout(()=>{void api<Person[]>(root+"/admin/users?q="+encodeURIComponent(query)).then(r=>{if(active){setPeople(r);setError("");}}).catch(e=>{if(active)setError(message(e));});},250);return()=>{active=false;clearTimeout(timer);};},[query]);return {people,error};
 }
-function Boards(){
+function Boards({viewBoard}:{viewBoard:(b:Board)=>void}){
  const [boards,setBoards]=useState<Board[]>([]),[selected,setSelected]=useState<Board|null>(null),[name,setName]=useState(""),[kind,setKind]=useState<Board["kind"]>("crew"),[direction,setDirection]=useState<Board["direction"]>("two_way"),[staff,setStaff]=useState<string[]>([]),[participants,setParticipants]=useState<string[]>([]),[members,setMembers]=useState<Person[]>([]),[query,setQuery]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const {people,error:peopleError}=usePeople(query);
  const merged=[...new Map([...members,...people].map(p=>[p.id,p])).values()];
@@ -104,7 +126,7 @@ function Boards(){
  useEffect(()=>{void refresh();},[]);
  async function choose(b:Board){setSelected(b);setName(b.name);setKind(b.kind);setDirection(b.direction);setStaff([]);setParticipants([]);setMembers([]);setError("");setBusy(true);try{const p=await api<Person[]>(root+"/admin/boards/"+b.id+"/members");setMembers(p);setStaff(p.filter(x=>x.member_type==="staff").map(x=>x.id));setParticipants(p.filter(x=>x.member_type==="participant").map(x=>x.id));}catch(e){setError(message(e));setSelected(null);}finally{setBusy(false);}}
  function reset(){setSelected(null);setName("");setKind("crew");setDirection("two_way");setStaff([]);setParticipants([]);setMembers([]);setNotice("");setError("");}
- async function save(){if(!name.trim()||busy)return;setBusy(true);setError("");try{let board:Board;if(selected){board=await call("/admin/boards/"+selected.id,"PATCH",{name:name.trim(),direction,archived:!!selected.archived_at});}else{board=await call("/admin/boards","POST",{name:name.trim(),kind,direction});}setSelected(board);if(!board.archived_at)await call("/admin/boards/"+board.id+"/members","PUT",{staff,participants});setNotice("Communication board saved.");await refresh();}catch(e){setError(message(e));}finally{setBusy(false);}}
+ async function save(){if(!name.trim()||busy)return;setBusy(true);setError("");try{const latest=await api<Board[]>(root+"/admin/boards");setBoards(latest);if(duplicateBoardName(name,latest,selected?.id)){setError("Board names must be unique. Choose a different name.");return;}let board:Board;if(selected){board=await call("/admin/boards/"+selected.id,"PATCH",{name:name.trim(),direction,archived:!!selected.archived_at});}else{board=await call("/admin/boards","POST",{name:name.trim(),kind,direction});}setSelected(board);if(!board.archived_at)await call("/admin/boards/"+board.id+"/members","PUT",{staff,participants});setNotice("Communication board saved.");await refresh();}catch(e){setError(message(e));}finally{setBusy(false);}}
  async function archive(){if(!selected||busy)return;setBusy(true);try{const b=await call("/admin/boards/"+selected.id,"PATCH",{name:selected.name,direction:selected.direction,archived:!selected.archived_at});setSelected(b);setNotice(b.archived_at?"Board archived.":"Board restored.");await refresh();}catch(e){setError(message(e));}finally{setBusy(false);}}
  return <div className="grid min-h-0 flex-1 overflow-auto lg:grid-cols-[300px_minmax(0,1fr)]">
   <aside className="border-r bg-card p-4"><Button className="mb-3 w-full" disabled={busy} onClick={reset}><Plus className="mr-2 size-4"/>New board</Button>{boards.map(b=><button disabled={busy} key={b.id} onClick={()=>void choose(b)} className={`mb-2 w-full rounded-lg border p-3 text-left ${selected?.id===b.id?"bg-primary/10":"hover:bg-muted"}`}><b>{b.name}</b><p className="text-xs text-muted-foreground">{b.kind} · {b.direction.replace("_"," ")} · {b.member_count} members {b.archived_at?"· Archived":""}</p></button>)}</aside>
@@ -114,7 +136,7 @@ function Boards(){
    <input aria-label="Search users" className={input} placeholder="Search active accounts" value={query} onChange={e=>setQuery(e.target.value)}/>
    <PersonPicker people={merged.filter(p=>officeRoles.includes(p.role))} selected={staff} setSelected={setStaff} label="Office team"/>
    <PersonPicker people={merged.filter(p=>p.role===kind)} selected={participants} setSelected={setParticipants} label={kind==="crew"?"Crew members":"Customers"}/>
-   <div className="flex gap-2"><Button disabled={busy||!name.trim()||!!selected?.archived_at} onClick={()=>void save()}>{busy?"Saving…":"Save board"}</Button>{selected&&<Button variant="outline" disabled={busy} onClick={()=>void archive()}>{selected.archived_at?"Restore board":"Archive board"}</Button>}</div>
+   <div className="flex flex-wrap gap-2"><Button disabled={busy||!name.trim()} onClick={()=>void save()}>{busy?"Saving…":"Save board"}</Button>{selected&&<Button variant="outline" disabled={busy||duplicateBoardName(selected.name,boards,selected.id)} onClick={()=>viewBoard(selected)}>View conversations</Button>}{selected&&<Button variant="outline" disabled={busy} onClick={()=>void archive()}>{selected.archived_at?"Restore board":"Archive board"}</Button>}</div>
   </main>
  </div>;
 }

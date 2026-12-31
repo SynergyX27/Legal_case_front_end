@@ -27,6 +27,7 @@ import { Route as AuthenticatedDocumentStudioRouteImport } from './routes/_authe
 import { Route as AuthenticatedDocumentsRouteImport } from './routes/_authenticated/documents'
 import { Route as AuthenticatedEmailRouteImport } from './routes/_authenticated/email'
 import { Route as AuthenticatedInvoicesRouteImport } from './routes/_authenticated/invoices'
+import { Route as AuthenticatedManageConnectRouteImport } from './routes/_authenticated/manage-connect'
 import { Route as AuthenticatedNotificationsRouteImport } from './routes/_authenticated/notifications'
 import { Route as AuthenticatedPermissionsRouteImport } from './routes/_authenticated/permissions'
 import { Route as AuthenticatedReportsRouteImport } from './routes/_authenticated/reports'
@@ -139,6 +140,12 @@ const AuthenticatedInvoicesRoute = AuthenticatedInvoicesRouteImport.update({
   path: '/invoices',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedManageConnectRoute =
+  AuthenticatedManageConnectRouteImport.update({
+    id: '/manage-connect',
+    path: '/manage-connect',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedNotificationsRoute =
   AuthenticatedNotificationsRouteImport.update({
     id: '/notifications',
@@ -254,6 +261,7 @@ export interface FileRoutesByFullPath {
   '/documents': typeof AuthenticatedDocumentsRoute
   '/email': typeof AuthenticatedEmailRoute
   '/invoices': typeof AuthenticatedInvoicesRoute
+  '/manage-connect': typeof AuthenticatedManageConnectRoute
   '/notifications': typeof AuthenticatedNotificationsRoute
   '/permissions': typeof AuthenticatedPermissionsRoute
   '/reports': typeof AuthenticatedReportsRoute
@@ -289,6 +297,7 @@ export interface FileRoutesByTo {
   '/documents': typeof AuthenticatedDocumentsRoute
   '/email': typeof AuthenticatedEmailRoute
   '/invoices': typeof AuthenticatedInvoicesRoute
+  '/manage-connect': typeof AuthenticatedManageConnectRoute
   '/notifications': typeof AuthenticatedNotificationsRoute
   '/permissions': typeof AuthenticatedPermissionsRoute
   '/reports': typeof AuthenticatedReportsRoute
@@ -328,6 +337,7 @@ export interface FileRoutesById {
   '/_authenticated/documents': typeof AuthenticatedDocumentsRoute
   '/_authenticated/email': typeof AuthenticatedEmailRoute
   '/_authenticated/invoices': typeof AuthenticatedInvoicesRoute
+  '/_authenticated/manage-connect': typeof AuthenticatedManageConnectRoute
   '/_authenticated/notifications': typeof AuthenticatedNotificationsRoute
   '/_authenticated/permissions': typeof AuthenticatedPermissionsRoute
   '/_authenticated/reports': typeof AuthenticatedReportsRoute
@@ -367,6 +377,7 @@ export interface FileRouteTypes {
     | '/documents'
     | '/email'
     | '/invoices'
+    | '/manage-connect'
     | '/notifications'
     | '/permissions'
     | '/reports'
@@ -402,6 +413,7 @@ export interface FileRouteTypes {
     | '/documents'
     | '/email'
     | '/invoices'
+    | '/manage-connect'
     | '/notifications'
     | '/permissions'
     | '/reports'
@@ -440,6 +452,7 @@ export interface FileRouteTypes {
     | '/_authenticated/documents'
     | '/_authenticated/email'
     | '/_authenticated/invoices'
+    | '/_authenticated/manage-connect'
     | '/_authenticated/notifications'
     | '/_authenticated/permissions'
     | '/_authenticated/reports'
@@ -598,6 +611,13 @@ declare module '@tanstack/react-router' {
       path: '/invoices'
       fullPath: '/invoices'
       preLoaderRoute: typeof AuthenticatedInvoicesRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/manage-connect': {
+      id: '/_authenticated/manage-connect'
+      path: '/manage-connect'
+      fullPath: '/manage-connect'
+      preLoaderRoute: typeof AuthenticatedManageConnectRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/notifications': {
@@ -769,6 +789,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedDocumentsRoute: typeof AuthenticatedDocumentsRoute
   AuthenticatedEmailRoute: typeof AuthenticatedEmailRoute
   AuthenticatedInvoicesRoute: typeof AuthenticatedInvoicesRoute
+  AuthenticatedManageConnectRoute: typeof AuthenticatedManageConnectRoute
   AuthenticatedNotificationsRoute: typeof AuthenticatedNotificationsRoute
   AuthenticatedPermissionsRoute: typeof AuthenticatedPermissionsRoute
   AuthenticatedReportsRoute: typeof AuthenticatedReportsRoute
@@ -795,6 +816,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedDocumentsRoute: AuthenticatedDocumentsRoute,
   AuthenticatedEmailRoute: AuthenticatedEmailRoute,
   AuthenticatedInvoicesRoute: AuthenticatedInvoicesRoute,
+  AuthenticatedManageConnectRoute: AuthenticatedManageConnectRoute,
   AuthenticatedNotificationsRoute: AuthenticatedNotificationsRoute,
   AuthenticatedPermissionsRoute: AuthenticatedPermissionsRoute,
   AuthenticatedReportsRoute: AuthenticatedReportsRoute,

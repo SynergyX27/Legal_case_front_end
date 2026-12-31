@@ -22,7 +22,7 @@ function AuthLayout() {
   useEffect(() => {
     if (ready && (!session || me?.status !== "Active")) nav({ to: "/" });
   }, [ready, session, me?.status, nav]);
-  useEffect(()=>{if(ready && me?.role === "crew" && section !== "task-board" && section !== "communications" && section !== "settings" && section !== "signing-requests") nav({to:"/task-board" as any});},[ready,me?.role,section,nav]);
+  useEffect(()=>{if(ready && me?.role === "crew" && section !== "task-board" && section !== "communications" && section !== "manage-connect" && section !== "settings" && section !== "signing-requests") nav({to:"/task-board" as any});},[ready,me?.role,section,nav]);
   if (!ready || !session || me?.status !== "Active") {
     return (
       <div className="grid min-h-dvh place-items-center bg-background px-6">

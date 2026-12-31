@@ -99,6 +99,13 @@ const navigation = [
     group: "Workspace",
   },
   {
+    to: "/manage-connect",
+    label: "Manage Connect",
+    icon: ShieldCheck,
+    key: "manage-connect",
+    group: "Workspace",
+  },
+  {
     to: "/workspaces",
     label: "Workspaces",
     icon: FolderOpen,

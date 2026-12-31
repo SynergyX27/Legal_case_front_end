@@ -1,0 +1,47 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { ConnectPanel } from "@/components/lf/connect-panel";
+import { api } from "@/lib/api";
+vi.mock("@/lib/store", () => ({ useMe: () => ({id:"owner",role:"owner"}) }));
+vi.mock("@/lib/api", () => ({api:vi.fn()}));
+const boardList = [
+  {id:"ga",name:"COX - GA",kind:"crew",direction:"two_way",member_count:2},
+  {id:"fl",name:"COX - FL",kind:"crew",direction:"two_way",member_count:2},
+];
+beforeEach(()=>{
+ vi.mocked(api).mockImplementation(async (path)=>{
+   if(path==="/connect/admin/boards")return boardList;
+   if(path.startsWith("/connect/threads?"))return {items:[
+     {id:"ga-thread",kind:"board",board_name:"COX - GA",participant_name:"Georgia crew"},
+     {id:"fl-thread",kind:"board",board_name:"COX - FL",participant_name:"Florida crew"},
+   ],hasMore:false,nextOffset:2};
+   if(path.endsWith("/messages"))return {messages:[],canSend:true,hasOlder:false};
+   if(path.endsWith("/members")||path.startsWith("/connect/admin/users"))return [];
+   throw Error("Unexpected API path: "+path);
+ });
+});
+afterEach(()=>{cleanup();vi.clearAllMocks();});
+it("selects a board before listing conversations, clears chat on switch, and preserves attachment controls",async()=>{
+ render(<ConnectPanel/>);
+ const chooser=await screen.findByLabelText("Choose a board or channel");
+ await waitFor(()=>expect(chooser).not.toBeDisabled());
+ expect(screen.queryByText("Georgia crew")).not.toBeInTheDocument();
+ fireEvent.change(chooser,{target:{value:"board:COX - GA"}});
+ fireEvent.click(await screen.findByRole("button",{name:/Georgia crew/}));
+ expect(await screen.findByRole("button",{name:"Capture photo"})).toBeInTheDocument();
+ expect(screen.getByLabelText("Attach files")).toBeInTheDocument();
+ expect(screen.queryByText("Florida crew")).not.toBeInTheDocument();
+ fireEvent.change(chooser,{target:{value:"board:COX - FL"}});
+ expect(await screen.findByText("Florida crew")).toBeInTheDocument();
+ expect(screen.queryByText("Georgia crew")).not.toBeInTheDocument();
+ expect(screen.queryByRole("button",{name:"Capture photo"})).not.toBeInTheDocument();
+});
+it("opens a board's conversations directly from the board management form",async()=>{
+ render(<ConnectPanel/>);
+ fireEvent.click(screen.getByRole("button",{name:"Communication boards"}));
+ fireEvent.click(await screen.findByRole("button",{name:/COX - GA/}));
+ await waitFor(()=>expect(screen.getByRole("button",{name:"View conversations"})).not.toBeDisabled());
+ fireEvent.click(screen.getByRole("button",{name:"View conversations"}));
+ expect(await screen.findByText("Georgia crew")).toBeInTheDocument();
+ expect(screen.queryByText("Florida crew")).not.toBeInTheDocument();
+});

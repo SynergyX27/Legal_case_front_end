@@ -410,7 +410,7 @@ export function FloatingMessenger() {
     navigate = useNavigate();
   const launcher = useRef<HTMLButtonElement>(null),
     windowRef = useRef<HTMLDivElement>(null);
-  const inboxPage = useRouterState({ select: (s) => s.location.pathname.replace(/\/$/,"") === "/communications" });
+  const inboxPage = useRouterState({ select: (s) => ["/communications","/manage-connect"].includes(s.location.pathname.replace(/\/$/,"")) });
   const restoreFocus = () => {
     (inboxPage ? document.getElementById("open-chat-popup") : launcher.current)?.focus({
       preventScroll: true,

@@ -1,7 +1,7 @@
 import {DocumentAutomation} from "./document-automation";
 import { readCanvasProject,type CanvasDraft } from "@/lib/pdf-canvas";
 import { useEffect,useState,useRef } from "react";
-import { ArrowLeft,ArrowRight,BriefcaseBusiness,CheckCircle2,Clock3,Download,FilePenLine,FileText,FolderOpen,Plus,RefreshCw,Search,Send,Upload,Users,FilePlus2, Bookmark, ShieldCheck, Trash2 } from "lucide-react";
+import { ArrowLeft,ArrowRight,BriefcaseBusiness,CheckCircle2,Clock3,Download,FilePenLine,FileText,FolderOpen,Plus,RefreshCw,Search,Send,Upload,Users,FilePlus2, Bookmark, ShieldCheck, Trash2, Layers3, BarChart3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog,DialogContent,DialogHeader,DialogTitle,DialogFooter } from "@/components/ui/dialog";
@@ -23,13 +23,14 @@ function statusColor(status:string){
 function Status({value,label}:{value:string;label?:string}){return <span className={"inline-flex rounded-full px-2.5 py-1 text-xs font-semibold capitalize "+statusColor(value)}>{label||value}</span>;}
 export function StudioWorkspaces(){
   const me=useMe(),allowed=can(me,"document_studio.manage");
-  const [automation,setAutomation]=useState(false);
+  const [section,setSection]=useState<"dashboard"|"workspaces"|"automation"|"agreements">(()=>new URLSearchParams(window.location.search).has("pdf")?"workspaces":"dashboard");
   const [workspaces,setWorkspaces]=useState<Workspace[]>([]),[selected,setSelected]=useState<string|null>(null),[detail,setDetail]=useState<StudioDetail|null>(null);
   const [revision,setRevision]=useState(0),[search,setSearch]=useState(""),[loading,setLoading]=useState(true),[error,setError]=useState(""),[notice,setNotice]=useState("");
   const [createOpen,setCreateOpen]=useState(false);
   const [name,setName]=useState("");
   const [busy,setBusy]=useState(false),[editor,setEditor]=useState<{file:File|null;key:number;design?:CanvasDraft}|null>(null);
   const upload=useRef<HTMLInputElement>(null);
+  const [pendingSigningFile,setPendingSigningFile]=useState<File|null>(null);
   const [showPolicy,setShowPolicy]=useState(false),[showArchived,setShowArchived]=useState(false),[editTemplate,setEditTemplate]=useState(false),[duplicate,setDuplicate]=useState(false);
   const [correct,setCorrect]=useState<{id:string;signer:StudioSigner}|null>(null),[conversation,setConversation]=useState<{id:string;signer:StudioSigner;readOnly:boolean}|null>(null);
   const [templates,setTemplates]=useState<StudioTemplate[]>([]),[activeTemplate,setActiveTemplate]=useState<StudioTemplateDetail|null>(null);
@@ -61,6 +62,11 @@ export function StudioWorkspaces(){
       finally{if(active)setLoading(false);}
     };void fetchData();return()=>{active=false;};
   },[selected,revision,allowed]);
+  useEffect(()=>{
+    if(section==="workspaces"&&pendingSigningFile&&selected&&detail?.workspace.id===selected){
+      setEditor({file:pendingSigningFile,key:Date.now()});setPendingSigningFile(null);setNotice("");
+    }
+  },[section,pendingSigningFile,selected,detail]);
   function openCreate(){
     setName("");setError("");setCreateOpen(true);
   }
@@ -84,28 +90,39 @@ export function StudioWorkspaces(){
     try{const res=await api<{sent?:boolean}>(studioBase+path,{method:"POST",body});setNotice(res.sent===false?"One or more selected delivery channels failed. Check the recipient’s status and provider logs before retrying.":done);setRevision(v=>v+1);}
     catch(e){setError(e instanceof Error?e.message:"Could not update request.");}finally{setBusy(false);}
   }
-  if(me?.role==="customer")return <DocumentAutomation/>;
-  if(automation)return <DocumentAutomation onBack={()=>setAutomation(false)} onSign={async(file)=>{const workspace=selected;if(!workspace){setAutomation(false);setNotice("Open a specific workspace, then upload the downloaded generated PDF to customize signing fields.");downloadFile(file);return;}const d=await api<StudioDetail>(workspacePath(workspace));setSelected(workspace);setDetail(d);setEditor({file,key:Date.now()});setAutomation(false);}}/>;
-  if(!allowed)return <div className="p-6">Ask the owner for Document Studio access.</div>;
+  const customer=me?.role==="customer";
+  if(!allowed&&!customer)return <div className="p-6">Ask the owner for Document Studio access.</div>;
+  if(section==="automation")return <DocumentAutomation onBack={()=>setSection("dashboard")} onSign={customer?undefined:async(file)=>{setPendingSigningFile(file);setSelected(null);setDetail(null);setSection("workspaces");setNotice("Choose or create a workspace to customize signing fields for the generated PDF.");}}/>;
+  if(section==="dashboard"||customer)return <main className="mx-auto max-w-7xl space-y-6 p-4 md:p-8">
+    <header className="flex flex-wrap items-end justify-between gap-4"><div><h1 className="text-3xl font-semibold tracking-tight">Document Studio</h1><p className="mt-1 text-sm text-muted-foreground">Choose a workspace or automate document preparation and delivery.</p></div></header>
+    {!customer&&<div className="grid grid-cols-1 gap-3 sm:grid-cols-3">{[{label:"Workspaces",value:workspaces.length,Icon:FolderOpen},{label:"Saved documents",value:workspaces.reduce((n,w)=>n+w.fileCount,0),Icon:FileText},{label:"Awaiting signatures",value:workspaces.reduce((n,w)=>n+w.pendingCount,0),Icon:Clock3}].map(({label,value,Icon})=><div key={label} className="flex items-center gap-4 rounded-xl border bg-card p-4"><span className="rounded-xl bg-primary/10 p-3 text-primary"><Icon size={22}/></span><div><p className="text-sm text-muted-foreground">{label}</p><p className="text-2xl font-semibold tabular-nums">{loading?"—":value}</p></div></div>)}</div>}
+    <div className="grid items-stretch gap-4 lg:grid-cols-2">
+      {!customer&&<section className="flex flex-col rounded-2xl border bg-card p-6 shadow-sm"><span className="mb-5 grid size-14 place-items-center rounded-2xl bg-primary/10 text-primary"><FolderOpen size={28}/></span><h2 className="text-xl font-semibold">Workspaces</h2><p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">Create and edit individual documents, organize files, prepare custom signing fields and manage agreements.</p><ul className="my-5 space-y-2 text-sm">{["PDF, Word, Excel and PowerPoint editors","Document storage and reusable signing templates","Individual agreements and signing history"].map(t=><li key={t} className="flex items-center gap-2"><CheckCircle2 size={16} className="shrink-0 text-primary"/>{t}</li>)}</ul><Button className="mt-auto w-full justify-between" onClick={()=>{setSection("workspaces");setSelected(null);setDetail(null);setNotice("");}}>Open workspaces <ArrowRight size={17}/></Button></section>}
+      <section className="flex flex-col rounded-2xl border bg-card p-6 shadow-sm"><span className="mb-5 grid size-14 place-items-center rounded-2xl bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300"><Layers3 size={28}/></span><h2 className="text-xl font-semibold">Document automation</h2><p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">Generate documents from reusable templates and case data, then review, email or request signatures in bulk.</p><ul className="my-5 space-y-2 text-sm">{["Templates, placeholders and collections","Single-case or bulk PDF generation","Batch approval, email and electronic signatures"].map(t=><li key={t} className="flex items-center gap-2"><CheckCircle2 size={16} className="shrink-0 text-violet-600"/>{t}</li>)}</ul><Button className="mt-auto w-full justify-between bg-violet-700 text-white hover:bg-violet-800" onClick={()=>setSection("automation")}>Open document automation <ArrowRight size={17}/></Button></section>
+    </div>
+    {!customer&&<button type="button" onClick={()=>setSection("agreements")} className="flex w-full items-center gap-4 rounded-xl border bg-card p-4 text-left transition-colors hover:border-primary"><span className="grid size-11 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"><BarChart3 size={22}/></span><span className="min-w-0 flex-1"><strong className="block">Agreement dashboard</strong><span className="block text-sm text-muted-foreground">Track signatures, completion rates, deadlines and export agreement reports.</span></span><ArrowRight size={18} className="shrink-0 text-muted-foreground"/></button>}
+    {!customer&&error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
+  </main>;
+  if(section==="agreements")return <main className="mx-auto max-w-7xl space-y-4 p-4 md:p-8"><Button variant="ghost" className="-ml-2" onClick={()=>{setSelected(null);setDetail(null);setPendingSigningFile(null);setNotice("");setSection("dashboard");}}><ArrowLeft size={16}/> Document Studio</Button><StudioDashboard onOpen={id=>{setDetail(null);setSelected(id);setNotice("");setSection("workspaces");}}/></main>;
   if(editor&&selected&&detail)return <StudioWorkspaceProvider id={selected}><DocumentStudio key={editor.key} initialFile={editor.file} initialDesign={editor.design} workspaceName={detail.workspace.name} onBack={()=>{setEditor(null);setRevision(v=>v+1);}}/></StudioWorkspaceProvider>;
   const filtered=workspaces.filter(w=>w.name.toLowerCase().includes(search.trim().toLowerCase()));
   const current=detail?.workspace;
   return <main className="mx-auto max-w-7xl space-y-6 p-4 md:p-8">
     <header className="flex flex-wrap items-start justify-between gap-4">
       <div>
-        {selected&&<Button variant="ghost" className="-ml-2 mb-2" onClick={()=>{setSelected(null);setDetail(null);setNotice("");}}><ArrowLeft size={16}/> All workspaces</Button>}
-        <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">{selected?current?.name||"Workspace":"Document Studio"}</h1>
+        <Button variant="ghost" className="-ml-2 mb-2" onClick={()=>{if(selected){setSelected(null);setDetail(null);setNotice("");}else {setPendingSigningFile(null);setSection("dashboard");}}}><ArrowLeft size={16}/> {selected?"All workspaces":"Document Studio"}</Button>
+        <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">{selected?current?.name||"Workspace":"Workspaces"}</h1>
         <p className="mt-1 text-sm text-muted-foreground">{selected?"Create and manage agreements in this workspace.":"Create, organize and send documents for signature."}</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" onClick={()=>setAutomation(true)}>Document automation</Button><Button variant="outline" onClick={()=>setRevision(v=>v+1)} disabled={loading}><RefreshCw size={16}/> Refresh</Button>
+        <Button variant="outline" onClick={()=>{setPendingSigningFile(null);setNotice("");setSection("agreements");}}><BarChart3 size={16}/> Agreement dashboard</Button><Button variant="outline" onClick={()=>setRevision(v=>v+1)} disabled={loading}><RefreshCw size={16}/> Refresh</Button>
         {selected?<>{me?.role==="owner"&&<Button variant="outline" onClick={()=>setShowPolicy(true)}>Access & retention</Button>}<Button variant="outline" disabled={busy||!current} onClick={()=>upload.current?.click()}><Upload size={16}/> Upload</Button><Button disabled={!current} onClick={()=>setEditor({file:null,key:Date.now()})}><FilePlus2 size={16}/> New document</Button></>:<Button onClick={()=>void openCreate()}><Plus size={17}/> New workspace</Button>}
       </div>
     </header>
     {error&&<div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
+    {pendingSigningFile&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-primary/5 p-3 text-sm"><span>Selected PDF: <strong>{pendingSigningFile.name}</strong> · Choose a workspace to open the signing editor.</span><Button size="sm" variant="outline" onClick={()=>{setPendingSigningFile(null);setNotice("");}}>Cancel</Button></div>}
     {notice&&<div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
     {!selected&&<>
-      <StudioDashboard onOpen={id=>{setDetail(null);setSelected(id);setNotice("");}}/>
       {new URLSearchParams(window.location.search).has("pdf")&&<div className="rounded-lg border bg-muted/40 p-3 text-sm">Choose or create a workspace, then select New document to open the company PDF inside it.</div>}
       <div className="grid gap-3 sm:grid-cols-3">
         {[{label:"Workspaces",value:workspaces.length,Icon:FolderOpen},{label:"Saved documents",value:workspaces.reduce((n,w)=>n+w.fileCount,0),Icon:FileText},{label:"Awaiting signatures",value:workspaces.reduce((n,w)=>n+w.pendingCount,0),Icon:Clock3}].map(({label,value,Icon})=><div key={label} className="flex items-center gap-4 rounded-xl border bg-card p-4"><div className="rounded-xl bg-primary/10 p-3 text-primary"><Icon size={22}/></div><div><p className="text-xs text-muted-foreground">{label}</p><p className="text-2xl font-semibold">{value}</p></div></div>)}

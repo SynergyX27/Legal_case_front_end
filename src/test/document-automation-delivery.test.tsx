@@ -88,6 +88,29 @@ describe("Automatic customer recipient and generation workflow",()=>{
   await waitFor(()=>expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(screen.getByRole("switch",{name:"Select i3.pdf"})).toHaveAttribute("aria-checked","true");
  });
+ it("renders a thousand document batch as a paginated table and selects every page",async()=>{
+  records=Array.from({length:1000},(_,idx)=>item("doc-"+(idx+1),"one@example.com"));
+  render(<DocumentAutomation/>);
+  await screen.findByRole("button",{name:"Use template"});
+  fireEvent.click(screen.getByRole("button",{name:"Generation history"}));
+  await screen.findByText("doc-1.pdf");
+  const table=screen.getByRole("table",{name:"Generated documents"});
+  expect(within(table).getAllByRole("row")).toHaveLength(26);
+  const master=screen.getByRole("switch",{name:"Select all documents in batch"});
+  fireEvent.click(master);
+  expect(screen.getByText("1000 selected")).toBeVisible();
+  fireEvent.change(screen.getByLabelText("Document page"),{target:{value:"39"}});
+  expect(screen.getByRole("switch",{name:"Select doc-1000.pdf"})).toHaveAttribute("aria-checked","true");
+  fireEvent.click(screen.getByRole("switch",{name:"Select all documents on this page"}));
+  expect(screen.getByText("975 selected")).toBeVisible();
+  expect(master).toHaveAttribute("aria-checked","false");
+  fireEvent.click(master);
+  expect(screen.getByText("1000 selected")).toBeVisible();
+  fireEvent.click(master);
+  expect(screen.getByText("0 selected")).toBeVisible();
+  fireEvent.change(screen.getByLabelText("Rows per page"),{target:{value:"50"}});
+  expect(within(table).getAllByRole("row")).toHaveLength(51);
+ });
  it("automatically fills case emails, permits editing, and generates with explicit per-case recipients",async()=>{
   render(<DocumentAutomation/>);
   fireEvent.click(await screen.findByRole("button",{name:"Use template"}));

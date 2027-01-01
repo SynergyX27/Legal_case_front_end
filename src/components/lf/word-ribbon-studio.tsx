@@ -1,7 +1,8 @@
 import type {AutomationTemplate} from "./document-automation";
 import { useSaveStudioDocument } from "./studio-workspace-context";
 import { wordToPdf, downloadPdf } from "@/lib/office-pdf";
-import { PenLine } from "lucide-react";
+import { PenLine, Braces } from "lucide-react";
+import { WordPlaceholderPicker, placeholderCodes, placeholderToken, type PlaceholderCatalog, type PlaceholderChoice } from "./word-placeholder-picker";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AlignLeft, AlignCenter, AlignRight, Bold, Italic, Underline, Strikethrough, List, ListOrdered,
@@ -26,9 +27,14 @@ function Tool({ label, children, action, active, disabled }: {
 function Group({ label, children }: { label: string; children: ReactNode }) {
   return <div className="word-ribbon-group"><div className="word-group-controls">{children}</div><span>{label}</span></div>;
 }
-export function WordRibbonStudio({ active, onPreparePdf,initialFile,automationTemplate,onAutomationSaved }: { active: boolean; onPreparePdf: (file:File, signature:boolean)=>void;initialFile?:File;automationTemplate?:AutomationTemplate;onAutomationSaved?:()=>void }) {
+export function WordRibbonStudio({ active, onPreparePdf,initialFile,automationTemplate,onAutomationSaved,placeholderCatalog }: { active: boolean; onPreparePdf: (file:File, signature:boolean)=>void;initialFile?:File;automationTemplate?:AutomationTemplate;onAutomationSaved?:()=>void;placeholderCatalog?:PlaceholderCatalog }) {
   const editor = useRef<HTMLDivElement>(null);
   const selection = useRef<Range | null>(null);
+  const placeholderRange = useRef<Range | null>(null);
+  const pendingPlaceholder = useRef<PlaceholderChoice | null>(null);
+  const [placeholderOpen,setPlaceholderOpen]=useState(false);
+  const [usedPlaceholderCodes,setUsedPlaceholderCodes]=useState<string[]>([]);
+  const [mappings,setMappings]=useState<Record<string,string>>(()=>({...automationTemplate?.mappings}));
   const docInput = useRef<HTMLInputElement>(null);
   const imageInput = useRef<HTMLInputElement>(null);
   const saveStudioDocument=useSaveStudioDocument();
@@ -78,7 +84,7 @@ export function WordRibbonStudio({ active, onPreparePdf,initialFile,automationTe
         if(child instanceof HTMLElement&&child.dataset["automationSignature"])blocks.push({type:"signature",signatureId:child.dataset["automationSignature"]});
         else{const wrapper=document.createElement("div");wrapper.append(child.cloneNode(true));blocks.push(...readWordBlocks(wrapper));}
       }
-      await api("/document-automation/templates"+(automationTemplate?"/"+automationTemplate.id:""),{method:automationTemplate?"PUT":"POST",body:{name,blocks,layout,mappings:automationTemplate?.mappings||{}}});
+      await api("/document-automation/templates"+(automationTemplate?"/"+automationTemplate.id:""),{method:automationTemplate?"PUT":"POST",body:{name,blocks,layout,mappings}});
       setStatus("Automation template saved.");onAutomationSaved?.();
     }catch(e){setStatus(e instanceof Error?e.message:"Unable to save template.");}finally{setBusy(false);}
   }
@@ -161,6 +167,26 @@ export function WordRibbonStudio({ active, onPreparePdf,initialFile,automationTe
     if (!restore()) return;
     document.execCommand(cmd, false, value); sync(); setStatus("");
     const sel = window.getSelection(); if (sel?.rangeCount) selection.current = sel.getRangeAt(0).cloneRange();
+  }
+  function openPlaceholderPicker(){
+    const sel=window.getSelection();
+    const root=editor.current;
+    const range=sel?.rangeCount?sel.getRangeAt(0):null;
+    placeholderRange.current=range&&root?.contains(range.commonAncestorContainer)?range.cloneRange():selection.current?.cloneRange()||null;
+    pendingPlaceholder.current=null;
+    setUsedPlaceholderCodes(placeholderCodes(root?.innerText||root?.textContent||""));
+    setPlaceholderOpen(true);
+  }
+  function insertPlaceholder(choice:PlaceholderChoice){
+    pendingPlaceholder.current=choice;setPlaceholderOpen(false);
+  }
+  function finishPlaceholderPicker(){
+    const choice=pendingPlaceholder.current;pendingPlaceholder.current=null;
+    selection.current=placeholderRange.current;placeholderRange.current=null;
+    if(!choice){restore();return;}
+    if(!restore())return;
+    command("insertText",placeholderToken(choice.code));
+    setMappings(previous=>({...previous,[choice.code]:choice.source}));
   }
   function styleText(style: Partial<CSSStyleDeclaration>) {
     const sel = restore(); if (!sel?.rangeCount) return;
@@ -315,7 +341,7 @@ export function WordRibbonStudio({ active, onPreparePdf,initialFile,automationTe
       <div className="word-quick-actions">
         {onAutomationSaved&&<select aria-label="Insert saved signature" className="word-tool" value="" onChange={e=>insertSavedSignature(e.target.value)}><option value="">Insert signature</option>{savedSignatures.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select>}
         <button type="button" className="studio-save-pdf" disabled={busy} onClick={()=>void saveAutomation()}><Save size={16}/> Save as automation template</button>
-        <button type="button" className="word-tool" onMouseDown={e=>e.preventDefault()} onClick={()=>{const code=window.prompt("Field code (e.g. znme, tscne, dtxc, plaintiff, address or a custom code)");if(code&&/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(code))command("insertText","(@"+code+")");}}>Insert data field</button>
+        <button type="button" className="word-tool" onMouseDown={e=>e.preventDefault()} onClick={openPlaceholderPicker}><Braces size={17}/> Insert placeholder</button>
         <button type="button" className="studio-save-pdf" disabled={busy} onClick={()=>void exportPdf(false)}><FileDown size={17}/> Save as PDF</button>
         <button type="button" className="studio-sign-field" disabled={busy} onClick={()=>void exportPdf(true)}><PenLine size={17}/> Signature field</button>
         {tool("Open Word file", <FolderOpen size={18}/>, () => docInput.current?.click())}
@@ -383,6 +409,7 @@ export function WordRibbonStudio({ active, onPreparePdf,initialFile,automationTe
         {tool("Print or save as PDF", <><Printer size={18}/> Print</>, () => setPrinting(true))}
       </div></Group>}
       {tab === "Insert" && <Group label="Insert"><div className="word-inline">
+        {tool("Insert placeholder", <><Braces size={18}/> Placeholder</>, openPlaceholderPicker)}
         {tool("Insert table", <><Table size={18}/> Table</>, () => openDialog("table"))}
         {tool("Insert image", <><ImagePlus size={18}/> Picture</>, () => imageInput.current?.click())}
         {tool("Insert link", <><LinkIcon size={18}/> Link</>, () => openDialog("link"))}
@@ -453,6 +480,7 @@ export function WordRibbonStudio({ active, onPreparePdf,initialFile,automationTe
         <button onClick={() => setDialog(null)}>Close</button>
       </div>
     </div>}
+    <WordPlaceholderPicker open={placeholderOpen} onOpenChange={setPlaceholderOpen} onInsert={insertPlaceholder} onClosed={finishPlaceholderPicker} catalog={placeholderCatalog} mappings={mappings} usedCodes={usedPlaceholderCodes}/>
     {printing && <WordPrint html={editor.current?.innerHTML ?? ""} layout={layout} onDone={() => setPrinting(false)}/>}
   </section>;
 }

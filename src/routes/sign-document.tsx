@@ -111,17 +111,17 @@ export function SigningPage() {
       window.setTimeout(()=>URL.revokeObjectURL(url),1000);
     } catch(e){setError(e instanceof Error?e.message:"Download failed.");}
   }
-  return <main className="min-h-dvh bg-slate-100 text-slate-900">
-    <header className="border-b bg-white px-4 py-4"><div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
-      <strong className="text-xl text-teal-800">relmm</strong><span className="text-sm text-slate-600">Secure document signing</span>
+  return <main className="min-h-dvh bg-background text-foreground">
+    <header className="border-b bg-card text-card-foreground px-4 py-4"><div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
+      <strong className="text-xl text-primary">relmm</strong><span className="text-sm text-muted-foreground">Secure document signing</span>
     </div></header>
     <div className="mx-auto max-w-6xl space-y-4 p-4">
-      {error&&<p role="alert" className="rounded-lg bg-red-50 p-3 text-red-800">{error}</p>}
+      {error&&<p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-destructive">{error}</p>}
       {!info&&!error&&<p>Loading document…</p>}
-      {info&&<><div className="rounded-xl border bg-white p-4">
+      {info&&<><div className="rounded-xl border bg-card text-card-foreground p-4">
         <h1 className="text-xl font-semibold">{info.title}</h1>
-        <p className="mt-1 text-sm text-slate-600">{complete?"All signatures are complete. You can download the signed PDF.":info.status==="waiting"?"Waiting for the earlier signer(s). You can review the document now, but cannot sign until your turn.":info.canView===false?"This signing request is "+(info.requestStatus||info.status)+".":info.status==="signed"?"Your signature is recorded. Waiting for the remaining signers.": "Review every page and complete your assigned signing fields."}</p>
-        {info.terminalReason&&<p className="mt-2 text-sm">Reason: {info.terminalReason}</p>}{info.position&&<p className="mt-1 text-sm text-slate-600">Signer {info.position} of {info.signerCount}</p>}
+        <p className="mt-1 text-sm text-muted-foreground">{complete?"All signatures are complete. You can download the signed PDF.":info.status==="waiting"?"Waiting for the earlier signer(s). You can review the document now, but cannot sign until your turn.":info.canView===false?"This signing request is "+(info.requestStatus||info.status)+".":info.status==="signed"?"Your signature is recorded. Waiting for the remaining signers.": "Review every page and complete your assigned signing fields."}</p>
+        {info.terminalReason&&<p className="mt-2 text-sm">Reason: {info.terminalReason}</p>}{info.position&&<p className="mt-1 text-sm text-muted-foreground">Signer {info.position} of {info.signerCount}</p>}
         {info.canView!==false&&info.pageCount>0&&<Button className="mt-3" variant={complete?"default":"outline"} onClick={()=>void download()}>{complete?"Download signed PDF":"Download review PDF"}</Button>}
         {info.canDownloadCertificate&&<Button className="mt-3 ml-2" variant="outline" onClick={()=>void download(true)}>Download certificate</Button>}
         {(info.status==="waiting"||info.status==="signed"&&!complete)&&<Button className="mt-3" variant="outline" onClick={()=>setRefresh(n=>n+1)}>Refresh status</Button>}
@@ -132,16 +132,16 @@ export function SigningPage() {
         <Button variant="outline" disabled={page>=info.pageCount} onClick={()=>setPage(p=>p+1)}>Next</Button>
       </div>
       <div className="mx-auto max-w-4xl">
-        <div className="relative bg-white shadow">
-          {!view&&<div className="p-8 text-center text-sm text-slate-600" role={renderError?"alert":"status"}>{renderError||"Rendering document page…"}{renderError&&<div className="mt-3"><Button variant="outline" onClick={()=>setRenderAttempt(n=>n+1)}>Retry page</Button></div>}</div>}
+        <div className="relative bg-card shadow">
+          {!view&&<div className="p-8 text-center text-sm text-muted-foreground" role={renderError?"alert":"status"}>{renderError||"Rendering document page…"}{renderError&&<div className="mt-3"><Button variant="outline" onClick={()=>setRenderAttempt(n=>n+1)}>Retry page</Button></div>}</div>}
           <canvas ref={canvas} className={"h-auto w-full "+(view?"block":"hidden")} aria-label={"Document page "+page}/>
           {canSign&&view&&info.fields.filter(f=>f.page===page-1).map((f,i)=>{
             const r=f.rect, [x1,y1,x2,y2]=view.convertToViewportRectangle([r.x,r.y,r.x+r.width,r.y+r.height]);
             const kind=f.kind||"signature";
             return <button key={f.name+":"+i} type="button" onClick={()=>kind==="signature"?setDialog(true):kind==="name"?nameInput.current?.focus():kind==="initials"?initialsInput.current?.focus():fieldRefs.current[f.name]?.focus()}
               disabled={kind==="date"} aria-label={kind==="signature"?"Sign field "+f.name:kind+" field "+f.name}
-              className="absolute flex items-center justify-center overflow-hidden border-2 border-teal-600 bg-teal-50/90 text-xs font-semibold text-teal-900"
-              style={{left:Math.min(x1,x2)/view.width*100+"%",top:Math.min(y1,y2)/view.height*100+"%",
+              className="absolute flex items-center justify-center overflow-hidden border-2 text-xs font-semibold"
+              style={{backgroundColor:"#eaf2fa",color:"#173653",borderColor:"#315d89",left:Math.min(x1,x2)/view.width*100+"%",top:Math.min(y1,y2)/view.height*100+"%",
                 width:Math.abs(x2-x1)/view.width*100+"%",height:Math.abs(y2-y1)/view.height*100+"%"}}>
               {kind==="date"?"Date signed (UTC)":kind==="name"?name||"Signer name":kind==="initials"?initials||"Enter initials":customField(kind)?(hasFieldValue(f.kind,f.rule,valueFor(f))?(Array.isArray(valueFor(f))?(valueFor(f) as string[]).join(", "):f.kind==="signerCheckbox"?"Yes":String(valueFor(f))):fieldDisplayName(f)):signature?<img src={signature} alt="Signature preview" className="max-h-full max-w-full"/>:typedSignature||"Click to sign"}
             </button>;
@@ -149,23 +149,23 @@ export function SigningPage() {
         </div>
       </div>
       </>}
-      {canSign&&<div className="mx-auto max-w-4xl space-y-3 rounded-xl border bg-white p-4">
+      {canSign&&<div className="mx-auto max-w-4xl space-y-3 rounded-xl border bg-card text-card-foreground p-4">
         <p className="text-sm">Your assigned signing fields will be filled when you finish. Date signed uses the server date (UTC).</p>
-        <Button variant="outline" onClick={nextField} disabled={!(!hasMark||!name.trim()||(needsInitials&&!initials.trim())||missing.length)}>Next required field</Button>
-        <Button variant="outline" disabled={!view || !!renderError} onClick={()=>setDialog(true)}>{hasMark?"Change signature":"Create signature"}</Button>
+        <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={nextField} disabled={!(!hasMark||!name.trim()||(needsInitials&&!initials.trim())||missing.length)}>Next required field</Button>
+        <Button variant="outline" disabled={!view || !!renderError} onClick={()=>setDialog(true)}>{hasMark?"Change signature":"Create signature"}</Button></div>
         <label className="grid gap-1 text-sm">Full name<Input ref={nameInput} value={name} maxLength={120} onChange={e=>setName(e.target.value)}/></label>
         {needsInitials&&<label className="grid gap-1 text-sm">Initials<Input ref={initialsInput} required maxLength={12} value={initials} onChange={e=>setInitials(e.target.value)} placeholder="e.g. JD"/></label>}
         {allCustom.map(f=><div key={f.name} className="space-y-1 rounded-md border p-3 text-sm"><label className="font-medium">{fieldDisplayName(f)} {f.rule?.required===false?"(optional)":"*"}</label>
           {multiCheckbox(f.kind,f.rule)?<div className="space-y-2">{f.rule?.options?.map((o,i)=><label key={o} className="flex gap-2 items-center"><input ref={i===0?el=>{fieldRefs.current[f.name]=el;}:undefined} type="checkbox" checked={Array.isArray(valueFor(f))&&(valueFor(f) as string[]).includes(o)} onChange={e=>{const prior=Array.isArray(valueFor(f))?valueFor(f) as string[]:[];setValues(v=>({...v,[f.name]:e.target.checked?[...prior,o]:prior.filter(v=>v!==o)}));}}/>{o}</label>)}</div>:f.kind==="signerCheckbox"?<label className="flex gap-2 items-center"><input ref={el=>{fieldRefs.current[f.name]=el;}} type="checkbox" checked={valueFor(f)===true} onChange={e=>setValues(v=>({...v,[f.name]:e.target.checked}))}/> {f.rule?.label||"Confirm"}</label>:
-          f.kind==="dropdown"?<select ref={el=>{fieldRefs.current[f.name]=el;}} aria-label={fieldDisplayName(f)} className="block w-full rounded-md border p-2" value={String(valueFor(f))} onChange={e=>setValues(v=>({...v,[f.name]:e.target.value}))}><option value="">Choose</option>{f.rule?.options?.map(o=><option key={o}>{o}</option>)}</select>:
+          f.kind==="dropdown"?<select ref={el=>{fieldRefs.current[f.name]=el;}} aria-label={fieldDisplayName(f)} className="block w-full rounded-md border bg-background text-foreground p-2" value={String(valueFor(f))} onChange={e=>setValues(v=>({...v,[f.name]:e.target.value}))}><option value="">Choose</option>{f.rule?.options?.map(o=><option key={o}>{o}</option>)}</select>:
           f.kind==="radio"?<div>{f.rule?.options?.map((o,i)=><label key={o} className="flex gap-2 py-1"><input ref={i===0?el=>{fieldRefs.current[f.name]=el;}:undefined} name={f.name} type="radio" checked={valueFor(f)===o} onChange={()=>setValues(v=>({...v,[f.name]:o}))}/>{o}</label>)}{f.rule?.required===false&&<Button variant="ghost" size="sm" onClick={()=>setValues(v=>({...v,[f.name]:""}))}>Clear choice</Button>}</div>:
           <Input aria-label={fieldDisplayName(f)} ref={el=>{fieldRefs.current[f.name]=el;}} value={String(valueFor(f))} readOnly={f.prefill!==undefined} maxLength={300} onChange={e=>setValues(v=>({...v,[f.name]:e.target.value}))}/>}
         </div>)}
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>
           I have reviewed this document and consent to sign it electronically.</label>
-        <div className="flex flex-wrap gap-2"><Button disabled={!view||!!renderError||!hasMark||name.trim().length<2||(needsInitials&&!initials.trim())||!consent||busy||!!missing.length} onClick={()=>void finish()}>{busy?"Finishing…":"Finish signing"}</Button>{access?.multi&&<><Button variant="outline" disabled={busy} onClick={()=>void saveProgress()}>Save progress</Button><Button variant="outline" disabled={busy} onClick={()=>void decline()}>Decline to sign</Button></>}</div>{draftNotice&&<p role="status" className="text-sm text-emerald-700">{draftNotice}</p>}
+        <div className="flex flex-wrap gap-2"><Button disabled={!view||!!renderError||!hasMark||name.trim().length<2||(needsInitials&&!initials.trim())||!consent||busy||!!missing.length} onClick={()=>void finish()}>{busy?"Finishing…":"Finish signing"}</Button>{access?.multi&&<><Button variant="outline" disabled={busy} onClick={()=>void saveProgress()}>Save progress</Button><Button variant="outline" disabled={busy} onClick={()=>void decline()}>Decline to sign</Button></>}</div>{draftNotice&&<p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{draftNotice}</p>}
       </div>}
-      {access?.multi&&info.canView!==false&&<section className="mx-auto max-w-4xl rounded-xl border bg-white p-4"><Button variant="outline" onClick={()=>setCommentsOpen(v=>!v)}>{commentsOpen?"Hide questions":"Ask a question"}</Button>{commentsOpen&&<div className="mt-3"><StudioComments load={loadComments} post={postComment} readOnly={info.requestStatus!=="pending"}/></div>}</section>}
+      {access?.multi&&info.canView!==false&&<section className="mx-auto max-w-4xl rounded-xl border bg-card text-card-foreground p-4"><Button variant="outline" onClick={()=>setCommentsOpen(v=>!v)}>{commentsOpen?"Hide questions":"Ask a question"}</Button>{commentsOpen&&<div className="mt-3"><StudioComments load={loadComments} post={postComment} readOnly={info.requestStatus!=="pending"}/></div>}</section>}
       </>}
     </div>
     <PdfSignatureDialog open={dialog} onClose={()=>setDialog(false)} onApply={image=>{setSignature(image);setTypedSignature("");setDialog(false);}}/>

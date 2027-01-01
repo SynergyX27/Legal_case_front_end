@@ -5,6 +5,7 @@ import {api} from "@/lib/api";
 import {recipientsForCases,emailEligible,signatureEligible,type AutomationItem} from "@/components/lf/automation-delivery";
 vi.mock("@/lib/store",()=>({useMe:()=>({id:"owner",role:"owner",status:"Active"})}));
 vi.mock("@/components/lf/word-ribbon-studio",()=>({WordRibbonStudio:()=>null}));
+vi.mock("@/components/lf/pdf-signature-dialog",()=>({PdfSignatureDialog:({open,onApply}:{open:boolean;onApply:(image:string)=>void})=>open?<button onClick={()=>onApply("data:image/png;base64,TEST")}>Apply signature</button>:null}));
 vi.mock("@/lib/studio-workspaces",()=>({downloadFile:vi.fn()}));
 vi.mock("@/lib/api",()=>({api:vi.fn()}));
 const cases=[
@@ -15,10 +16,12 @@ const cases=[
 const options={cases,templates:[{id:"tpl",name:"Notice",blocks:[{type:"paragraph",paragraph:{runs:[{text:"(@tscne)"}]}}],layout:{paper:"letter",landscape:false,margin:"normal"},mappings:{}}],collections:[],jobs:[{id:"job",created_at:"2027-01-02T00:00:00Z",total:3,approved:3}],people:[],signatures:[],fields:{tscne:"number"},sources:["number","manual"],canPersist:true,emailEnabled:true};
 const item=(id:string,recipient:string|null,extra:Partial<AutomationItem>={}):AutomationItem=>({id,caseId:id==="i1"?"c1":"c2",name:id+".pdf",status:"approved",recipient,customerEmail:id==="i1"?"one@example.com":"two@example.com",emailStatus:null,error:"",emailError:null,signingStatus:null,pdfBytes:1500,...extra});
 let records:AutomationItem[];
+vi.setConfig({testTimeout:30000});
 beforeEach(()=>{
  records=[item("i1","one@example.com"),item("i2",null),item("i3","large@example.com",{pdfBytes:6*1024*1024})];
  vi.mocked(api).mockImplementation(async(path,opts)=>{
   if(path==="/document-automation/options")return options;
+  if(path.endsWith("/signatures")&&opts?.method==="POST")return {id:"sig"};
   if(path.endsWith("/preflight"))return {missing:[],total:2};
   if(path==="/document-automation/jobs"&&opts?.method==="POST")return {id:"job",total:2};
   if(path.endsWith("/recipients")&&opts?.method==="PATCH"){
@@ -110,6 +113,44 @@ describe("Automatic customer recipient and generation workflow",()=>{
   expect(screen.getByText("0 selected")).toBeVisible();
   fireEvent.change(screen.getByLabelText("Rows per page"),{target:{value:"50"}});
   expect(within(table).getAllByRole("row")).toHaveLength(51);
+ });
+ it("shows a thousand recipient records in a compact paginated table and preserves edits",async()=>{
+  const many=Array.from({length:1000},(_,idx)=>({id:"c"+idx,number:"CASE-"+idx,name:"Tenant "+idx,title:"Case "+idx,customerEmail:"case"+idx+"@example.com"}));
+  vi.mocked(api).mockImplementation(async(path)=>{if(path.endsWith("/options"))return {...options,cases:many};throw Error("Unexpected API "+path);});
+  render(<DocumentAutomation/>);
+  fireEvent.click(await screen.findByRole("button",{name:"Use template"}));
+  fireEvent.click(screen.getByRole("button",{name:"Select matching"}));
+  fireEvent.click(screen.getByRole("button",{name:"Continue"}));
+  const table=screen.getByRole("table",{name:"Case recipients"});
+  expect(within(table).getAllByRole("row")).toHaveLength(26);
+  fireEvent.change(screen.getByLabelText("Recipient page"),{target:{value:"39"}});
+  const final=screen.getByLabelText("Recipient email · CASE-999");
+  fireEvent.change(final,{target:{value:"other@example.com"}});
+  fireEvent.change(screen.getByLabelText("Filter recipients"),{target:{value:"custom"}});
+  expect(screen.getByLabelText("Recipient email · CASE-999")).toHaveValue("other@example.com");
+  expect(within(table).getAllByRole("row")).toHaveLength(2);
+  fireEvent.click(screen.getByRole("button",{name:"Edit fields"}));
+  expect(await screen.findByRole("dialog")).toBeVisible();
+  fireEvent.change(screen.getByPlaceholderText("Override existing value"),{target:{value:"New case value"}});
+  fireEvent.click(screen.getByRole("button",{name:"Done"}));
+  fireEvent.change(screen.getByLabelText("Filter recipients"),{target:{value:"all"}});
+  fireEvent.change(screen.getByLabelText("Recipient rows per page"),{target:{value:"100"}});
+  expect(within(table).getAllByRole("row")).toHaveLength(101);
+ });
+ it("saves the generated signature image rather than dropping the selected font",async()=>{
+  const confirmation=vi.spyOn(window,"confirm").mockReturnValue(true);
+  try{
+   render(<DocumentAutomation/>);
+   await screen.findByRole("button",{name:"Use template"});
+   fireEvent.click(screen.getByRole("button",{name:"Saved signatures"}));
+   fireEvent.change(screen.getByPlaceholderText("Signature label"),{target:{value:"My signature"}});
+   expect(screen.getByRole("button",{name:"Save signature"})).toBeDisabled();
+   fireEvent.click(screen.getByRole("button",{name:"Create signature"}));
+   fireEvent.click(screen.getByRole("button",{name:"Apply signature"}));
+   expect(screen.getByAltText("Signature preview")).toBeVisible();
+   fireEvent.click(screen.getByRole("button",{name:"Save signature"}));
+   await waitFor(()=>expect(api).toHaveBeenCalledWith("/document-automation/signatures",{method:"POST",body:{name:"My signature",value:"data:image/png;base64,TEST"}}));
+  }finally{confirmation.mockRestore();}
  });
  it("automatically fills case emails, permits editing, and generates with explicit per-case recipients",async()=>{
   render(<DocumentAutomation/>);

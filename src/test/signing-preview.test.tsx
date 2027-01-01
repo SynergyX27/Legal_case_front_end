@@ -84,3 +84,14 @@ it("allows multiple checkbox selections and preserves dropdown and radio choices
  fireEvent.click(screen.getByRole("button",{name:"Finish signing"}));
  await waitFor(()=>expect(signingFetch).toHaveBeenCalledWith(expect.anything(),"/complete",expect.objectContaining({values:{Extras:["Windows","Floors"],Service:"Premium",Plan:"Weekly"}})));
 });
+
+it("uses theme-aware signing panels in dark mode while retaining the PDF canvas",async()=>{
+ document.documentElement.classList.add("dark");
+ try{
+  render(<SigningPage/>);await waitFor(()=>expect(renderPage).toHaveBeenCalledTimes(1));await act(async()=>complete());
+  const panel=screen.getByText(/Your assigned signing fields/).parentElement;
+  expect(panel).toHaveClass("bg-card","text-card-foreground");
+  expect(screen.getByRole("main")).toHaveClass("bg-background","text-foreground");
+  expect(screen.getByRole("button",{name:"Sign field Second"})).toHaveStyle({backgroundColor:"#eaf2fa",color:"#173653"});
+ }finally{document.documentElement.classList.remove("dark");}
+});

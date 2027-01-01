@@ -34,3 +34,9 @@ In **Generation history**, select a previous batch, filter by review or delivery
 - Generation History uses a full-width paginated table with 25, 50 or 100 rows per page, page jump, batch selector, search and filters. Only the current page renders document rows; metadata still comes from the existing authorized batch API.
 - The master switch immediately above the table selects all generated documents in the batch across pages and filters. The header switch selects only the current page. Individual row switches, selected count, quick selection and clear selection remain available. Failed or still-generating documents cannot be selected.
 - PDF preview opens in a dialog. Per-document options are grouped in an actions menu. Review, PDF delivery and electronic signatures retain their distinct statuses and existing eligibility and confirmation rules. No backend changes or migrations required.
+
+## Recipient table and signature appearance
+- Recipient review renders 25, 50 or 100 cases per page with direct page navigation, email-status filters, search, inline recipient edits and a per-case document-fields dialog. Missing-field preflight checks still filter cases requiring attention; manual entries and original case-update permission remain intact.
+- Document Automation and Dashboard use RELMM theme colors rather than violet accents.
+- Public signing panels, input controls and alerts use theme-aware colors in light/dark mode; PDF paper and signature drawing area remain light for legible ink.
+- Saved signatures reuse the PDF signature creator: type with five font options (Classic, Modern, Bold script, Elegant serif, Formal italic), draw with pointer/touch, or upload PNG/JPEG. The selected mark is stored through the existing image API, preserving the actual font or drawing when inserted into a generated PDF. Legacy signatures and grants are unchanged.

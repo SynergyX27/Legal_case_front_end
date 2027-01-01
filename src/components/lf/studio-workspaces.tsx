@@ -1,3 +1,4 @@
+import {DocumentAutomation} from "./document-automation";
 import { readCanvasProject,type CanvasDraft } from "@/lib/pdf-canvas";
 import { useEffect,useState,useRef } from "react";
 import { ArrowLeft,ArrowRight,BriefcaseBusiness,CheckCircle2,Clock3,Download,FilePenLine,FileText,FolderOpen,Plus,RefreshCw,Search,Send,Upload,Users,FilePlus2, Bookmark, ShieldCheck, Trash2 } from "lucide-react";
@@ -22,6 +23,7 @@ function statusColor(status:string){
 function Status({value,label}:{value:string;label?:string}){return <span className={"inline-flex rounded-full px-2.5 py-1 text-xs font-semibold capitalize "+statusColor(value)}>{label||value}</span>;}
 export function StudioWorkspaces(){
   const me=useMe(),allowed=can(me,"document_studio.manage");
+  const [automation,setAutomation]=useState(false);
   const [workspaces,setWorkspaces]=useState<Workspace[]>([]),[selected,setSelected]=useState<string|null>(null),[detail,setDetail]=useState<StudioDetail|null>(null);
   const [revision,setRevision]=useState(0),[search,setSearch]=useState(""),[loading,setLoading]=useState(true),[error,setError]=useState(""),[notice,setNotice]=useState("");
   const [createOpen,setCreateOpen]=useState(false);
@@ -82,6 +84,8 @@ export function StudioWorkspaces(){
     try{const res=await api<{sent?:boolean}>(studioBase+path,{method:"POST",body});setNotice(res.sent===false?"One or more selected delivery channels failed. Check the recipient’s status and provider logs before retrying.":done);setRevision(v=>v+1);}
     catch(e){setError(e instanceof Error?e.message:"Could not update request.");}finally{setBusy(false);}
   }
+  if(me?.role==="customer")return <DocumentAutomation/>;
+  if(automation)return <DocumentAutomation onBack={()=>setAutomation(false)} onSign={async(file)=>{const workspace=selected;if(!workspace){setAutomation(false);setNotice("Open a specific workspace, then upload the downloaded generated PDF to customize signing fields.");downloadFile(file);return;}const d=await api<StudioDetail>(workspacePath(workspace));setSelected(workspace);setDetail(d);setEditor({file,key:Date.now()});setAutomation(false);}}/>;
   if(!allowed)return <div className="p-6">Ask the owner for Document Studio access.</div>;
   if(editor&&selected&&detail)return <StudioWorkspaceProvider id={selected}><DocumentStudio key={editor.key} initialFile={editor.file} initialDesign={editor.design} workspaceName={detail.workspace.name} onBack={()=>{setEditor(null);setRevision(v=>v+1);}}/></StudioWorkspaceProvider>;
   const filtered=workspaces.filter(w=>w.name.toLowerCase().includes(search.trim().toLowerCase()));
@@ -94,7 +98,7 @@ export function StudioWorkspaces(){
         <p className="mt-1 text-sm text-muted-foreground">{selected?"Create and manage agreements in this workspace.":"Create, organize and send documents for signature."}</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" onClick={()=>setRevision(v=>v+1)} disabled={loading}><RefreshCw size={16}/> Refresh</Button>
+        <Button variant="outline" onClick={()=>setAutomation(true)}>Document automation</Button><Button variant="outline" onClick={()=>setRevision(v=>v+1)} disabled={loading}><RefreshCw size={16}/> Refresh</Button>
         {selected?<>{me?.role==="owner"&&<Button variant="outline" onClick={()=>setShowPolicy(true)}>Access & retention</Button>}<Button variant="outline" disabled={busy||!current} onClick={()=>upload.current?.click()}><Upload size={16}/> Upload</Button><Button disabled={!current} onClick={()=>setEditor({file:null,key:Date.now()})}><FilePlus2 size={16}/> New document</Button></>:<Button onClick={()=>void openCreate()}><Plus size={17}/> New workspace</Button>}
       </div>
     </header>

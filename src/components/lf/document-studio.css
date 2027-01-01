@@ -311,3 +311,7 @@ details.studio-tool-section > :not(summary) { margin-top: 10px; }
 .studio-save-pdf:hover { background:#ffe590 !important; }
 .studio-sign-field { border:1px solid currentColor; }
 .studio-save-pdf:disabled, .studio-sign-field:disabled { opacity:.55; cursor:not-allowed; }
+
+@font-face{font-family:"RELMM Signature";src:url("/fonts/Z003-MediumItalic.otf") format("opentype");font-display:swap;}
+
+.word-automation-signature{border:1px dashed #9ca3af;background:#f3f4f6;color:#1f2937;padding:12px;margin:6px 0;font-style:italic;font-family:"RELMM Signature",cursive;font-size:20px;}

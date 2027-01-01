@@ -302,7 +302,7 @@ export function FileManager({
     setDestination(collections.find(c=>!c.studio_agreements)?.id || "");
   }
   const current = collections.find((c) => c.id === collection);
-  const editableFiles = files.filter(f=>!f.studioAgreement);
+  const editableFiles = files.filter(f=>!f.studioAgreement&&!f.automationDocument);
   return (
     <div className={`fm-page space-y-5 ${initialCase ? "is-embedded" : ""}`}>
       <div className="fm-heading flex flex-wrap items-center justify-between gap-3">
@@ -714,7 +714,7 @@ export function FileManager({
               </button>
               <div className="fm-compact-details space-y-2 p-3">
                 <div className="flex items-start gap-2">
-                  {internal && !f.studioAgreement && (
+                  {internal && !f.studioAgreement&&!f.automationDocument && (
                     <Switch
                       className="fm-file-select"
                       disabled={busy}
@@ -740,7 +740,7 @@ export function FileManager({
                   <p
                     className={`text-xs ${f.approval === "approved" ? "text-emerald-600" : "text-amber-600"}`}
                   >
-                    {f.studioAgreement?"Signed agreement · read-only":f.approval === "pending" ? "Pending office review" : f.approval}
+                    {f.automationDocument?"Generated document · read-only":f.studioAgreement?"Signed agreement · read-only":f.approval === "pending" ? "Pending office review" : f.approval}
                   </p>
                 )}
                 <div className="flex flex-wrap gap-1">
@@ -753,7 +753,7 @@ export function FileManager({
                       Download
                     </a>
                   </Button>
-                  {internal && !f.studioAgreement && (
+                  {internal && !f.studioAgreement&&!f.automationDocument && (
                     <Button variant="ghost" size="sm" onClick={() => edit("rename", f)}>
                       Manage
                     </Button>

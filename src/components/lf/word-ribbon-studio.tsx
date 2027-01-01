@@ -1,3 +1,4 @@
+import type {AutomationTemplate} from "./document-automation";
 import { useSaveStudioDocument } from "./studio-workspace-context";
 import { wordToPdf, downloadPdf } from "@/lib/office-pdf";
 import { PenLine } from "lucide-react";
@@ -25,15 +26,15 @@ function Tool({ label, children, action, active, disabled }: {
 function Group({ label, children }: { label: string; children: ReactNode }) {
   return <div className="word-ribbon-group"><div className="word-group-controls">{children}</div><span>{label}</span></div>;
 }
-export function WordRibbonStudio({ active, onPreparePdf,initialFile }: { active: boolean; onPreparePdf: (file:File, signature:boolean)=>void;initialFile?:File }) {
+export function WordRibbonStudio({ active, onPreparePdf,initialFile,automationTemplate,onAutomationSaved }: { active: boolean; onPreparePdf: (file:File, signature:boolean)=>void;initialFile?:File;automationTemplate?:AutomationTemplate;onAutomationSaved?:()=>void }) {
   const editor = useRef<HTMLDivElement>(null);
   const selection = useRef<Range | null>(null);
   const docInput = useRef<HTMLInputElement>(null);
   const imageInput = useRef<HTMLInputElement>(null);
   const saveStudioDocument=useSaveStudioDocument();
   const [tab, setTab] = useState<Tab>("Home");
-  const [name, setName] = useState("Crew service agreement");
-  const [layout, setLayout] = useState<WordLayout>(defaultWordLayout);
+  const [name, setName] = useState(automationTemplate?.name|| (onAutomationSaved?"Untitled template":"Crew service agreement"));
+  const [layout, setLayout] = useState<WordLayout>(automationTemplate?.layout||defaultWordLayout);
   const [zoom, setZoom] = useState(100);
   const [dark, setDark] = useState(true);
   const [navigation, setNavigation] = useState(false);
@@ -56,6 +57,31 @@ export function WordRibbonStudio({ active, onPreparePdf,initialFile }: { active:
   const [stats, setStats] = useState({ words: 0, chars: 0, headings: [] as { text: string; level: number }[] });
   const [printing, setPrinting] = useState(false);
 
+  const [savedSignatures,setSavedSignatures]=useState<{id:string;name:string}[]>([]);
+  useEffect(()=>{if(onAutomationSaved)void api<{signatures:{id:string;name:string}[]}>("/document-automation/signatures").then(r=>setSavedSignatures(r.signatures)).catch(()=>{});},[!!onAutomationSaved]);
+  function signatureMarker(id:string,label:string){
+    const div=document.createElement("div");div.dataset["automationSignature"]=id;div.contentEditable="false";div.className="word-automation-signature";div.textContent="Signature: "+label;return div;
+  }
+  function insertSavedSignature(id:string){
+    const root=editor.current;if(!root)return;const sig=savedSignatures.find(s=>s.id===id);if(!sig)return;
+    const sel=restore();let node:Node|null=sel?.anchorNode||null;
+    while(node&&node.parentNode!==root&&node!==root)node=node.parentNode;
+    const marker=signatureMarker(id,sig.name);if(node&&node.parentNode===root)root.insertBefore(marker,node.nextSibling);else root.append(marker);
+    const next=document.createElement("p");next.append(document.createElement("br"));marker.after(next);
+    const r=document.createRange();r.selectNodeContents(next);r.collapse(true);sel?.removeAllRanges();sel?.addRange(r);selection.current=r;sync();
+  }
+  async function saveAutomation(){
+    if(!editor.current||busy)return;setBusy(true);setStatus("");
+    try{
+      const blocks:AutomationTemplate["blocks"]=[];
+      for(const child of editor.current.childNodes){
+        if(child instanceof HTMLElement&&child.dataset["automationSignature"])blocks.push({type:"signature",signatureId:child.dataset["automationSignature"]});
+        else{const wrapper=document.createElement("div");wrapper.append(child.cloneNode(true));blocks.push(...readWordBlocks(wrapper));}
+      }
+      await api("/document-automation/templates"+(automationTemplate?"/"+automationTemplate.id:""),{method:automationTemplate?"PUT":"POST",body:{name,blocks,layout,mappings:automationTemplate?.mappings||{}}});
+      setStatus("Automation template saved.");onAutomationSaved?.();
+    }catch(e){setStatus(e instanceof Error?e.message:"Unable to save template.");}finally{setBusy(false);}
+  }
   async function exportPdf(signature:boolean) {
     if (!editor.current || busy) return;
     if (!name.trim()) { setStatus("Enter a file name first."); return; }
@@ -78,6 +104,17 @@ export function WordRibbonStudio({ active, onPreparePdf,initialFile }: { active:
   }
   useEffect(() => {
     if (!editor.current) return;
+    if(revision===0&&automationTemplate){
+      const el=editor.current;el.replaceChildren();
+      const para=(p:import("@/lib/studio-rich-text").StudioParagraph)=>{
+        const node=document.createElement(p.heading?"h"+p.heading:"p");node.style.textAlign=p.alignment||"left";
+        if(p.indent)node.style.marginLeft=p.indent*16+"px";
+        for(const r of p.runs){const span=document.createElement("span");span.textContent=r.text;span.style.whiteSpace="pre-wrap";if(r.bold)span.style.fontWeight="bold";if(r.italic)span.style.fontStyle="italic";if(r.underline||r.strike)span.style.textDecoration=[r.underline?"underline":"",r.strike?"line-through":""].join(" ");if(r.font)span.style.fontFamily=r.font;if(r.size)span.style.fontSize=r.size+"pt";if(r.color)span.style.color="#"+r.color;if(r.highlight)span.style.backgroundColor="#"+r.highlight;node.append(span);}if(!node.childNodes.length)node.append(document.createElement("br"));return node;
+      };
+      for(const b of automationTemplate.blocks){if(b.type==="paragraph")el.append(para(b.paragraph));else if(b.type==="table"){const table=document.createElement("table");for(const row of b.rows){const tr=table.insertRow();for(const cell of row){const td=tr.insertCell();cell.forEach(p=>td.append(para(p)));}}el.append(table);}else if(b.type==="image"){const img=document.createElement("img");img.src=b.data;img.width=b.width;img.height=b.height;el.append(img);}else if(b.type==="break"){const div=document.createElement("div");div.setAttribute("data-word-page-break","");el.append(div);}else if(b.type==="signature"){el.append(signatureMarker(b.signatureId,"Saved authorized signature"));}}
+      selection.current=null;sync();return;
+    }
+    if(revision===0&&onAutomationSaved){editor.current.innerHTML="<p><br></p>";sync();return;}
     const h = document.createElement("h1"); h.textContent = "Crew service agreement";
     editor.current.replaceChildren(h);
     for (const line of sampleWord.split("\n")) {
@@ -276,6 +313,9 @@ export function WordRibbonStudio({ active, onPreparePdf,initialFile }: { active:
       <input aria-label="Word file name" value={name} maxLength={100} onChange={e => setName(e.target.value)}/>
       <span className="word-extension">.docx</span>
       <div className="word-quick-actions">
+        {onAutomationSaved&&<select aria-label="Insert saved signature" className="word-tool" value="" onChange={e=>insertSavedSignature(e.target.value)}><option value="">Insert signature</option>{savedSignatures.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select>}
+        <button type="button" className="studio-save-pdf" disabled={busy} onClick={()=>void saveAutomation()}><Save size={16}/> Save as automation template</button>
+        <button type="button" className="word-tool" onMouseDown={e=>e.preventDefault()} onClick={()=>{const code=window.prompt("Field code (e.g. znme, tscne, dtxc, plaintiff, address or a custom code)");if(code&&/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(code))command("insertText","(@"+code+")");}}>Insert data field</button>
         <button type="button" className="studio-save-pdf" disabled={busy} onClick={()=>void exportPdf(false)}><FileDown size={17}/> Save as PDF</button>
         <button type="button" className="studio-sign-field" disabled={busy} onClick={()=>void exportPdf(true)}><PenLine size={17}/> Signature field</button>
         {tool("Open Word file", <FolderOpen size={18}/>, () => docInput.current?.click())}

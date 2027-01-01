@@ -52,6 +52,7 @@ export interface Client {
 }
 export interface Attachment {
   studioAgreement?: boolean;
+  automationDocument?: boolean;
   companyFolderId?: string;
   mime?: string;
   bytes?: number;

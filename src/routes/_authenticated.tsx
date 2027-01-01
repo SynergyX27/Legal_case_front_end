@@ -37,7 +37,7 @@ function AuthLayout() {
       </div>
     );
   }
-  const content = (section === "signing-requests" ? true : section === "document-studio" ? can(me, "document_studio.manage") : section === "availability-requests" ? ["owner","manager"].includes(me.role) : section === "security" ? (me.role === "manager" || me.role === "owner" && (!me.roleProfile || me.roleProfile === "super_admin")) : me.role==="crew" && section==="settings" || canAccess(me, section === "ai-insights" ? "ai" : section === "crew-performance" ? "task-board" : section)) ? (
+  const content = (section === "signing-requests" ? true : section === "document-studio" ? (me?.role==="customer" || can(me, "document_studio.manage")) : section === "availability-requests" ? ["owner","manager"].includes(me.role) : section === "security" ? (me.role === "manager" || me.role === "owner" && (!me.roleProfile || me.roleProfile === "super_admin")) : me.role==="crew" && section==="settings" || canAccess(me, section === "ai-insights" ? "ai" : section === "crew-performance" ? "task-board" : section)) ? (
     <Outlet />
   ) : (
     <p className="rounded-lg border bg-card p-8">

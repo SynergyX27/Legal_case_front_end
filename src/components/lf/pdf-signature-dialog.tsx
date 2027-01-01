@@ -1,3 +1,4 @@
+import "./signature-font.css";
 import { StudioDialogContent } from "./studio-dialog-content";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { Button } from "@/components/ui/button";
@@ -13,7 +14,7 @@ export function PdfSignatureDialog({ open, onClose, onApply }: {
   const [name, setName] = useState("");
   const [style,setStyle]=useState("classic");
   const [error,setError]=useState("");
-  const fonts:Record<string,string>={classic:"italic 54px Georgia, serif",modern:"italic 54px Arial, sans-serif",bold:"bold italic 54px Times New Roman, serif"};
+  const fonts:Record<string,string>={classic:"54px \"RELMM Signature\", cursive",modern:"italic 54px Arial, sans-serif",bold:"bold italic 54px Times New Roman, serif"};
   const [ink, setInk] = useState(false);
   function clear() {
     const c = canvas.current;
@@ -26,14 +27,18 @@ export function PdfSignatureDialog({ open, onClose, onApply }: {
     const c = canvas.current, ctx = c?.getContext("2d");
     if (!c || !ctx) return;
     ctx.clearRect(0, 0, c.width, c.height);
+    let cancelled=false;
     if (mode === "type" && name.trim()) {
+      const paint=()=>{if(cancelled)return;ctx.clearRect(0,0,c.width,c.height);
       ctx.fillStyle = "#172b45";
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.font = fonts[style];
       const width = ctx.measureText(name).width;
       if (width > c.width - 36) ctx.font = fonts[style].replace("54px",Math.floor(54*(c.width-36)/width)+"px");
       ctx.fillText(name, c.width / 2, c.height / 2);
+      };paint();if(style==="classic")void document.fonts.load(fonts[style]).then(paint).catch(()=>{});
     }
+    return()=>{cancelled=true;};
   }, [open, mode, name, style]);
   function point(e: PointerEvent<HTMLCanvasElement>) {
     const b = e.currentTarget.getBoundingClientRect();

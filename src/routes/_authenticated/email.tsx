@@ -348,13 +348,13 @@ function Email() {
               value={text}
               onChange={(e) => setText(e.target.value)}
             />
-            {row && row.attachments.some(a=>!a.studioAgreement) && (
+            {row && row.attachments.some(a=>!a.studioAgreement&&!a.automationDocument) && (
               <details>
                 <summary className="cursor-pointer text-sm text-muted-foreground">
                   Attach case documents (up to 5 files, 5 MB each, 10 MB total)
                 </summary>
                 <div className="mt-2 max-h-32 overflow-y-auto">
-                  {row.attachments.filter(a=>!a.studioAgreement).map((a) => (
+                  {row.attachments.filter(a=>!a.studioAgreement&&!a.automationDocument).map((a) => (
                     <label key={a.id} className="flex items-center gap-2 py-1 text-sm">
                       <input
                         type="checkbox"

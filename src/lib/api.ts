@@ -41,7 +41,7 @@ export async function api<T = any>(
             ? (options.body as FormData)
             : JSON.stringify(options.body),
       signal: AbortSignal.timeout(
-        form ||
+        form || path.startsWith("/document-automation/jobs") ||
           ["/cases/import/commit", "/cases/bulk", "/cases/team", "/reports/cases/export"].includes(
             path,
           )

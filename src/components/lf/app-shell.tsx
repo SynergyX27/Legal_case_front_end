@@ -150,7 +150,7 @@ function availableNavigation(me: ReturnType<typeof useMe>) {
   return navigation.filter(
     (item) =>
       (!hideTaskBoard || item.key !== "task-board") &&
-      (item.key === "signing-requests" ? !!me : item.key === "document-studio" ? can(me, "document_studio.manage") : item.key === "security" ? (me?.role === "manager" || me?.role === "owner" && (!me.roleProfile || me.roleProfile === "super_admin")) : canAccess(me, item.key)) &&
+      (item.key === "signing-requests" ? !!me : item.key === "document-studio" ? (me?.role==="customer" || can(me, "document_studio.manage")) : item.key === "security" ? (me?.role === "manager" || me?.role === "owner" && (!me.roleProfile || me.roleProfile === "super_admin")) : canAccess(me, item.key)) &&
       (item.key !== "users" || can(me, "users.manage")) &&
       (item.key !== "permissions" || can(me, "permissions.manage")),
   );

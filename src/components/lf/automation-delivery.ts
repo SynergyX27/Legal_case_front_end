@@ -30,3 +30,16 @@ export function deliveryLabel(i:AutomationItem){
   return "Awaiting approval";
 }
 export const generationLabel=(status:string)=>(({ready:"Needs review",approved:"Approved",queued:"Generating",pending:"Generating",processing:"Generating",failed:"Generation failed"} as Record<string,string>)[status]||status);
+
+// Signature requests and ordinary PDF email delivery are independent.
+export const MAX_SIGNING_PDF_BYTES=12*1024*1024;
+export const signatureEligible=(i:AutomationItem)=>i.status==="approved"&&!i.signingStatus&&(i.pdfBytes==null||i.pdfBytes<MAX_SIGNING_PDF_BYTES);
+export const suggestedSigner=(i:AutomationItem)=>validEmail(i.recipient)?i.recipient!.trim():validEmail(i.customerEmail)?i.customerEmail!.trim():"";
+export function signatureLabel(i:AutomationItem){
+ if(i.signingStatus==="completed")return "Signed";
+ if(i.signingStatus==="pending")return "Awaiting signature";
+ if(i.signingStatus)return i.signingStatus.replace(/^./,c=>c.toUpperCase());
+ if(i.status!=="approved")return "Awaiting approval";
+ if(i.pdfBytes!=null&&i.pdfBytes>=MAX_SIGNING_PDF_BYTES)return "PDF too large";
+ return "Not requested";
+}

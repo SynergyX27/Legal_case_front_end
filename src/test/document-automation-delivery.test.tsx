@@ -2,7 +2,7 @@ import {cleanup,fireEvent,render,screen,waitFor,within} from "@testing-library/r
 import {afterEach,beforeEach,describe,expect,it,vi} from "vitest";
 import {DocumentAutomation} from "@/components/lf/document-automation";
 import {api} from "@/lib/api";
-import {recipientsForCases,emailEligible,type AutomationItem} from "@/components/lf/automation-delivery";
+import {recipientsForCases,emailEligible,signatureEligible,type AutomationItem} from "@/components/lf/automation-delivery";
 vi.mock("@/lib/store",()=>({useMe:()=>({id:"owner",role:"owner",status:"Active"})}));
 vi.mock("@/components/lf/word-ribbon-studio",()=>({WordRibbonStudio:()=>null}));
 vi.mock("@/lib/studio-workspaces",()=>({downloadFile:vi.fn()}));
@@ -26,6 +26,12 @@ beforeEach(()=>{
    records=records.map(i=>({...i,recipient:body.entries.find(r=>r.itemId===i.id)?.recipient??i.recipient}));return {ok:true};
   }
   if(path.endsWith("/email")&&opts?.method==="POST"){const body=opts.body as {itemIds:string[]};records=records.map(i=>body.itemIds.includes(i.id)?{...i,emailStatus:"pending"}:i);return {ok:true};}
+  if(path.endsWith("/sign")&&opts?.method==="POST"){
+   const id=path.split("/").at(-2);
+   if(id==="i3")throw Error("Document exceeds page limit");
+   records=records.map(i=>i.id===id?{...i,signingStatus:"pending"}:i);
+   return {id:"envelope-"+id,sent:1,failed:0};
+  }
   if(path.endsWith("/jobs/job"))return {items:records};
   throw Error("Unexpected API: "+path);
  });
@@ -38,6 +44,49 @@ describe("Automatic customer recipient and generation workflow",()=>{
   expect(emailEligible(item("i1",null))).toBe(false);
   expect(emailEligible(item("i1","one@example.com",{emailStatus:"sent"}))).toBe(false);
   expect(emailEligible(item("i1","one@example.com",{pdfBytes:6000000}))).toBe(false);
+ });
+ it("keeps signing eligibility independent from email delivery",()=>{
+  expect(signatureEligible(item("i1","one@example.com",{emailStatus:"sent"}))).toBe(true);
+  expect(signatureEligible(item("i1",null))).toBe(true);
+  expect(signatureEligible(item("i1",null,{signingStatus:"pending"}))).toBe(false);
+  expect(signatureEligible(item("i1",null,{status:"ready"}))).toBe(false);
+ });
+ it("toggles all across filters and supports separate, confirmed bulk signing with partial failure",async()=>{
+  records=[item("i1","one@example.com",{emailStatus:"sent"}),item("i2",null),item("i3","large@example.com"),item("i4","already@example.com",{signingStatus:"pending"})];
+  render(<DocumentAutomation/>);
+  await screen.findByRole("button",{name:"Use template"});
+  fireEvent.click(screen.getByRole("button",{name:"Generation history"}));
+  await screen.findByText("i1.pdf");
+  const master=screen.getByRole("switch",{name:"Select all documents in batch"});
+  fireEvent.change(screen.getByLabelText("Filter documents"),{target:{value:"sent"}});
+  fireEvent.click(master);
+  expect(master).toHaveAttribute("aria-checked","true");
+  expect(screen.getByText("4 selected")).toBeInTheDocument();
+  fireEvent.click(master);
+  expect(master).toHaveAttribute("aria-checked","false");
+  fireEvent.change(screen.getByLabelText("Filter documents"),{target:{value:"all"}});
+  fireEvent.click(screen.getByRole("switch",{name:"Select i1.pdf"}));
+  expect(screen.getByRole("button",{name:"Email selected"})).toBeDisabled();
+  expect(screen.getByRole("button",{name:"Request signatures for selected"})).toBeEnabled();
+  fireEvent.click(screen.getByRole("button",{name:"Select signature-ready"}));
+  expect(screen.getByRole("switch",{name:"Select i4.pdf"})).toHaveAttribute("aria-checked","false");
+  fireEvent.click(screen.getByRole("button",{name:"Request signatures for selected"}));
+  const dialog=await screen.findByRole("dialog");
+  expect(within(dialog).getByLabelText("Signer for i1.pdf")).toHaveValue("one@example.com");
+  expect(within(dialog).getByLabelText("Signer for i2.pdf")).toHaveValue("two@example.com");
+  fireEvent.change(within(dialog).getByLabelText("Signer for i2.pdf"),{target:{value:""}});
+  expect(within(dialog).getByRole("button",{name:"Send 3 signing requests"})).toBeDisabled();
+  fireEvent.change(within(dialog).getByLabelText("Signer for i2.pdf"),{target:{value:"other@example.com"}});
+  expect(api).not.toHaveBeenCalledWith(expect.stringMatching(/\/sign$/),expect.anything());
+  fireEvent.click(within(dialog).getByRole("button",{name:"Send 3 signing requests"}));
+  await within(dialog).findByText("Signature request results");
+  expect(api).toHaveBeenCalledWith("/document-automation/jobs/job/items/i2/sign",{method:"POST",body:{recipient:"other@example.com"}});
+  expect(api).not.toHaveBeenCalledWith("/document-automation/jobs/job/items/i4/sign",expect.anything());
+  expect(within(dialog).getByText("Document exceeds page limit")).toBeInTheDocument();
+  expect(within(dialog).getAllByText("Signing invitation sent.")).toHaveLength(2);
+  fireEvent.click(within(dialog).getByRole("button",{name:"Done"}));
+  await waitFor(()=>expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(screen.getByRole("switch",{name:"Select i3.pdf"})).toHaveAttribute("aria-checked","true");
  });
  it("automatically fills case emails, permits editing, and generates with explicit per-case recipients",async()=>{
   render(<DocumentAutomation/>);

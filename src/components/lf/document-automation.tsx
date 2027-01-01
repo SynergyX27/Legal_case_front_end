@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState, type ReactNode} from "react";
 import {ArrowLeft,ArrowRight,FileText,Plus,RefreshCw,Download,CheckCircle2,PenLine,Files,FolderOpen,Mail,History,Search,Check,AlertCircle,Users} from "lucide-react";
 import {Button} from "@/components/ui/button";
+import {Switch} from "@/components/ui/switch";
 import {Input} from "@/components/ui/input";
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription,DialogFooter} from "@/components/ui/dialog";
 import {api} from "@/lib/api";
@@ -10,7 +11,7 @@ import {downloadFile} from "@/lib/studio-workspaces";
 import {useMe} from "@/lib/store";
 import {can} from "@/lib/access";
 import type {WordBlock,WordLayout} from "@/lib/studio-word-blocks";
-import {caseRecipient,recipientsForCases,validEmail,emailEligible,canEditRecipient,hasMissingRecipient,deliveryLabel,generationLabel,type AutomationCase,type AutomationItem} from "./automation-delivery";
+import {caseRecipient,recipientsForCases,validEmail,emailEligible,canEditRecipient,hasMissingRecipient,deliveryLabel,generationLabel,signatureEligible,suggestedSigner,signatureLabel,type AutomationCase,type AutomationItem} from "./automation-delivery";
 import "./document-studio.css";
 type Block=WordBlock|{type:"signature";signatureId:string};
 export type AutomationTemplate={id:string;name:string;blocks:Block[];layout:WordLayout;mappings:Record<string,string>};
@@ -41,6 +42,9 @@ export function DocumentAutomation({onBack,onSign}:{onBack?:()=>void;onSign?:(fi
  const [historyFilter,setHistoryFilter]=useState("all"),[historySearch,setHistorySearch]=useState(""),[caseReviewSearch,setCaseReviewSearch]=useState(""),[batchLoading,setBatchLoading]=useState(false);
  const [recipientEditor,setRecipientEditor]=useState<{jobId:string;items:AutomationItem[];drafts:Record<string,string>}|null>(null);
  const [emailConfirm,setEmailConfirm]=useState<{jobId:string;items:AutomationItem[]}|null>(null);
+ const [signConfirm,setSignConfirm]=useState<{jobId:string;items:AutomationItem[];drafts:Record<string,string>}|null>(null);
+ const [signResults,setSignResults]=useState<Record<string,{status:"sent"|"delivery-failed"|"unconfirmed";message:string}>>({});
+ const [signPage,setSignPage]=useState(0),[signFinished,setSignFinished]=useState(false);
  const [sigName,setSigName]=useState(""),[sigValue,setSigValue]=useState(""),[grantId,setGrantId]=useState("");
  const [reviewOnlyMissing,setReviewOnlyMissing]=useState(false);
  const [casePage,setCasePage]=useState(0),[reviewPage,setReviewPage]=useState(0),[historyPage,setHistoryPage]=useState(0),[recipientPage,setRecipientPage]=useState(0),[confirmPage,setConfirmPage]=useState(0);
@@ -65,8 +69,11 @@ export function DocumentAutomation({onBack,onSign}:{onBack?:()=>void;onSign?:(fi
  const approved=items.filter(i=>i.status==="approved");
  const emailable=items.filter(emailEligible);
  const missingRecipients=items.filter(hasMissingRecipient);
+ const signable=items.filter(signatureEligible);
+ const signChosen=chosen.filter(signatureEligible);
+ const allSelected=items.some(i=>["ready","approved"].includes(i.status))&&items.filter(i=>["ready","approved"].includes(i.status)).every(i=>picked.includes(i.id));
  const completed=items.filter(i=>["ready","approved"].includes(i.status));
- const visibleItems=items.filter(i=>[i.name,i.caseNumber,i.customerName,i.recipient].some(v=>v?.toLowerCase().includes(historySearch.trim().toLowerCase()))&&(historyFilter==="all"||(historyFilter==="review"&&i.status==="ready")||(historyFilter==="email"&&emailEligible(i))||(historyFilter==="missing"&&hasMissingRecipient(i))||(historyFilter==="sent"&&i.emailStatus==="sent")||(historyFilter==="failed"&&(i.status==="failed"||i.emailStatus==="failed"))));
+ const visibleItems=items.filter(i=>[i.name,i.caseNumber,i.customerName,i.recipient,i.customerEmail].some(v=>v?.toLowerCase().includes(historySearch.trim().toLowerCase()))&&(historyFilter==="all"||(historyFilter==="review"&&i.status==="ready")||(historyFilter==="email"&&emailEligible(i))||(historyFilter==="sign"&&signatureEligible(i))||(historyFilter==="signed"&&i.signingStatus==="completed")||(historyFilter==="missing"&&hasMissingRecipient(i))||(historyFilter==="sent"&&i.emailStatus==="sent")||(historyFilter==="failed"&&(i.status==="failed"||i.emailStatus==="failed"))));
  const reviewCases=activeCases.filter(c=>(!reviewOnlyMissing||missing.some(m=>m.caseId===c.id))&&[c.number,c.name,c.customerName,recipients[c.id]].some(v=>v?.toLowerCase().includes(caseReviewSearch.toLowerCase().trim())));
  const fieldCodes=[...new Set(selected.flatMap(id=>blockCodes(data?.templates.find(t=>t.id===id)?.blocks||[])))];
  function openJob(id:string){setTab("Generation history");if(jobRef.current===id){void refreshItems(id).catch(e=>setError(e.message));return;}jobRef.current=id;++pollVersion.current;setJob(id);setItems([]);setPicked([]);setReviewUrl(null);setHistoryFilter("all");setHistorySearch("");setHistoryPage(0);setBatchLoading(true);}
@@ -79,6 +86,32 @@ export function DocumentAutomation({onBack,onSign}:{onBack?:()=>void;onSign?:(fi
  function changeRecipient(c:AutomationCase,value:string){setRecipientOverrides(prev=>({...prev,[c.id]:value}));}
  function restoreRecipient(c:AutomationCase){setRecipientOverrides(prev=>{const next={...prev};delete next[c.id];return next;});}
  function editRecipients(documents:AutomationItem[]){if(!job||!documents.length)return;setRecipientPage(0);setRecipientEditor({jobId:job,items:documents,drafts:Object.fromEntries(documents.map(i=>[i.id,i.recipient||""]))});}
+ function openSign(documents:AutomationItem[]){
+  if(!job||!documents.length||!documents.every(signatureEligible))return;
+  setSignPage(0);setSignResults({});setSignFinished(false);setError("");
+  setSignConfirm({jobId:job,items:documents.map(i=>({...i})),drafts:Object.fromEntries(documents.map(i=>[i.id,suggestedSigner(i)]))});
+ }
+ async function sendSignatures(){
+  if(!signConfirm||signFinished||signConfirm.items.some(i=>!validEmail(signConfirm.drafts[i.id])))return;
+  const request=signConfirm;
+  // Reuse the existing authorized, transactional signing endpoint. Bound concurrent
+  // PDF preparation and delivery; never automatically retry a possibly created envelope.
+  let next=0;
+  const results:Record<string,{status:"sent"|"delivery-failed"|"unconfirmed";message:string}>={};
+  async function worker(){while(next<request.items.length){
+   const i=request.items[next++];
+   try{const r=await api<{id:string;sent:number;failed:number}>(base+"/jobs/"+request.jobId+"/items/"+i.id+"/sign",{method:"POST",body:{recipient:request.drafts[i.id].trim()}});
+    results[i.id]=r.failed||!r.sent?{status:"delivery-failed",message:"Request created; invitation not delivered. Retry delivery in Document Studio."}:{status:"sent",message:"Signing invitation sent."};
+   }catch(e){results[i.id]={status:"unconfirmed",message:e instanceof Error?e.message:"Request not confirmed. Check signing status before retrying."};}
+   setSignResults({...results});
+  }}
+  await Promise.all([worker(),worker()]);
+  setSignFinished(true);
+  setPicked(prev=>prev.filter(id=>!results[id]||results[id].status==="unconfirmed"));
+  await refreshItems(request.jobId);
+  const sent=Object.values(results).filter(r=>r.status==="sent").length;
+  setNotice(sent+" of "+request.items.length+" signing invitations sent. Review remaining results in the signature dialog.");
+ }
  function useSuggestedRecipients(missingOnly=false){if(!recipientEditor)return;setRecipientEditor({...recipientEditor,drafts:{...recipientEditor.drafts,...Object.fromEntries(recipientEditor.items.filter(i=>validEmail(i.customerEmail)&&(!missingOnly||!recipientEditor.drafts[i.id])).map(i=>[i.id,i.customerEmail!]))}});}
  async function pdf(item:AutomationItem){const response=await fetch("/api"+base+"/jobs/"+job+"/items/"+item.id+"/pdf",{credentials:"same-origin"});if(!response.ok)throw Error("PDF unavailable.");return new File([await response.blob()],item.name,{type:"application/pdf"});}
  async function checkData(){const r=await api<{missing:Missing[];total:number}>(base+"/preflight",{method:"POST",body:payload});setMissing(r.missing);setChecked(true);if(r.missing.length){setReviewOnlyMissing(true);setCaseReviewSearch("");setReviewPage(0);}else setReviewOnlyMissing(false);setNotice(r.missing.length?"Complete the missing fields in the case cards.":r.total+" documents ready to generate.");return r;}
@@ -134,39 +167,66 @@ export function DocumentAutomation({onBack,onSign}:{onBack?:()=>void;onSign?:(fi
    </>}
   </section>
  </div>}
- {tab==="Generation history"&&<div className="grid items-start gap-4 xl:grid-cols-[245px_minmax(0,1fr)]">
+ {tab==="Generation history"&&<div className="grid items-start gap-5 xl:grid-cols-[235px_minmax(0,1fr)]">
   <aside className={panel+" min-w-0"}>
-   <SectionHead title="Batches" action={<Badge>{data.jobs.length}</Badge>}/>
+   <SectionHead title="Batch history" action={<Badge>{data.jobs.length}</Badge>}/>
    {data.jobs.length===0?<Empty>No generated batches yet.</Empty>:<div className="max-h-[70vh] space-y-2 overflow-auto">{data.jobs.map(j=><button key={j.id} disabled={busy} onClick={()=>openJob(j.id)} className={"w-full rounded-xl border p-3 text-left transition-colors "+(job===j.id?"border-primary bg-primary/5":"hover:bg-muted/40")} aria-current={job===j.id?"true":undefined}><span className="block text-sm font-semibold">{new Date(j.created_at).toLocaleDateString()} · {new Date(j.created_at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}</span><span className="mt-1 block text-xs text-muted-foreground">{j.total} documents · {j.approved} approved</span><span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-muted"><span className="block h-full rounded-full bg-primary" style={{width:(j.total?Math.min(100,j.approved/j.total*100):0)+"%"}}/></span></button>)}</div>}
   </aside>
-  <section className={panel+" min-w-0"}>
-   {!job?<Empty>Select a batch to review its documents or create a new batch.</Empty>:<>
-    <SectionHead title="Review & deliver" description="Approve generated documents, confirm the recipient addresses and send when ready." action={<Badge>{completed.length} of {items.length} generated</Badge>}/>
-    {batchLoading?<Empty>Loading batch…</Empty>:<>
-    <div className="mb-4 grid grid-cols-2 gap-2 md:grid-cols-4">{[{label:"Needs review",n:ready.length,filter:"review"},{label:"Ready to email",n:emailable.length,filter:"email"},{label:"Missing recipient",n:missingRecipients.length,filter:"missing"},{label:"Sent",n:items.filter(i=>i.emailStatus==="sent").length,filter:"sent"}].map(k=><button type="button" onClick={()=>{setHistoryFilter(historyFilter===k.filter?"all":k.filter);setHistoryPage(0);}} key={k.filter} className={"rounded-xl border p-3 text-left "+(historyFilter===k.filter?"border-primary bg-primary/5":"hover:bg-muted/40")}><span className="block text-xs text-muted-foreground">{k.label}</span><strong className="mt-1 block text-2xl tabular-nums">{k.n}</strong></button>)}</div>
-    <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" disabled={busy||!ready.length} onClick={()=>setPicked(ready.map(i=>i.id))}>Select for review</Button><Button size="sm" variant="outline" disabled={busy||!emailable.length} onClick={()=>setPicked(emailable.map(i=>i.id))}>Select email-ready</Button>{picked.length>0&&<Button size="sm" variant="ghost" onClick={()=>setPicked([])}>Clear selection</Button>}</div><Badge>{chosen.length} selected</Badge></div>
-    <div className="mb-3 flex flex-wrap gap-2 rounded-xl border bg-muted/30 p-3">
-     <Button disabled={busy||!chosen.length||!chosen.every(i=>["ready","approved"].includes(i.status))||!chosen.some(i=>i.status==="ready")} onClick={()=>void action(async()=>{await api(base+"/jobs/"+job+"/approve",{method:"POST",body:{itemIds:chosen.map(i=>i.id)}});setPicked([]);await refreshItems(job);await load();setNotice("Approved and filed in linked cases.");})}><CheckCircle2 size={16}/> Approve selected</Button>
-     <Button variant="outline" disabled={busy||!chosen.length||!chosen.every(canEditRecipient)} onClick={()=>editRecipients(chosen)}><Users size={16}/> Assign recipients</Button>
-     <Button variant="outline" disabled={busy||!missingRecipients.some(i=>validEmail(i.customerEmail))} onClick={()=>{const docs=missingRecipients.filter(i=>validEmail(i.customerEmail));if(!docs.length)return;setRecipientPage(0);setRecipientEditor({jobId:job,items:docs,drafts:Object.fromEntries(docs.map(i=>[i.id,i.customerEmail!]))});}}><Mail size={16}/> Fill missing emails</Button>
-     <Button disabled={busy||!chosen.length||!chosen.every(emailEligible)||!data.emailEnabled} onClick={()=>{setConfirmPage(0);setEmailConfirm({jobId:job,items:chosen.map(i=>({...i}))});}}><Mail size={16}/> Email selected</Button>
-     {chosen.length>0&&!chosen.every(emailEligible)&&<p className="basis-full text-xs text-muted-foreground">Email requires approved PDFs, valid recipients, a PDF size up to 5 MB, and no pending or completed delivery.</p>}
-     {!data.emailEnabled&&<p className="basis-full text-xs text-destructive">Email delivery is disabled on the server.</p>}
+  <section className="min-w-0 space-y-4">
+   {!job?<div className={panel}><Empty>Select a batch to review its documents or create a new batch.</Empty></div>:batchLoading?<div className={panel}><Empty>Loading batch…</Empty></div>:<>
+    <div className={panel}>
+     <SectionHead title="Review & deliver" description="Manage document approval, PDF delivery and electronic signatures independently." action={<Badge>{completed.length} of {items.length} generated</Badge>}/>
+     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{[{label:"Needs review",n:ready.length,filter:"review",Icon:FileText},{label:"Email ready",n:emailable.length,filter:"email",Icon:Mail},{label:"Signature ready",n:signable.length,filter:"sign",Icon:PenLine},{label:"Signed",n:items.filter(i=>i.signingStatus==="completed").length,filter:"signed",Icon:CheckCircle2}].map(({label,n,filter,Icon})=><button type="button" key={filter} onClick={()=>{setHistoryFilter(historyFilter===filter?"all":filter);setHistoryPage(0);}} className={"rounded-xl border p-3 text-left transition-colors "+(historyFilter===filter?"border-primary bg-primary/5":"hover:bg-muted/40")}><div className="flex items-center justify-between gap-1 text-xs text-muted-foreground"><span>{label}</span><Icon size={16} className="shrink-0 text-primary"/></div><strong className="mt-1 block text-2xl tabular-nums">{n}</strong></button>)}</div>
     </div>
-    {items.length>0&&completed.length===items.length&&<div className="mb-4 flex flex-wrap gap-2 border-b pb-3"><Button size="sm" variant="outline" onClick={()=>void action(async()=>{const response=await fetch("/api"+base+"/jobs/"+job+"/combined",{credentials:"same-origin"});if(!response.ok)throw Error("Combined PDF not available for preview.");setReviewUrl(URL.createObjectURL(await response.blob()));setReviewName("Combined batch preview");})}>Bulk review</Button><Button size="sm" variant="outline" asChild><a href={"/api"+base+"/jobs/"+job+"/combined"}><Download size={16}/> Combined PDF</a></Button><Button size="sm" variant="outline" asChild><a href={"/api"+base+"/jobs/"+job+"/zip"}>Download ZIP</a></Button></div>}
-    {reviewUrl&&<div className="mb-4 space-y-2 rounded-xl border p-3"><div className="flex items-center justify-between"><strong className="min-w-0 break-all text-sm">{reviewName}</strong><Button variant="ghost" size="sm" onClick={()=>setReviewUrl(null)}>Close preview</Button></div><iframe title="Document preview" className="h-[65vh] w-full rounded-lg border" src={reviewUrl}/></div>}
-    <div className="mb-3 flex flex-wrap gap-2"><div className="relative min-w-[180px] flex-1"><Search size={17} className="absolute left-3 top-3 text-muted-foreground"/><Input className="pl-10" placeholder="Search documents or recipients" value={historySearch} onChange={e=>{setHistorySearch(e.target.value);setHistoryPage(0);}}/></div><select aria-label="Filter documents" className="rounded-xl border bg-background px-3 text-sm" value={historyFilter} onChange={e=>{setHistoryFilter(e.target.value);setHistoryPage(0);}}><option value="all">All documents</option><option value="review">Needs review</option><option value="email">Ready to email</option><option value="missing">Missing recipient</option><option value="sent">Sent</option><option value="failed">Failed</option></select></div>
-    <div className="max-h-[65vh] space-y-2 overflow-auto">{pageOf(visibleItems,historyPage).map(i=><article key={i.id} className={"rounded-xl border p-3 "+(picked.includes(i.id)?"border-primary bg-primary/5":"")}>
-      <div className="flex items-start gap-3"><input type="checkbox" aria-label={"Select "+i.name} className="mt-2 size-4 shrink-0 accent-primary" checked={picked.includes(i.id)} disabled={busy||!["ready","approved"].includes(i.status)} onChange={()=>setPicked(toggle(picked,i.id))}/><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><FileText size={19}/></span><div className="min-w-0 flex-1"><strong className="block break-all text-sm">{i.name}</strong><p className="text-xs text-muted-foreground">{i.caseNumber||"Manual document"}{i.customerName?" · "+i.customerName:""}</p><div className="mt-2 flex flex-wrap items-center gap-2"><Badge tone={i.status==="approved"?"good":i.status==="failed"?"warn":"neutral"}>{generationLabel(i.status)}</Badge><Badge tone={emailEligible(i)||i.emailStatus==="sent"?"good":!validEmail(i.recipient)||i.emailStatus==="failed"?"warn":"neutral"}>{deliveryLabel(i)}</Badge>{i.signingStatus&&<Badge>Signing: {i.signingStatus}</Badge>}</div></div></div>
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-3"><div className="min-w-0"><span className="block text-xs text-muted-foreground">Email recipient</span><span className="block break-all text-sm font-medium">{i.recipient||"Not assigned"}</span>{!i.recipient&&i.customerEmail&&<span className="block break-all text-xs text-muted-foreground">Customer: {i.customerEmail}</span>}</div>{canEditRecipient(i)&&<Button size="sm" variant="outline" disabled={busy} onClick={()=>editRecipients([i])}>Edit recipient</Button>}</div>
+    <div className={panel+" space-y-4"}>
+     <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
+      <div className="flex items-center gap-3"><Switch id="select-all-documents" aria-label="Select all documents in batch" checked={allSelected} disabled={busy||!completed.length} onCheckedChange={checked=>setPicked(checked?completed.map(i=>i.id):[])}/><label htmlFor="select-all-documents" className="cursor-pointer"><strong className="block text-sm">Select all documents</strong><span className="block text-xs text-muted-foreground">{chosen.length} of {completed.length} generated documents selected · entire batch</span></label></div>
+      <Badge>{chosen.length} selected</Badge>
+     </div>
+     <div className="flex flex-wrap gap-2">
+      <Button size="sm" variant="outline" disabled={busy||!ready.length} onClick={()=>setPicked(ready.map(i=>i.id))}>Select for review</Button>
+      <Button size="sm" variant="outline" disabled={busy||!emailable.length} onClick={()=>setPicked(emailable.map(i=>i.id))}>Select email-ready</Button>
+      <Button size="sm" variant="outline" disabled={busy||!signable.length} onClick={()=>setPicked(signable.map(i=>i.id))}>Select signature-ready</Button>
+      {picked.length>0&&<Button size="sm" variant="ghost" disabled={busy} onClick={()=>setPicked([])}>Clear selection</Button>}
+     </div>
+     <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-muted/20 p-3">
+      <span className="mr-auto text-sm font-semibold">Review & prepare</span>
+      <Button size="sm" disabled={busy||!chosen.length||!chosen.every(i=>["ready","approved"].includes(i.status))||!chosen.some(i=>i.status==="ready")} onClick={()=>void action(async()=>{await api(base+"/jobs/"+job+"/approve",{method:"POST",body:{itemIds:chosen.map(i=>i.id)}});setPicked([]);await refreshItems(job);await load();setNotice("Approved and filed in linked cases.");})}><CheckCircle2 size={16}/> Approve selected</Button>
+      <Button size="sm" variant="outline" disabled={busy||!chosen.length||!chosen.every(canEditRecipient)} onClick={()=>editRecipients(chosen)}><Users size={16}/> Assign recipients</Button>
+      <Button size="sm" variant="outline" disabled={busy||!missingRecipients.some(i=>validEmail(i.customerEmail))} onClick={()=>{const docs=missingRecipients.filter(i=>validEmail(i.customerEmail));if(!docs.length)return;setRecipientPage(0);setRecipientEditor({jobId:job,items:docs,drafts:Object.fromEntries(docs.map(i=>[i.id,i.customerEmail!]))});}}>Fill missing emails</Button>
+     </div>
+     <div className="grid gap-3 lg:grid-cols-2">
+      <div className="flex flex-col gap-3 rounded-xl border border-primary/20 bg-primary/[0.035] p-4">
+       <div className="flex items-start gap-3"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><Mail size={21}/></span><div><h3 className="font-semibold">Email PDF copies</h3><p className="mt-1 text-xs leading-relaxed text-muted-foreground">Send the approved PDF as an email attachment. The recipient does not need to sign.</p></div></div>
+       <div className="mt-auto"><p className="mb-2 text-xs text-muted-foreground">{chosen.filter(emailEligible).length} of {chosen.length} selected ready to email</p><Button className="w-full" disabled={busy||!chosen.length||!chosen.every(emailEligible)||!data.emailEnabled} onClick={()=>{setConfirmPage(0);setEmailConfirm({jobId:job,items:chosen.map(i=>({...i}))});}}><Mail size={16}/> Email selected</Button></div>
+       {chosen.length>0&&!chosen.every(emailEligible)&&<p className="text-xs text-muted-foreground">Requires approved PDFs (up to 5 MB), valid email addresses and no delivery in progress or already sent.</p>}
+       {!data.emailEnabled&&<p className="text-xs text-destructive">Email delivery is disabled on the server.</p>}
+      </div>
+      <div className="flex flex-col gap-3 rounded-xl border border-violet-200 bg-violet-50/50 p-4 dark:border-violet-800 dark:bg-violet-950/20">
+       <div className="flex items-start gap-3"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300"><PenLine size={21}/></span><div><h3 className="font-semibold">Request electronic signatures</h3><p className="mt-1 text-xs leading-relaxed text-muted-foreground">Send a separate secure signing link for each PDF. Recipients sign online; the signed document is tracked in Document Studio.</p></div></div>
+       <div className="mt-auto"><p className="mb-2 text-xs text-muted-foreground">{signChosen.length} of {chosen.length} selected ready for signatures</p><Button className="w-full bg-violet-700 text-white hover:bg-violet-800" disabled={busy||!chosen.length||signChosen.length!==chosen.length||!data.emailEnabled} onClick={()=>openSign(chosen)}><PenLine size={16}/> Request signatures for selected</Button></div>
+       {chosen.length>0&&signChosen.length!==chosen.length&&<p className="text-xs text-muted-foreground">Select approved PDFs without an existing signature request. Documents already emailed can still be signed.</p>}
+       {!data.emailEnabled&&<p className="text-xs text-destructive">Signing invitation email is disabled on the server.</p>}
+      </div>
+     </div>
+         {items.length>0&&completed.length===items.length&&<div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={()=>void action(async()=>{const response=await fetch("/api"+base+"/jobs/"+job+"/combined",{credentials:"same-origin"});if(!response.ok)throw Error("Combined PDF not available for preview.");setReviewUrl(URL.createObjectURL(await response.blob()));setReviewName("Combined batch preview");})}>Bulk review</Button><Button size="sm" variant="outline" asChild><a href={"/api"+base+"/jobs/"+job+"/combined"}><Download size={16}/> Combined PDF</a></Button><Button size="sm" variant="outline" asChild><a href={"/api"+base+"/jobs/"+job+"/zip"}>Download ZIP</a></Button></div>}
+    {reviewUrl&&<div className="space-y-2 rounded-xl border p-3"><div className="flex items-center justify-between"><strong className="min-w-0 break-all text-sm">{reviewName}</strong><Button variant="ghost" size="sm" onClick={()=>setReviewUrl(null)}>Close preview</Button></div><iframe title="Document preview" className="h-[65vh] w-full rounded-lg border" src={reviewUrl}/></div>}
+
+    </div>
+    <div className={panel+" space-y-3"}>
+     <SectionHead title="Documents" action={<Badge>{visibleItems.length} shown</Badge>}/>
+     <div className="flex flex-wrap gap-2"><div className="relative min-w-[180px] flex-1"><Search size={17} className="absolute left-3 top-3 text-muted-foreground"/><Input className="pl-10" placeholder="Search documents or recipients" value={historySearch} onChange={e=>{setHistorySearch(e.target.value);setHistoryPage(0);}}/></div><select aria-label="Filter documents" className="rounded-xl border bg-background px-3 text-sm" value={historyFilter} onChange={e=>{setHistoryFilter(e.target.value);setHistoryPage(0);}}><option value="all">All documents</option><option value="review">Needs review</option><option value="email">Ready to email</option><option value="sign">Signature ready</option><option value="signed">Signed</option><option value="missing">Missing recipient</option><option value="sent">PDF emailed</option><option value="failed">Failed</option></select></div>
+     <div className="divide-y rounded-xl border">{pageOf(visibleItems,historyPage).map(i=><article key={i.id} className={"p-4 first:rounded-t-xl last:rounded-b-xl transition-colors "+(picked.includes(i.id)?"bg-primary/5 ring-1 ring-inset ring-primary/40":"")}>
+      <div className="flex items-start gap-3"><Switch aria-label={"Select "+i.name} className="mt-2" checked={picked.includes(i.id)} disabled={busy||!["ready","approved"].includes(i.status)} onCheckedChange={checked=>setPicked(prev=>checked?[...new Set([...prev,i.id])]:prev.filter(id=>id!==i.id))}/><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-muted text-primary"><FileText size={19}/></span><div className="min-w-0 flex-1"><strong className="block break-words text-sm">{i.name}</strong><p className="mt-0.5 text-xs text-muted-foreground">{i.caseNumber||"Manual document"}{i.customerName?" · "+i.customerName:""}</p></div><Badge tone={i.status==="approved"?"good":i.status==="failed"?"warn":"neutral"}>{generationLabel(i.status)}</Badge></div>
+      <div className="mt-3 grid gap-2 sm:grid-cols-2"><div className="min-w-0 rounded-lg bg-muted/30 p-3"><div className="flex items-center gap-1.5 text-xs text-muted-foreground"><Mail size={14}/> PDF email</div><div className="mt-1"><Badge tone={emailEligible(i)||i.emailStatus==="sent"?"good":!validEmail(i.recipient)||i.emailStatus==="failed"?"warn":"neutral"}>{deliveryLabel(i)}</Badge></div><p className="mt-2 break-all text-xs">{i.recipient||"No email assigned"}</p>{canEditRecipient(i)&&<Button size="sm" variant="ghost" className="-ml-2 mt-1 h-7 text-xs" disabled={busy} onClick={()=>editRecipients([i])}>Edit recipient</Button>}</div><div className="min-w-0 rounded-lg bg-muted/30 p-3"><div className="flex items-center gap-1.5 text-xs text-muted-foreground"><PenLine size={14}/> Electronic signature</div><div className="mt-1"><Badge tone={i.signingStatus==="completed"?"good":i.signingStatus==="pending"?"warn":"neutral"}>{signatureLabel(i)}</Badge></div>{signatureEligible(i)&&<p className="mt-2 text-xs text-muted-foreground">An invitation can be sent after confirming the signer.</p>}</div></div>
       {(i.error||i.emailError)&&<p className="mt-2 break-words text-xs text-destructive">{i.error||i.emailError}</p>}
-      {["ready","approved"].includes(i.status)&&<div className="mt-3 flex flex-wrap gap-1.5"><Button size="sm" variant="outline" onClick={()=>void action(async()=>{setReviewUrl(URL.createObjectURL(await pdf(i)));setReviewName(i.name);})}>Review PDF</Button><Button size="sm" variant="ghost" onClick={()=>void action(async()=>downloadFile(await pdf(i)))}><Download size={14}/> Download</Button>
-       {i.status==="approved"&&!i.signingStatus&&<Button size="sm" variant="outline" disabled={busy} onClick={()=>{const recipient=prompt("Email of the signer. RELMM will append a signature acknowledgement page.",i.recipient||"");if(recipient&&confirm("Send this document for electronic signature?"))void action(async()=>{const r=await api<{sent:number;failed:number}>(base+"/jobs/"+job+"/items/"+i.id+"/sign",{method:"POST",body:{recipient}});await refreshItems(job);setNotice(r.failed?"Signing request created; invitation failed. Contact management to retry.":"Signing invitation sent.");});}}>Request signature</Button>}
+      {["ready","approved"].includes(i.status)&&<div className="mt-3 flex flex-wrap gap-1.5"><Button size="sm" variant="outline" disabled={busy} onClick={()=>void action(async()=>{setReviewUrl(URL.createObjectURL(await pdf(i)));setReviewName(i.name);})}>Review PDF</Button><Button size="sm" variant="ghost" disabled={busy} onClick={()=>void action(async()=>downloadFile(await pdf(i)))}><Download size={14}/> Download</Button>
+       {signatureEligible(i)&&<Button size="sm" variant="outline" disabled={busy||!data.emailEnabled} onClick={()=>openSign([i])}><PenLine size={14}/> Request signature</Button>}
        {i.signingStatus==="completed"&&<Button asChild size="sm" variant="outline"><a href={"/api"+base+"/jobs/"+job+"/items/"+i.id+"/signed"}>Signed PDF</a></Button>}
-       {onSign&&can(me,"document_studio.manage")&&i.status==="approved"&&<Button size="sm" variant="outline" onClick={()=>void action(async()=>onSign(await pdf(i),i.caseId||undefined))}><PenLine size={14}/> Custom signing editor</Button>}
+       {onSign&&can(me,"document_studio.manage")&&i.status==="approved"&&<Button size="sm" variant="outline" disabled={busy} onClick={()=>void action(async()=>onSign(await pdf(i),i.caseId||undefined))}><PenLine size={14}/> Custom signing editor</Button>}
       </div>}
-    </article>)}{!visibleItems.length&&<Empty>{items.length?"No documents match this filter.":"No generated documents in this batch yet."}</Empty>}</div><Pager page={historyPage} setPage={setHistoryPage} total={visibleItems.length}/>
-    </>}
+     </article>)}{!visibleItems.length&&<Empty>{items.length?"No documents match this filter.":"No generated documents in this batch yet."}</Empty>}</div><Pager page={historyPage} setPage={setHistoryPage} total={visibleItems.length}/>
+    </div>
    </>}
   </section>
  </div>}
@@ -187,6 +247,18 @@ export function DocumentAutomation({onBack,onSign}:{onBack?:()=>void;onSign?:(fi
    {emailConfirm&&<><div className="max-h-[50vh] divide-y overflow-auto rounded-xl border">{pageOf(emailConfirm.items,confirmPage,30).map(i=><div className="p-3" key={i.id}><p className="break-all text-sm font-medium">{i.name}</p><p className="mt-1 flex items-center gap-2 break-all text-sm text-primary"><Mail size={15} className="shrink-0"/>{i.recipient}</p></div>)}</div><Pager page={confirmPage} setPage={setConfirmPage} total={emailConfirm.items.length}/>
     <DialogFooter><Button variant="outline" disabled={busy} onClick={()=>setEmailConfirm(null)}>Cancel</Button><Button disabled={busy} onClick={()=>void action(async()=>{const confirmation=emailConfirm;await api(base+"/jobs/"+confirmation.jobId+"/email",{method:"POST",body:{itemIds:confirmation.items.map(i=>i.id),expectedRecipients:Object.fromEntries(confirmation.items.map(i=>[i.id,i.recipient]))}});setEmailConfirm(null);setPicked([]);await refreshItems(confirmation.jobId);setNotice("Email delivery queued. Monitor delivery status in the batch.");})}><Mail size={16}/> Send {emailConfirm.items.length} email{emailConfirm.items.length===1?"":"s"}</Button></DialogFooter></>}
    {emailConfirm&&error&&<p role="alert" className="text-xs text-destructive">{error}</p>}
+  </DialogContent>
+ </Dialog>
+ <Dialog open={!!signConfirm} onOpenChange={open=>{if(!open&&!busy)setSignConfirm(null);}}>
+  <DialogContent className="max-w-2xl max-h-[90dvh] overflow-y-auto" onEscapeKeyDown={e=>{if(busy)e.preventDefault();}} onPointerDownOutside={e=>{if(busy)e.preventDefault();}}>
+   <DialogHeader><DialogTitle>{signFinished?"Signature request results":"Confirm electronic signature requests"}</DialogTitle><DialogDescription>Each document gets its own signing link and a signature acknowledgement page. Confirm the intended signer email for every document. This does not send an ordinary PDF attachment or change the PDF email recipient.</DialogDescription></DialogHeader>
+   {signConfirm&&<>
+    <div className="rounded-xl border border-violet-200 bg-violet-50/50 p-3 text-sm dark:border-violet-800 dark:bg-violet-950/20"><strong>{signConfirm.items.length} document{signConfirm.items.length===1?"":"s"}</strong><p className="mt-1 text-xs text-muted-foreground">{busy?"Sending signing invitations. Keep this page open until processing finishes.":signFinished?"Check each result below. Requests already created will not be sent again.":"Addresses are suggested from the document or linked customer; edit them before sending if needed."}</p>{(busy||signFinished)&&<><div role="progressbar" aria-label="Signature request progress" aria-valuemin={0} aria-valuemax={signConfirm.items.length} aria-valuenow={Object.keys(signResults).length} className="mt-2 h-2 overflow-hidden rounded-full bg-muted"><div className="h-full bg-violet-700 transition-all" style={{width:(Object.keys(signResults).length/signConfirm.items.length*100)+"%"}}/></div><p role="status" className="mt-1 text-xs">{Object.keys(signResults).length} of {signConfirm.items.length} processed · {Object.values(signResults).filter(r=>r.status==="sent").length} sent</p></>}</div>
+    <div className="max-h-[50vh] space-y-2 overflow-auto">{pageOf(signConfirm.items,signPage,20).map(i=><div className="rounded-xl border p-3" key={i.id}><p className="break-words text-sm font-semibold">{i.name}</p><p className="mb-2 text-xs text-muted-foreground">{i.customerName||i.caseNumber||"Manual document"}</p><label className="text-xs font-medium">Signer email<Input type="email" className="mt-1" aria-label={"Signer for "+i.name} disabled={busy||signFinished} value={signConfirm.drafts[i.id]||""} placeholder="Enter signer email" onChange={e=>setSignConfirm(prev=>prev?{...prev,drafts:{...prev.drafts,[i.id]:e.target.value}}:prev)}/></label>{signResults[i.id]&&<p className={"mt-2 break-words text-xs "+(signResults[i.id].status==="sent"?"text-emerald-700 dark:text-emerald-300":"text-destructive")}>{signResults[i.id].message}</p>}</div>)}</div><Pager page={signPage} setPage={setSignPage} total={signConfirm.items.length} size={20}/>
+    {!signFinished&&signConfirm.items.some(i=>!validEmail(signConfirm.drafts[i.id]))&&<p className="text-xs text-destructive">Enter valid email addresses for all {signConfirm.items.filter(i=>!validEmail(signConfirm.drafts[i.id])).length} remaining signer(s).</p>}
+    <DialogFooter><Button variant="outline" disabled={busy} onClick={()=>setSignConfirm(null)}>{signFinished?"Done":"Cancel"}</Button>{!signFinished&&<Button className="bg-violet-700 text-white hover:bg-violet-800" disabled={busy||signConfirm.items.some(i=>!validEmail(signConfirm.drafts[i.id]))} onClick={()=>void action(sendSignatures)}><PenLine size={16}/>{busy?"Sending…":"Send "+signConfirm.items.length+" signing request"+(signConfirm.items.length===1?"":"s")}</Button>}</DialogFooter>
+   </>}
+   {signConfirm&&error&&<p role="alert" className="text-xs text-destructive">{error}</p>}
   </DialogContent>
  </Dialog>
  </main>;

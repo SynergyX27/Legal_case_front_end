@@ -15,6 +15,18 @@ describe("Word template placeholder selection",()=>{
     expect(new Set(choices.map(c=>c.code)).size).toBe(choices.length);
     expect(placeholderToken("tscne")).toBe("(@tscne)");
   });
+  it("uses server field definitions and categories, without showing restricted mappings",()=>{
+    const full={fields:{...fallbackCatalog.fields,vis_ri:"visRI",money_owed:"moneyOwed",case_manager:"manager.name"},sources:[...fallbackCatalog.sources,"visRI","moneyOwed","manager.name"],fieldDefinitions:[{code:"vis_ri",source:"visRI",label:"VIS - RI (Visual Repair Item)",group:"Visit details"},{code:"money_owed",source:"moneyOwed",label:"Original case balance (USD)",group:"Financials"},{code:"case_manager",source:"manager.name",label:"Case manager",group:"Data / service"}]};
+    const insert=vi.fn();
+    render(<WordPlaceholderPicker open onOpenChange={()=>{}} onInsert={insert} onClosed={()=>{}} catalog={full} mappings={{}} usedCodes={[]}/>);
+    fireEvent.change(screen.getByLabelText("Filter placeholder category"),{target:{value:"Visit details"}});
+    fireEvent.click(screen.getByRole("button",{name:/VIS - RI/}));
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({code:"vis_ri",source:"visRI"}));
+    expect(screen.queryByText("Original case balance (USD)")).not.toBeInTheDocument();
+    const restricted={...fallbackCatalog,reservedCodes:["money_owed","notes"]};
+    expect(placeholderChoices(restricted,{secret:"moneyOwed"},["money_owed","notes"])).not.toEqual(expect.arrayContaining([expect.objectContaining({code:"money_owed"})]));
+    expect(placeholderChoices(restricted,{secret:"moneyOwed"}).some(c=>c.code==="secret")).toBe(false);
+  });
   it("searches using labels and codes and returns the chosen source",()=>{
     const insert=vi.fn();
     render(<WordPlaceholderPicker open onOpenChange={()=>{}} onInsert={insert} onClosed={()=>{}} catalog={catalog} mappings={{}} usedCodes={[]}/>);

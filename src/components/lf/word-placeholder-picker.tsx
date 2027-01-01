@@ -3,7 +3,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Braces, Plus, Search, X } from "lucide-react";
 import { api } from "@/lib/api";
 
-export type PlaceholderCatalog = {fields: Record<string,string>; sources: string[]; sourceLabels?: Record<string,string>};
+export type PlaceholderCatalog = {fields: Record<string,string>; sources: string[]; sourceLabels?: Record<string,string>; fieldDefinitions?:PlaceholderChoice[]; reservedCodes?:string[]};
 export type PlaceholderChoice = {code:string; source:string; label:string; group:string};
 const definitions = [
   ["znme","residentName","Tenant / resident name","Property & tenant"],
@@ -35,14 +35,18 @@ export function sourceLabel(source:string,catalog:PlaceholderCatalog){
   return catalog.sourceLabels?.[source]|| (source==="manual"?"Manual input":definitions.find(d=>d[1]===source)?.[2]||humanize(source));
 }
 export function placeholderChoices(catalog:PlaceholderCatalog,mappings:Record<string,string>,usedCodes:string[]=[]):PlaceholderChoice[]{
-  const fields={...fallbackCatalog.fields,...catalog.fields};
+  const fields=catalog.fields;
+  const allowed=new Set(catalog.sources);
+  const reserved=new Set(catalog.reservedCodes||Object.keys(fields));
   const all={...fields,...mappings};
-  for(const code of usedCodes)if(!Object.hasOwn(all,code))Object.defineProperty(all,code,{value:"manual",enumerable:true,configurable:true,writable:true});
-  const choices=Object.entries(all).filter(([code])=>validPlaceholderCode(code)).map(([code,source])=>{
+  for(const code of usedCodes)if(!Object.hasOwn(all,code)&&!reserved.has(code))Object.defineProperty(all,code,{value:"manual",enumerable:true,configurable:true,writable:true});
+  const choices=Object.entries(all).filter(([code,source])=>validPlaceholderCode(code)&&allowed.has(source)).map(([code,source])=>{
+    const server=catalog.fieldDefinitions?.find(item=>item.code===code&&item.source===source);
+    if(server)return server;
     const d=definitions.find(item=>item[0]===code&&item[1]===source);
     return {code,source,label:d?.[2]||(source==="manual"?humanize(code):sourceLabel(source,catalog)),group:d?.[3]||(source==="manual"?"Manual fields":"Custom fields")};
   });
-  const taken=new Set(Object.keys(all));
+  const taken=new Set([...Object.keys(all),...reserved]);
   for(const source of catalog.sources.filter(s=>s.startsWith("custom.")).sort()){
     if(choices.some(c=>c.source===source))continue;
     const label=sourceLabel(source,catalog);
@@ -59,6 +63,7 @@ export function WordPlaceholderPicker({open,onOpenChange,onInsert,onClosed,catal
 }){
   const [catalog,setCatalog]=useState<PlaceholderCatalog>(fallbackCatalog);
   const [query,setQuery]=useState("");
+  const [category,setCategory]=useState("");
   const [customCode,setCustomCode]=useState("");
   const [customSource,setCustomSource]=useState("manual");
   const [creating,setCreating]=useState(false);
@@ -68,17 +73,18 @@ export function WordPlaceholderPicker({open,onOpenChange,onInsert,onClosed,catal
   const current=provided||catalog;
   useEffect(()=>{
     if(!open)return;
-    setQuery("");setCustomCode("");setCustomSource("manual");setCreating(false);setError("");
+    setQuery("");setCategory("");setCustomCode("");setCustomSource("manual");setCreating(false);setError("");
     if(provided)return;
     let live=true;setLoading(true);
-    void api<PlaceholderCatalog>("/document-automation/options").then(data=>{if(live)setCatalog(data);}).catch(()=>{if(live)setError("Custom case fields could not be loaded. Standard placeholders are still available.");}).finally(()=>{if(live)setLoading(false);});
+    void api<PlaceholderCatalog>("/document-automation/options").then(data=>{if(live)setCatalog(data);}).catch(()=>{if(live)setError("The full case field catalog could not be loaded. Standard placeholders are still available; refresh to load the full list.");}).finally(()=>{if(live)setLoading(false);});
     return ()=>{live=false;};
   },[open,provided]);
   const choices=useMemo(()=>placeholderChoices(current,mappings,usedCodes),[current,mappings,usedCodes]);
-  const filtered=choices.filter(c=>[c.code,placeholderToken(c.code),c.label,c.group,sourceLabel(c.source,current)].some(v=>v.toLowerCase().includes(query.trim().toLowerCase())));
+  const categories=[...new Set(choices.map(c=>c.group))];
+  const filtered=choices.filter(c=>(!category||c.group===category)&&[c.code,placeholderToken(c.code),c.label,c.group,sourceLabel(c.source,current)].some(v=>v.toLowerCase().includes(query.trim().toLowerCase())));
   const groups=[...new Set(filtered.map(c=>c.group))];
   const trimmed=customCode.trim();
-  const conflict=choices.some(c=>c.code===trimmed);
+  const conflict=choices.some(c=>c.code===trimmed)||Boolean(current.reservedCodes?.includes(trimmed))||Object.hasOwn(mappings,trimmed);
   return <Dialog.Root open={open} onOpenChange={onOpenChange}>
     <Dialog.Portal>
       <Dialog.Overlay className="fixed inset-0 z-[120] bg-black/50 backdrop-blur-[2px]"/>
@@ -91,6 +97,10 @@ export function WordPlaceholderPicker({open,onOpenChange,onInsert,onClosed,catal
           <Dialog.Close className="rounded-md p-1 text-muted-foreground hover:bg-muted" aria-label="Close placeholder picker"><X size={20}/></Dialog.Close>
         </div>
         <div className="relative"><Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"/><input ref={search} aria-label="Search placeholders" placeholder="Search by name or code…" value={query} onChange={e=>setQuery(e.target.value)} className="w-full rounded-lg border bg-background py-2.5 pl-10 pr-3 text-sm outline-none focus:ring-2 focus:ring-ring"/></div>
+        <div className="flex items-center justify-between gap-2">
+          <select aria-label="Filter placeholder category" className="max-w-[70%] rounded-lg border bg-background p-2 text-sm" value={category} onChange={e=>setCategory(e.target.value)}><option value="">All categories</option>{categories.map(group=><option key={group} value={group}>{group}</option>)}</select>
+          <span className="text-xs tabular-nums text-muted-foreground">{filtered.length} of {choices.length} fields</span>
+        </div>
         {loading&&<p className="text-xs text-muted-foreground" role="status">Loading custom case fields…</p>}
         {error&&<p role="alert" className="text-xs text-muted-foreground">{error}</p>}
         <div className="min-h-0 flex-1 overflow-y-auto rounded-lg border" style={{maxHeight:"42dvh"}}>
